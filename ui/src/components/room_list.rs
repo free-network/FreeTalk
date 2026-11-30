@@ -200,7 +200,7 @@ pub(crate) fn current_room_list_display() -> RoomListDisplay {
 }
 
 /// Convert UTC ISO timestamp to local time string
-fn format_build_time_local() -> String {
+pub(crate) fn format_build_time_local() -> String {
     #[cfg(target_arch = "wasm32")]
     {
         use js_sys::Date;

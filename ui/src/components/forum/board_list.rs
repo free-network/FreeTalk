@@ -2,11 +2,13 @@
 
 use super::routes::Route;
 use crate::components::app::{CREATE_ROOM_MODAL, CURRENT_ROOM, ROOMS};
+use crate::components::members::ImportIdentityModal;
 use dioxus::prelude::*;
 
 #[component]
 pub fn BoardList() -> Element {
     let mut open = use_signal(|| false);
+    let mut import_active = use_signal(|| false);
     let nav = navigator();
 
     crate::util::signal_guard::anchor();
@@ -96,8 +98,25 @@ pub fn BoardList() -> Element {
                             }
                         }
                     }
+                    // Restoring an identity must work on a fresh node with
+                    // no boards, so it lives here rather than with the board.
+                    div { class: "border-t border-border p-2",
+                        button {
+                            "data-testid": "board-list-import-id-button",
+                            class: "w-full text-left px-4 py-2 rounded-lg hover:bg-surface text-text-muted hover:text-text text-sm",
+                            onclick: move |_| {
+                                open.set(false);
+                                import_active.set(true);
+                            },
+                            "⇩ Import ID"
+                        }
+                        div { "data-testid": "board-list-build-info", class: "px-4 pt-1 text-xs text-text-muted",
+                            {"Built: "} {crate::components::room_list::format_build_time_local()}
+                        }
+                    }
                 }
             }
         }
+        ImportIdentityModal { is_active: import_active }
     }
 }
