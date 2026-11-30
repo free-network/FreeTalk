@@ -91,6 +91,18 @@ pub fn build_sample_board() -> RoomData {
 /// room's General and Announcements, plus an Off-topic category only the
 /// index holds (as if the room had pruned it), with a post filed under it.
 pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixtures::ExampleIndex) {
+    let (room, index, _) = build_sample_board_full();
+    (room, index)
+}
+
+/// [`build_sample_board_and_index`] and the rooms of its restricted
+/// categories (phase 5, `crate::category_rooms::example`), as the owner's
+/// device holds them.
+pub fn build_sample_board_full() -> (
+    RoomData,
+    freetalk_index_core::fixtures::ExampleIndex,
+    Vec<RoomData>,
+) {
     let mut csprng = OsRng;
     let owner_sk = SigningKey::generate(&mut csprng);
     let owner_vk = owner_sk.verifying_key();
@@ -520,6 +532,9 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
         },
         &general,
     );
+    // Phase 5: two restricted categories, and a post later moved into one.
+    let phase5 =
+        crate::category_rooms::example::add_main_room_parts(&mut w, &owner_sk, &carol, &general);
     let banned_at = w.next_time_ms();
     w.finish();
     // A second apart: the room orders bans by time.
@@ -563,7 +578,20 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
             later_until: now_secs + 7 * 86_400,
         },
     );
-    (room, index)
+    let (_, category_rooms) = crate::category_rooms::example::sample_rooms(
+        &room,
+        &mut index,
+        &phase5,
+        &crate::category_rooms::example::People {
+            owner: &owner_sk,
+            alice: &alice,
+            bob: &bob,
+            carol: &carol,
+            dave: &dave,
+        },
+        "Carol Writer",
+    );
+    (room, index, category_rooms)
 }
 
 /// Who writes the sample board's phase 3 room records.
@@ -688,17 +716,24 @@ pub fn inject_and_open(nav: dioxus::router::Navigator) {
             warn!("Not injecting the sample board: connected to Freenet");
             return;
         }
-        let (room, index) = build_sample_board_and_index();
+        let (room, index, category_rooms) = build_sample_board_full();
         let owner_vk = room.owner_vk;
         seed_local_examples(&room, index.general.clone());
         // Registered before ROOMS sees it, so no sync pass meets it unmarked.
         crate::local_only::mark_local_only(owner_vk);
+        // Phase 5: its restricted categories' rooms are local too.
+        for r in &category_rooms {
+            crate::local_only::mark_local_only(r.owner_vk);
+        }
         // Its board index is local too: never synced.
         crate::board_index::set_local(owner_vk, index.state);
         ROOMS.with_mut(|rooms| {
             // Its notification mode is the default, Mentions & replies (the
             // example data's boards are All messages, and one is muted).
             rooms.map.insert(owner_vk, room);
+            for r in category_rooms {
+                rooms.map.insert(r.owner_vk, r);
+            }
         });
         crate::components::forum::local_examples::reload_now();
         let board_id = bs58::encode(owner_vk.as_bytes()).into_string();

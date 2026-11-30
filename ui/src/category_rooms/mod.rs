@@ -20,6 +20,8 @@
 //!   this client reads are filed under their category ([`Restricted`] says
 //!   why a category is not readable here).
 
+#[cfg(any(feature = "example-data", debug_assertions))]
+pub mod example;
 pub mod reconcile;
 pub mod runner;
 

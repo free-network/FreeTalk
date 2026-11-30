@@ -389,9 +389,9 @@ mod tests {
             .unwrap();
         assert_eq!(general.original.name, "General");
         assert_eq!(general.current.name, "General discussion");
-        // Announcements, General, Help, Build problems, Long threads and
-        // Introductions (phase 3).
-        assert_eq!(facts.categories.len(), 6);
+        // Announcements, General, Help, Build problems, Long threads,
+        // Introductions (phase 3), Staff room and Vault (phase 5).
+        assert_eq!(facts.categories.len(), 8);
         assert!(room_facts_deputy(&room, &ex.admin.verifying_key()));
         assert!(!room_facts_deputy(&room, &ex.revoked_admin.verifying_key()));
     }
@@ -581,6 +581,145 @@ mod tests {
             .any(|m| m.title == "Hello, I build things (approved)"));
     }
 
+    /// Phase 5 on the sample board, as its owner sees it: the Staff room's
+    /// posts from its own room (the repost credits Carol), the moved
+    /// original hidden, the empty Vault, and the sync's pending changes.
+    #[test]
+    fn the_sample_board_shows_its_restricted_categories() {
+        use crate::category_rooms::example::{MOVED_TITLE, STAFF_ROOM, VAULT};
+        use crate::category_rooms::reconcile::{plan, SyncAction};
+        use crate::category_rooms::Restricted;
+        let (room, ex, rooms) = crate::sample_board::build_sample_board_full();
+        let ix = BoardIndex::new(room.owner_vk, ex.state.clone(), Source::Local);
+        let extra: Vec<&RoomData> = rooms.iter().collect();
+        let dom = VirtualDom::new(|| rsx! {});
+        let b = dom.in_scope(ScopeId::ROOT, || {
+            crate::components::forum::board_view_merged(&room, Some(&ix), &extra)
+        });
+        let cat = |name: &str| {
+            b.messages
+                .iter()
+                .find(|m| m.is_category() && m.title == name)
+                .unwrap_or_else(|| panic!("{name}"))
+                .id
+                .clone()
+        };
+        let (staff, vault) = (cat(STAFF_ROOM), cat(VAULT));
+        assert_eq!(b.restricted.get(&staff), Some(&Restricted::Readable));
+        assert_eq!(b.restricted.get(&vault), Some(&Restricted::Readable));
+        let titles: Vec<String> = b
+            .posts_in(Some(&staff))
+            .iter()
+            .map(|m| m.title.clone())
+            .collect();
+        for t in ["Staff meeting notes", "Moderation rota", MOVED_TITLE] {
+            assert!(titles.contains(&t.to_string()), "{t} in {titles:?}");
+        }
+        assert!(b.posts_in(Some(&vault)).is_empty());
+        let notes = b
+            .messages
+            .iter()
+            .find(|m| m.title == "Staff meeting notes")
+            .unwrap();
+        assert!(notes.is_self, "the derived room owner posts as you");
+        assert_eq!(notes.author_name, "Sample Owner");
+        assert_eq!(b.replies_to(&notes.id).len(), 1);
+        assert_eq!(b.replies_to(&notes.id)[0].author_name, "Bob Builder");
+        assert_eq!(b.room_for(Some(&notes.id)), rooms[0].owner_vk);
+        assert_eq!(b.room_for(Some(&staff)), rooms[0].owner_vk);
+        assert_eq!(b.room_for(None), room.owner_vk);
+        let repost = b.messages.iter().find(|m| m.title == MOVED_TITLE).unwrap();
+        let r = &b.reposts[&repost.id];
+        assert_eq!(r.author_name, "Carol Writer");
+        assert_eq!(repost.author_name, "Alice Admin", "signed by the moderator");
+        assert_eq!(repost.parent.as_ref(), Some(&staff));
+        assert!(
+            b.moderation
+                .removed
+                .iter()
+                .any(|x| x.message.id == r.original),
+            "the original is hidden"
+        );
+        // The ignored record by the admin.
+        assert!(ix.view.ignored.contains_key(&ex_ignored(&ix)));
+        // The sync: Dave waits for removal; the Vault would invite Alice.
+        let bans = crate::category_rooms::reconcile::board_bans(&room);
+        let staff_room = &rooms[0];
+        let p = plan(
+            &ix.view,
+            &staff,
+            &staff_room.owner_vk,
+            &staff_room.room_state,
+            &bans,
+        );
+        assert_eq!(p.actions.len(), 1, "{:?}", p.actions);
+        assert!(matches!(p.actions[0], SyncAction::Remove(_)));
+        let banned: Vec<_> = staff_room
+            .room_state
+            .bans
+            .0
+            .iter()
+            .map(|b| b.ban.banned_user)
+            .collect();
+        assert_eq!(banned.len(), bans.len(), "the board's bans were copied");
+        let v = &rooms[1];
+        let p = plan(&ix.view, &vault, &v.owner_vk, &v.room_state, &bans);
+        let invites: Vec<_> = p
+            .actions
+            .iter()
+            .filter(|a| matches!(a, SyncAction::Invite(_)))
+            .collect();
+        assert_eq!(
+            invites,
+            vec![&SyncAction::Invite(ex_admin(&ix))],
+            "only the admin"
+        );
+        assert!(p
+            .actions
+            .iter()
+            .any(|a| matches!(a, SyncAction::CopyBan(_))));
+        // Through Dave's eyes: removed, still in the room until the sync.
+        let mut daves = room.clone();
+        let dave = staff_room
+            .room_state
+            .members
+            .members
+            .iter()
+            .map(|m| m.member.member_vk)
+            .find(|vk| matches!(&plan(&ix.view, &staff, &staff_room.owner_vk, &staff_room.room_state, &bans).actions[0], SyncAction::Remove(k) if k.0 == *vk))
+            .unwrap();
+        daves.self_sk = None;
+        daves.self_vk = Some(dave);
+        let mut his = staff_room.clone();
+        his.self_sk = None;
+        his.self_vk = Some(dave);
+        let b = dom.in_scope(ScopeId::ROOT, || {
+            crate::components::forum::board_view_merged(&daves, Some(&ix), &[&his])
+        });
+        assert_eq!(
+            b.restricted.get(&staff),
+            Some(&Restricted::RemovedPendingSync)
+        );
+        assert_eq!(b.restricted.get(&vault), Some(&Restricted::NotMember));
+        assert!(b.restricted_block(Some(&vault)).is_some());
+    }
+
+    fn ex_ignored(ix: &BoardIndex) -> freetalk_index_core::RecordId {
+        ix.state
+            .records()
+            .iter()
+            .find(|(_, r)| {
+                matches!(r.body, freetalk_index_core::IndexBody::CategoryRoom { .. })
+                    && r.signer.0 != ix.owner
+            })
+            .map(|(id, _)| *id)
+            .expect("the ignored CategoryRoom")
+    }
+
+    fn ex_admin(ix: &BoardIndex) -> Key {
+        *ix.view.admins.iter().next().expect("an admin")
+    }
+
     #[test]
     fn the_owner_mirrors_the_sample_board_once_and_keeps_index_edits() {
         let (room, ex) = crate::sample_board::build_sample_board_and_index();
@@ -588,10 +727,11 @@ mod tests {
         let mut state = ex.state.clone();
         let (written, stop) = writer::write_all(&facts, &ex.owner, &mut state);
         assert_eq!(stop, None);
-        // Help, Build problems and Long threads are not in the index yet;
+        // Help, Build problems, Long threads, Staff room and Vault are not
+        // in the index yet;
         // General and Announcements are, with index edits that the room must
         // not revert; Alice is already an admin.
-        assert_eq!(written.len(), 3, "{written:?}");
+        assert_eq!(written.len(), 5, "{written:?}");
         let view = state.materialize(&room.owner_vk);
         assert_eq!(
             view.categories[&ex.general].content.as_ref().unwrap().name,

@@ -44,7 +44,8 @@ pub fn register(keys: ExampleKeys, general: MessageId, announcements: MessageId)
 /// categories keep the fixture's ids, so all of them are index-only there.
 /// Phase 3: the moderators' key epochs (so you can report), "Introductions"
 /// moderated with your own pending, approved and rejected threads, and a
-/// warning addressed to you (`me`).
+/// warning addressed to you (`me`). Phase 5: "Moderators' lounge", a
+/// restricted category you are not in, and the empty "Archive vault".
 #[cfg(feature = "example-data")]
 pub fn register_example_board(
     owner: &ed25519_dalek::SigningKey,
@@ -93,6 +94,8 @@ pub fn register_example_board(
             later_until: now + 7 * 86_400,
         },
     );
+    // Phase 5: a restricted category you are not in, and an empty one.
+    crate::category_rooms::example::add_to_example_board(&mut ex, me);
     super::set_local(ex.owner.verifying_key(), ex.state.clone());
     ex
 }

@@ -2043,6 +2043,42 @@ mod tests {
         assert_eq!(b.queue.warnings_for(b.self_id).len(), 1);
     }
 
+    /// Phase 5: on the example forum board you are a member, not in the
+    /// access group of "Moderators' lounge": it shows its name only, and
+    /// you cannot post there.
+    #[test]
+    fn the_example_forum_board_has_a_restricted_category_you_are_not_in() {
+        let _shared = example_lock();
+        let rooms = create_example_rooms();
+        let room = rooms
+            .map
+            .values()
+            .find(|r| {
+                crate::board_index::local_index(&r.owner_vk)
+                    .is_some_and(|ix| !ix.view.category_rooms.is_empty())
+                    && !r.is_self_owner()
+            })
+            .expect("the forum board names restricted categories");
+        let ix = crate::board_index::local_index(&room.owner_vk).unwrap();
+        use dioxus::prelude::*;
+        let dom = VirtualDom::new(|| rsx! {});
+        let b = dom.in_scope(ScopeId::ROOT, || {
+            crate::components::forum::board_view(room, Some(&ix))
+        });
+        let lounge = b
+            .messages
+            .iter()
+            .find(|m| m.is_category() && m.title == "Moderators' lounge")
+            .expect("the lounge shows by name");
+        assert_eq!(
+            b.restricted.get(&lounge.id),
+            Some(&crate::category_rooms::Restricted::NotMember)
+        );
+        assert!(b.restricted_block(Some(&lounge.id)).is_some());
+        assert!(b.posts_in(Some(&lounge.id)).is_empty());
+        assert_eq!(b.restricted.len(), 2, "the lounge and the archive vault");
+    }
+
     /// Phase 4: the example forum board shows the example polls, counted.
     #[test]
     fn the_example_forum_board_has_polls() {
