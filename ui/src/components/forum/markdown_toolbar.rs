@@ -216,16 +216,21 @@ pub fn byte_to_utf16(text: &str, byte: usize) -> usize {
 }
 
 /// Toolbar over the textarea with DOM id `textarea_id`, whose value is `text`.
+/// `testid`: the toolbar's `data-testid`, and its buttons' prefix.
 #[component]
-pub fn MarkdownToolbar(text: Signal<String>, textarea_id: String) -> Element {
+pub fn MarkdownToolbar(
+    text: Signal<String>,
+    textarea_id: String,
+    #[props(default = "compose-toolbar".to_string())] testid: String,
+) -> Element {
     rsx! {
         div {
-            "data-testid": "compose-toolbar",
+            "data-testid": "{testid}",
             class: "flex flex-wrap items-center gap-1",
             for format in Format::ALL {
                 button {
                     key: "{format.name()}",
-                    "data-testid": "compose-toolbar-{format.name()}",
+                    "data-testid": "{testid}-{format.name()}",
                     r#type: "button",
                     class: if format == Format::Italic {
                         "min-w-8 h-8 px-2 rounded hover:bg-surface text-text-muted hover:text-text text-sm italic"

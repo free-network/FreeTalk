@@ -219,11 +219,15 @@ pub fn MessageCard(
     let mut history_open = use_signal(|| false);
     let mut edit_title = use_signal(String::new);
     let mut edit_text = use_signal(String::new);
+    // The edit form's Preview tab (as the composer's).
+    let mut edit_preview = use_signal(|| false);
     let mut picker_open = use_signal(|| false);
     // Why the last edit or reaction could not be sent.
     let mut action_error = use_signal(|| None::<String>);
     let msg = message.clone();
     let id = msg.id.clone();
+    // The edit textarea's DOM id, for its markdown toolbar.
+    let edit_area_id = format!("forum-edit-text-{}", msg.id_string());
     let author_id = msg.author_id;
     // On a public board's read-only view the board is not in ROOMS, so the
     // member modal (which reads CURRENT_ROOM) would show the wrong member.
@@ -410,9 +414,54 @@ pub fn MessageCard(
                             "{edit_text.read().len()}/{max_text}"
                         }
                     }
+                    div { class: "flex flex-wrap items-center justify-between gap-2",
+                        div { class: "flex items-center gap-1", role: "tablist",
+                            button {
+                                "data-testid": "forum-edit-write-tab",
+                                r#type: "button",
+                                role: "tab",
+                                "aria-selected": "{!edit_preview()}",
+                                class: if edit_preview() { "px-3 py-1 rounded-lg text-sm text-text-muted hover:text-text" } else { "px-3 py-1 rounded-lg text-sm bg-surface text-text font-medium" },
+                                onclick: move |_| edit_preview.set(false),
+                                "Write"
+                            }
+                            button {
+                                "data-testid": "forum-edit-preview-tab",
+                                r#type: "button",
+                                role: "tab",
+                                "aria-selected": "{edit_preview()}",
+                                class: if edit_preview() { "px-3 py-1 rounded-lg text-sm bg-surface text-text font-medium" } else { "px-3 py-1 rounded-lg text-sm text-text-muted hover:text-text" },
+                                onclick: move |_| edit_preview.set(true),
+                                "Preview"
+                            }
+                        }
+                        if !edit_preview() {
+                            super::markdown_toolbar::MarkdownToolbar {
+                                text: edit_text,
+                                textarea_id: edit_area_id.clone(),
+                                testid: "forum-edit-toolbar",
+                            }
+                        }
+                    }
+                    if edit_preview() {
+                        div {
+                            "data-testid": "forum-edit-preview",
+                            class: "min-h-[100px] px-3 py-2 rounded-lg bg-surface border border-border",
+                            if edit_text.read().trim().is_empty() {
+                                p { class: "text-text-muted text-sm", "Nothing to preview." }
+                            } else {
+                                div {
+                                    class: "prose dark:prose-invert max-w-none text-text",
+                                    "data-forum-body": "true",
+                                    dangerous_inner_html: "{super::render::post_to_html(&edit_text.read())}",
+                                }
+                            }
+                        }
+                    }
                     textarea {
                         "data-testid": "forum-edit-text",
-                        class: "w-full px-3 py-2 rounded-lg bg-surface border border-border text-text resize-y min-h-[100px]",
+                        id: "{edit_area_id}",
+                        class: if edit_preview() { "hidden" } else { "w-full px-3 py-2 rounded-lg bg-surface border border-border text-text resize-y min-h-[100px]" },
                         value: "{edit_text}",
                         onmounted: move |cx| {
                             let element = cx.data();
@@ -698,6 +747,7 @@ pub fn MessageCard(
                                 e.stop_propagation();
                                 edit_title.set(t.clone());
                                 edit_text.set(x.clone());
+                                edit_preview.set(false);
                                 editing.set(true);
                             }
                         },
