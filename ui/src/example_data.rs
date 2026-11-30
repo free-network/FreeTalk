@@ -1261,7 +1261,25 @@ fn add_forum_content(room: &mut CreatedRoom) {
         RoomMessageBody::reaction(welcome, "\u{1F44B}".to_string()),
     );
 
+    // A post filed under Off-topic, a category only the board index holds
+    // (as if the room had pruned it).
+    w.add(
+        &deputy_sk,
+        reply(
+            &crate::board_index::example::pruned_category_id(),
+            "An old thread in Off-topic",
+            "Off-topic itself is gone from the room; the board index still \
+             names it, so this post stays filed under it.",
+        ),
+    );
+
     w.finish();
+
+    // The board index: the example index with this board's owner and
+    // deputy. Its categories are all index-only here, so the room's own
+    // (Announcements, Development) keep their names; the sample board shows
+    // index records overriding room categories.
+    crate::board_index::example::register_example_board(&owner_sk, &deputy_sk);
 }
 
 /// A nickname visually confusable with `real` — the impostor half of the #489

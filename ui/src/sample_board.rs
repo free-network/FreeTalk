@@ -34,6 +34,15 @@ pub fn injection_allowed(status: &SynchronizerStatus) -> bool {
 /// it. Every record is signed by its author and the state is normalized, so it
 /// passes the room contract's `validate_state`.
 pub fn build_sample_board() -> RoomData {
+    build_sample_board_and_index().0
+}
+
+/// The sample board and its board index: `freetalk_index_core`'s example
+/// index, signed by the board's own owner and members (Alice the admin, Rita
+/// the revoked admin, Bob the moderator, Carol the helper) and naming the
+/// room's General and Announcements, plus an Off-topic category only the
+/// index holds (as if the room had pruned it), with a post filed under it.
+pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixtures::ExampleIndex) {
     let mut csprng = OsRng;
     let owner_sk = SigningKey::generate(&mut csprng);
     let owner_vk = owner_sk.verifying_key();
@@ -79,6 +88,8 @@ pub fn build_sample_board() -> RoomData {
     let carol = SigningKey::generate(&mut csprng);
     let dave = SigningKey::generate(&mut csprng);
     let mallory = SigningKey::generate(&mut csprng);
+    // A former admin: the board index revokes her (frontier revocation).
+    let rita = SigningKey::generate(&mut csprng);
     let id = |sk: &SigningKey| MemberId::from(&sk.verifying_key());
 
     // Alice is the admin: the owner's member_info names her a deputy.
@@ -101,6 +112,7 @@ pub fn build_sample_board() -> RoomData {
         (&carol, &bob, "Carol Writer"),
         (&dave, &alice, "Dave Newcomer"),
         (&mallory, &bob, "Mallory Spammer"),
+        (&rita, &alice, "Rita Revoked"),
     ] {
         state.members.members.push(AuthorizedMember::new(
             Member {
@@ -179,6 +191,19 @@ pub fn build_sample_board() -> RoomData {
                 new_icon: Some("\u{1F5E8}\u{FE0F}".to_string()),
                 new_color: "#8b5cf6".to_string(),
             },
+        ),
+    );
+
+    // A post filed under Off-topic, a category only the board index holds
+    // (the room pruned it): it shows under Off-topic through the index.
+    let pruned = crate::board_index::example::pruned_category_id();
+    w.add(
+        &rita,
+        titled_reply(
+            &pruned,
+            "An old thread in Off-topic",
+            "Off-topic itself is gone from the room; the board index still \
+             names it, so this post stays filed under it.",
         ),
     );
 
@@ -290,7 +315,21 @@ pub fn build_sample_board() -> RoomData {
         .normalized(&params)
         .expect("the sample board normalizes");
     room.room_state.recent_messages.rebuild_actions_state();
-    room
+    let index = freetalk_index_core::fixtures::example_index_with(
+        freetalk_index_core::fixtures::ExampleKeys {
+            owner: owner_sk,
+            admin: alice,
+            revoked_admin: rita,
+            moderator: bob,
+            helper: carol,
+        },
+        freetalk_index_core::fixtures::ExampleCategories {
+            general,
+            announcements,
+            off_topic: pruned,
+        },
+    );
+    (room, index)
 }
 
 /// Builds the sample board, registers it local-only, adds it to `ROOMS` and
@@ -310,10 +349,12 @@ pub fn inject_and_open(nav: dioxus::router::Navigator) {
             warn!("Not injecting the sample board: connected to Freenet");
             return;
         }
-        let room = build_sample_board();
+        let (room, index) = build_sample_board_and_index();
         let owner_vk = room.owner_vk;
         // Registered before ROOMS sees it, so no sync pass meets it unmarked.
         crate::local_only::mark_local_only(owner_vk);
+        // Its board index is local too: never synced.
+        crate::board_index::set_local(owner_vk, index.state);
         ROOMS.with_mut(|rooms| {
             rooms.map.insert(owner_vk, room);
         });
