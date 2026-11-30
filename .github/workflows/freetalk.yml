@@ -1,0 +1,81 @@
+# FreeTalk's CI, the successor of FreeTalk's own `rust.yml`. River's
+# workflows run on main and on PRs to main; this one runs on the `freetalk`
+# patchset branch. It is a separate file so the patchset rebases onto River
+# without touching River's workflows.
+name: FreeTalk
+
+on:
+  push:
+    branches: [ "freetalk" ]
+  pull_request:
+    branches: [ "freetalk" ]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: cachix/install-nix-action@v31
+      with:
+        github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Cache cargo
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          target/
+        key: ${{ runner.os }}-freetalk-cargo-${{ hashFiles('Cargo.lock', 'flake.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-freetalk-cargo-
+
+    - name: Build the dev shell
+      run: nix develop --command true
+
+    # ui/assets/styles.css is a gitignored build product; river-ui does not
+    # compile without it.
+    - name: Build Tailwind CSS
+      run: |
+        nix develop --command npm --prefix ui ci
+        nix develop --command npm --prefix ui run build:css
+
+    - name: Test contracts, common and delegate
+      run: nix develop --command cargo make test
+
+    - name: Test UI
+      run: nix develop --command cargo make test-ui
+
+    # The same build deploy-tool runs (deploy.toml). Not `cargo make
+    # build-ui`, which sets River's base_path in ui/Dioxus.toml.
+    - name: Build release UI
+      run: nix develop --command dx build --package river-ui --release
+
+    # The build embeds the committed WASM; a step that rebuilt it would show here.
+    - name: Check committed WASM is untouched
+      run: git diff --exit-code -- ui/public/contracts/ cli/contracts/
+
+    - name: Upload styles.css
+      uses: actions/upload-artifact@v4
+      with:
+        name: styles.css
+        path: ui/assets/styles.css
+
+    - name: Upload UI dist
+      uses: actions/upload-artifact@v4
+      with:
+        name: freetalk-ui
+        path: target/dx/river-ui/release/web/public
+        if-no-files-found: error
