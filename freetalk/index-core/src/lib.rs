@@ -7,6 +7,8 @@
 //! the same set (`materialize`). The contract (`freetalk/index-contract`) and,
 //! from phase 0b, the UI use it.
 
+#[cfg(feature = "seal")]
+pub mod category_room;
 mod dag;
 pub mod fixtures;
 pub mod materialize;
@@ -23,8 +25,8 @@ use river_core::room_state::message::MessageId;
 use serde::{Deserialize, Serialize};
 
 pub use materialize::{
-    AuthorityView, CategoryView, EpochView, GrantView, GroupView, MemberNote, Reason,
-    ResolutionView,
+    AuthorityView, CategoryRoomView, CategoryView, EpochView, GrantView, GroupView, MemberNote,
+    Reason, ResolutionView,
 };
 pub use moderation::{BoardPosts, ModerationView, Place};
 pub use record::{

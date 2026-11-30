@@ -380,6 +380,24 @@ pub enum IndexBody {
         links: BTreeSet<RecordId>,
         reason: ModReason,
     },
+    /// Phase 5: restricted category `category` lives in its own private
+    /// River room, whose owner key is `room_owner_vk` (derived from the
+    /// board owner's key and the category id: `category_room` with the
+    /// `seal` feature). Members of `access` (a group in this record's causal
+    /// past) belong to the room; members of `moderators` (another group, if
+    /// any) become its River deputies, with the board's admins. Only the
+    /// owner's records count (the owner alone holds the derived key); a
+    /// record by anyone else is held and ignored. Records on one category
+    /// supersede those in their causal past; of the concurrent ones left,
+    /// the highest id wins. Appended last: the earlier variants encode as
+    /// before.
+    CategoryRoom {
+        category: MessageId,
+        room_owner_vk: Key,
+        access: RecordId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        moderators: Option<RecordId>,
+    },
 }
 
 /// Why a moderator acted. Variant names are wire format: never rename one.
@@ -617,6 +635,7 @@ impl IndexBody {
                 Kind::Moderation
             }
             IndexBody::KeyEpoch { .. } => Kind::KeyEpoch,
+            IndexBody::CategoryRoom { .. } => Kind::CategoryRoom,
         }
     }
 
@@ -674,7 +693,9 @@ impl IndexBody {
             }
         };
         match self {
-            IndexBody::AdminAdd { .. } | IndexBody::GroupAdd { .. } => Ok(()),
+            IndexBody::AdminAdd { .. }
+            | IndexBody::GroupAdd { .. }
+            | IndexBody::CategoryRoom { .. } => Ok(()),
             IndexBody::AdminRemove { frontier, .. }
             | IndexBody::GroupRemove { frontier, .. }
             | IndexBody::GrantRevoke { frontier, .. } => frontier_ok(frontier),
@@ -778,10 +799,12 @@ pub enum Kind {
     /// Moderation, member notes and report resolutions.
     Moderation,
     KeyEpoch,
+    /// Phase 5: where a restricted category's room is.
+    CategoryRoom,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 8] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Admin,
         Kind::Group,
         Kind::GroupMembership,
@@ -790,6 +813,7 @@ impl Kind {
         Kind::FrontierPage,
         Kind::Moderation,
         Kind::KeyEpoch,
+        Kind::CategoryRoom,
     ];
 
     /// A record not signed by the owner is dropped when its causal past
@@ -809,6 +833,9 @@ impl Kind {
             Kind::Moderation => 2048,
             // Phase 3: one per rotation (a moderator added or removed).
             Kind::KeyEpoch => 256,
+            // Phase 5: only the owner's count, and the owner is not capped;
+            // this bounds what a named key can store to be ignored.
+            Kind::CategoryRoom => 64,
         }
     }
 }

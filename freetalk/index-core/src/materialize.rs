@@ -114,6 +114,20 @@ pub struct ResolutionView {
     pub reason: ModReason,
 }
 
+/// Phase 5: where a restricted category's room is, and who belongs to it
+/// (the winning owner record for the category).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct CategoryRoomView {
+    pub record: RecordId,
+    /// The room's owner key (River's room parameter).
+    pub room_owner: Key,
+    /// The access group: its members belong to the room.
+    pub access: RecordId,
+    /// The category's moderator group: its members are the room's deputies,
+    /// with the board's admins.
+    pub moderators: Option<RecordId>,
+}
+
 /// The board's authority state now: what stands after every held record.
 #[derive(Clone, PartialEq, Debug)]
 pub struct AuthorityView {
@@ -133,9 +147,47 @@ pub struct AuthorityView {
     pub suspensions: BTreeMap<Key, MemberNote>,
     /// Phase 3: the winning resolution of each report.
     pub resolutions: BTreeMap<MessageId, ResolutionView>,
+    /// Phase 5: restricted categories by category id.
+    pub category_rooms: BTreeMap<MessageId, CategoryRoomView>,
 }
 
 impl AuthorityView {
+    /// Phase 5: the keys that belong in `category`'s room now: the access
+    /// group's members, the board's admins and the moderator group's
+    /// members. Empty when the category is not restricted. The board owner
+    /// is the room's owner through the derived key, not a member.
+    pub fn category_room_members(&self, category: &MessageId) -> BTreeSet<Key> {
+        let Some(c) = self.category_rooms.get(category) else {
+            return BTreeSet::new();
+        };
+        let mut out = self.principal_keys(&Principal::Group(c.access));
+        out.extend(self.category_room_deputies(category));
+        out.remove(&self.owner);
+        out
+    }
+
+    /// Phase 5: the keys that should be `category`'s room's deputies now:
+    /// the board's admins and the moderator group's members.
+    pub fn category_room_deputies(&self, category: &MessageId) -> BTreeSet<Key> {
+        let Some(c) = self.category_rooms.get(category) else {
+            return BTreeSet::new();
+        };
+        let mut out: BTreeSet<Key> = self.admins.clone();
+        if let Some(m) = c.moderators {
+            out.extend(self.principal_keys(&Principal::Group(m)));
+        }
+        out.remove(&self.owner);
+        out
+    }
+
+    /// Phase 5: the restricted category whose room `room_owner` owns.
+    pub fn category_of_room(&self, room_owner: &Key) -> Option<&MessageId> {
+        self.category_rooms
+            .iter()
+            .find(|(_, c)| c.room_owner == *room_owner)
+            .map(|(id, _)| id)
+    }
+
     /// The keys `principal` stands for now: itself, or a group's members
     /// (nested groups expanded once each).
     pub fn principal_keys(&self, principal: &Principal) -> BTreeSet<Key> {
@@ -295,6 +347,8 @@ pub(crate) struct Eval<'a> {
     /// Phase 3: suspensions and lifts by member, resolutions by report.
     suspension_records: BTreeMap<Key, Vec<usize>>,
     resolve_records: BTreeMap<MessageId, Vec<usize>>,
+    /// Phase 5: `CategoryRoom` records by category.
+    category_room_records: BTreeMap<MessageId, Vec<usize>>,
     /// Records whose frontier and target are well formed.
     shape: Vec<Result<(), Reason>>,
     closures: RefCell<BTreeMap<usize, Bits>>,
@@ -316,6 +370,7 @@ impl<'a> Eval<'a> {
             category_records: BTreeMap::new(),
             suspension_records: BTreeMap::new(),
             resolve_records: BTreeMap::new(),
+            category_room_records: BTreeMap::new(),
             shape: Vec::new(),
             closures: RefCell::new(BTreeMap::new()),
             memo: RefCell::new(BTreeMap::new()),
@@ -376,6 +431,11 @@ impl<'a> Eval<'a> {
                 IndexBody::Resolve { report, .. } => {
                     e.resolve_records.entry(report.clone()).or_default().push(i)
                 }
+                IndexBody::CategoryRoom { category, .. } => e
+                    .category_room_records
+                    .entry(category.clone())
+                    .or_default()
+                    .push(i),
                 IndexBody::FrontierPage { .. }
                 | IndexBody::Moderate { .. }
                 | IndexBody::KeyEpoch { .. } => {}
@@ -396,6 +456,23 @@ impl<'a> Eval<'a> {
         };
         if let IndexBody::Resolve { links, .. } = &r.body {
             if !links.iter().all(in_past) {
+                return Err(Reason::UnknownTarget);
+            }
+        }
+        // Phase 5: the access and moderator groups must be groups in the
+        // record's causal past.
+        if let IndexBody::CategoryRoom {
+            access, moderators, ..
+        } = &r.body
+        {
+            let is_group = |g: &RecordId| {
+                in_past(g)
+                    && matches!(
+                        self.dag.index.get(g).map(|&j| &self.dag.recs[j].body),
+                        Some(IndexBody::GroupCreate { .. })
+                    )
+            };
+            if !is_group(access) || !moderators.as_ref().is_none_or(is_group) {
                 return Err(Reason::UnknownTarget);
             }
         }
@@ -663,6 +740,8 @@ impl<'a> Eval<'a> {
             IndexBody::Moderate { .. } => true,
             _ if *k == self.owner => true,
             IndexBody::AdminAdd { .. } => false,
+            // Phase 5: only the owner holds the derived room key.
+            IndexBody::CategoryRoom { .. } => false,
             IndexBody::KeyEpoch { scope, .. } => {
                 self.is_admin(k, i, ctx)
                     || matches!(scope, EpochScope::Group(g)
@@ -738,6 +817,7 @@ impl<'a> Eval<'a> {
             warnings: BTreeMap::new(),
             suspensions: BTreeMap::new(),
             resolutions: BTreeMap::new(),
+            category_rooms: BTreeMap::new(),
         };
         let mut effective = Bits::new(n);
         for &i in &self.dag.order {
@@ -835,6 +915,27 @@ impl<'a> Eval<'a> {
             }
         }
         self.phase3_view(&effective, &mut v);
+        for (c, recs) in &self.category_room_records {
+            if let Some(w) = self.winner(recs, &effective) {
+                if let IndexBody::CategoryRoom {
+                    room_owner_vk,
+                    access,
+                    moderators,
+                    ..
+                } = &self.dag.recs[w].body
+                {
+                    v.category_rooms.insert(
+                        c.clone(),
+                        CategoryRoomView {
+                            record: self.dag.ids[w],
+                            room_owner: *room_owner_vk,
+                            access: *access,
+                            moderators: *moderators,
+                        },
+                    );
+                }
+            }
+        }
         v
     }
 
