@@ -863,10 +863,13 @@ fn strip_room_param_from_url() {
     params.delete(ROOM_PARAM);
     let rest = params.to_string().as_string().unwrap_or_default();
     let path = window.location().pathname().unwrap_or_default();
+    // The app's own fragment stays: a link into a room the reader turns out
+    // to belong to opens that place in it.
+    let hash = window.location().hash().unwrap_or_default();
     let url = if rest.is_empty() {
-        path
+        format!("{path}{hash}")
     } else {
-        format!("{path}?{rest}")
+        format!("{path}?{rest}{hash}")
     };
     if let Ok(history) = window.history() {
         let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url));
