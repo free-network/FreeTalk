@@ -152,10 +152,9 @@ fn main() {
     crate::components::room_list::receive_invitation_modal::seed_processed_cache();
     #[cfg(target_arch = "wasm32")]
     LaunchBuilder::new()
-        .with_cfg(
-            dioxus::web::Config::new()
-                .history(std::rc::Rc::new(dioxus::web::HashHistory::new(false))),
-        )
+        .with_cfg(dioxus::web::Config::new().history(std::rc::Rc::new(
+            crate::components::forum::history::QueryKeepingHashHistory::new(),
+        )))
         .launch(App);
     #[cfg(not(target_arch = "wasm32"))]
     launch(App);
