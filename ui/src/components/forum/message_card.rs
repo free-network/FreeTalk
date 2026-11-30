@@ -212,6 +212,13 @@ pub fn MessageCard(
     /// The reply a permalink points at: scrolled to and highlighted
     #[props(default)]
     highlight: Option<MessageId>,
+    /// Unread messages in this post's thread (a summary card's badge)
+    #[props(default)]
+    unread: usize,
+    /// Replies after this time (ms) are marked new (the thread as it was
+    /// read before it was opened)
+    #[props(default)]
+    new_after: Option<i64>,
 ) -> Element {
     let mut editing = use_signal(|| false);
     // "copied!" on the copy-link button until the pointer leaves it.
@@ -249,6 +256,9 @@ pub fn MessageCard(
         text: msg.text.clone(),
         link,
     };
+    let is_new = style == CardStyle::Reply
+        && !msg.is_self
+        && new_after.is_some_and(|t| msg.time.timestamp_millis() > t);
     crate::util::signal_guard::anchor();
     let collected = match super::quote::QUOTES.try_read() {
         Ok(q) => q.iter().any(|q| q.id == id),
@@ -373,6 +383,12 @@ pub fn MessageCard(
                 }
             } else if msg.edited {
                 span { class: "text-xs text-text-muted", "(edited)" }
+            }
+            if is_new {
+                span { "data-testid": "forum-reply-new", class: "px-1.5 rounded bg-accent text-text-inverse text-xs font-semibold", "new" }
+            }
+            if style == CardStyle::Summary {
+                super::unread::UnreadBadge { count: unread, testid: "forum-unread-badge" }
             }
         }
         if *editing.read() {
@@ -817,6 +833,7 @@ pub fn MessageCard(
                             pending_delete,
                             on_reply,
                             highlight: highlight.clone(),
+                            new_after,
                         }
                     }
                 }

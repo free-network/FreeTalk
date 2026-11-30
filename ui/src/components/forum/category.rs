@@ -72,6 +72,9 @@ pub fn CategoryCard(
     board: BoardView,
     category: ForumMessage,
     pending_delete: super::message_card::PendingDelete,
+    /// Unread messages filed under it (forum::unread)
+    #[props(default)]
+    unread: usize,
 ) -> Element {
     let mut editing = use_signal(|| false);
     let mut name = use_signal(String::new);
@@ -213,6 +216,7 @@ pub fn CategoryCard(
                     div { class: "flex items-center gap-3 mb-2",
                         span { class: "text-3xl", "{shown_icon}" }
                         h3 { class: "text-lg font-semibold text-text group-hover:text-accent truncate", "{cat.name}" }
+                        super::unread::UnreadBadge { count: unread, testid: "category-unread-badge" }
                     }
                     if let Some(desc) = cat.description.clone() {
                         p { class: "text-sm text-text-muted line-clamp-2", "{desc}" }

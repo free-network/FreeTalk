@@ -32,6 +32,7 @@ pub mod routes;
 pub mod search;
 pub mod store;
 pub mod top_bar;
+pub mod unread;
 
 use crate::components::app::{CURRENT_ROOM, ROOMS};
 use crate::components::conversation::outbox::{PendingEffect, PendingKind};
@@ -153,6 +154,9 @@ pub struct BoardView {
     pub is_public: bool,
     /// Edited posts' and replies' versions (`edit_history::revisions`)
     pub revisions: HashMap<MessageId, Vec<edit_history::Revision>>,
+    /// The time (ms) of the message River's read marker names, 0 without
+    /// one: where `unread` starts a board it has not seen before.
+    pub river_read_ms: i64,
 }
 
 impl BoardView {
@@ -435,7 +439,27 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
         awaiting_sync: room.is_awaiting_initial_sync(),
         is_public: config.privacy_mode == river_core::room_state::privacy::PrivacyMode::Public,
         revisions,
+        river_read_ms: river_read_ms(room),
     }
+}
+
+/// The (clamped) time of the message River's read marker names; 0 without
+/// a marker, or with one no longer held.
+fn river_read_ms(room: &RoomData) -> i64 {
+    let Some(marker) = room.last_read_message_id.as_ref() else {
+        return 0;
+    };
+    room.room_state
+        .recent_messages
+        .messages
+        .iter()
+        .find(|m| &m.id() == marker)
+        .map(|m| {
+            crate::util::utc_datetime(m.message.time)
+                .min(Utc::now())
+                .timestamp_millis()
+        })
+        .unwrap_or(0)
 }
 
 /// Folds the board index's categories into the room's (`board_view`).
@@ -845,6 +869,7 @@ pub(crate) mod tests {
             awaiting_sync: false,
             is_public: true,
             revisions: HashMap::new(),
+            river_read_ms: 0,
         }
     }
 

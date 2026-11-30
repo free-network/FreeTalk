@@ -95,6 +95,14 @@ pub fn PostsView(category_id: Option<String>) -> Element {
             });
         }
     });
+    // A board shown for the first time keeps River's read position as its
+    // unread floor (forum::unread).
+    let first_view = board.as_ref().map(|b| (b.board_id(), b.river_read_ms));
+    use_effect(use_reactive!(|first_view| {
+        if let Some((id, floor)) = first_view {
+            super::unread::ensure_board(id, floor);
+        }
+    }));
     let Some(board) = board else {
         return rsx! { Empty { text: "Loading board…" } };
     };
@@ -112,6 +120,23 @@ pub fn PostsView(category_id: Option<String>) -> Element {
     let categories = board.categories_in(category.as_ref());
     let posts = board.posts_in(category.as_ref());
     let has_categories = !categories.is_empty();
+    let marks = super::unread::marks_for(&board).unwrap_or_default();
+    let counts = super::unread::counts(&board, &marks);
+    let unread_here = match &category {
+        Some(c) => counts.category(c),
+        None => counts.total,
+    };
+    let mark_read = {
+        let (board, category, floor) = (board.clone(), category.clone(), board.river_read_ms);
+        move |_| {
+            let (b, c) = (board.clone(), category.clone());
+            let newest = super::unread::board_newest_ms(&b);
+            super::unread::update_marks(b.board_id(), floor, move |m| match c {
+                Some(c) => super::unread::mark_category(&b, m, &c),
+                None => m.mark_all(newest),
+            });
+        }
+    };
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-posts-view",
@@ -147,6 +172,19 @@ pub fn PostsView(category_id: Option<String>) -> Element {
                         }
                     }
                 }
+                div { class: "flex flex-wrap items-center justify-end gap-3 mb-4 text-sm",
+                    span { "data-testid": "forum-board-unread-count", class: "text-text-muted",
+                        if unread_here == 0 { "All read" } else if unread_here == 1 { "1 unread" } else { "{unread_here} unread" }
+                    }
+                    if unread_here > 0 {
+                        button {
+                            "data-testid": "forum-mark-all-read",
+                            class: "px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-hover text-text",
+                            onclick: mark_read,
+                            if category.is_some() { "Mark category read" } else { "Mark all read" }
+                        }
+                    }
+                }
                 PostBlockNotice { board: board.clone() }
                 if categories.is_empty() && posts.is_empty() && board.awaiting_sync {
                     Syncing {}
@@ -163,7 +201,7 @@ pub fn PostsView(category_id: Option<String>) -> Element {
                     }
                     div { class: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8", "data-testid": "category-list",
                         for cat in categories {
-                            CategoryCard { key: "{cat.id_string()}", board: board.clone(), category: cat.clone(), pending_delete }
+                            CategoryCard { key: "{cat.id_string()}", board: board.clone(), category: cat.clone(), pending_delete, unread: counts.category(&cat.id) }
                         }
                     }
                 }
@@ -180,6 +218,7 @@ pub fn PostsView(category_id: Option<String>) -> Element {
                                 style: CardStyle::Summary,
                                 pending_delete,
                                 on_open,
+                                unread: counts.thread(&post.id),
                             }
                         }
                     }
@@ -227,7 +266,34 @@ pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> 
             }
         }
     });
-    let Some(board) = current_board() else {
+    let board = current_board();
+    // Each post opened in this view: how far its thread was read before
+    // (replies after it are marked new while it stays open).
+    let opened = use_hook(|| std::rc::Rc::new(std::cell::RefCell::new(std::collections::HashMap::<String, i64>::new())));
+    let marks = board.as_ref().and_then(super::unread::marks_for);
+    crate::util::signal_guard::anchor();
+    let visible = match crate::components::app::document_title::DOCUMENT_VISIBLE.try_read() {
+        Ok(v) => *v,
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            false
+        }
+    };
+    // Reading the post marks its thread read (forum::unread), while the tab
+    // is visible; arrivals while it stays open are read as they come.
+    let mark = match (&board, &viewed, &marks) {
+        (Some(b), Some(p), Some(m)) if visible && b.find(p).is_some() => {
+            let newest = super::unread::thread_newest_ms(b, p);
+            (newest > m.seen_until(p)).then(|| (b.board_id(), p.clone(), newest, b.river_read_ms))
+        }
+        _ => None,
+    };
+    use_effect(use_reactive!(|mark| {
+        if let Some((board_id, post, newest, floor)) = mark {
+            super::unread::update_marks(board_id, floor, move |m| m.mark_thread(&post, newest));
+        }
+    }));
+    let Some(board) = board else {
         return rsx! { Empty { text: "Loading board…" } };
     };
     let board_id = board.board_id();
@@ -249,6 +315,12 @@ pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> 
     let (back, back_label) = back_of(&board, &post);
     let replies = board.replies_to(&post.id);
     let highlight = reply_id.as_deref().and_then(parse_id);
+    let new_after = marks.as_ref().map(|m| {
+        *opened
+            .borrow_mut()
+            .entry(post.id_string())
+            .or_insert_with(|| m.seen_until(&post.id))
+    });
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-post-view",
@@ -291,6 +363,7 @@ pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> 
                                 pending_delete,
                                 on_reply,
                                 highlight: highlight.clone(),
+                                new_after,
                             }
                         }
                     }
