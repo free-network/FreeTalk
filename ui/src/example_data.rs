@@ -162,13 +162,16 @@ pub fn create_example_rooms() -> Rooms {
     // Room where you're a member
     // The owner key is fixed so a `?room=` link to this room survives the reload
     // that opening it involves (freenet/river#513, the member-link spec).
-    let room2 = create_room_with_owner(
+    let mut room2 = create_room_with_owner(
         &"Team Chat Room".to_string(),
         SelfIs::Member,
         Some("Hi"),
         HistoryDepth::Standard,
         Some([0x54; 32]),
     );
+    // FreeTalk: categories, posts and a reply thread, so the forum views
+    // have something to show.
+    add_forum_content(&mut room2);
     map.insert(room2.owner_vk, room2.room_data);
 
     // Room where you're the owner
@@ -440,6 +443,8 @@ pub fn viewable_room_state(owner_vk: &VerifyingKey) -> Option<ChatRoomStateV1> {
 struct CreatedRoom {
     owner_vk: VerifyingKey,
     owner_sk: SigningKey,
+    /// The member the owner deputized (see `create_room_with_owner`).
+    deputy_sk: SigningKey,
     room_data: RoomData,
 }
 
@@ -674,7 +679,7 @@ fn create_room_with_owner(
     if self_is == SelfIs::Member {
         member_keys.insert(self_id, self_sk.clone());
     }
-    member_keys.insert(other_member_id, other_member_sk);
+    member_keys.insert(other_member_id, other_member_sk.clone());
     member_keys.insert(impostor_id, impostor_sk);
 
     // Add example messages
@@ -712,6 +717,7 @@ fn create_room_with_owner(
     CreatedRoom {
         owner_vk,
         owner_sk: owner_sk.clone(),
+        deputy_sk: other_member_sk,
         room_data: RoomData {
             owner_vk: owner_vk.clone(),
             room_state,
@@ -1134,6 +1140,178 @@ fn add_example_messages(
     messages.rebuild_actions_state();
 
     room_state.recent_messages = messages;
+}
+
+/// Forum content (FreeTalk) for one room: owner-authored categories, one
+/// nested, titled posts in and outside them, a reply thread and a reaction.
+///
+/// Dated two to three days back, before the standard block, so the room's
+/// newest messages (the chat view's tail, which the specs read) stay the same.
+fn add_forum_content(room: &mut CreatedRoom) {
+    use river_core::room_state::content::{
+        CategoryContentV1, ReplyContentV1, CONTENT_TYPE_REPLY, REPLY_CONTENT_VERSION,
+    };
+
+    let owner_id = MemberId::from(&room.owner_vk);
+    let owner_sk = room.owner_sk.clone();
+    let deputy_sk = room.deputy_sk.clone();
+    let deputy_id = MemberId::from(&deputy_sk.verifying_key());
+    let self_sk = room
+        .room_data
+        .self_sk
+        .clone()
+        .expect("the forum example room has a local identity");
+    let self_id = MemberId::from(&self_sk.verifying_key());
+
+    let now = crate::util::get_current_system_time()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let mut time_ms = now - 3 * 24 * 60 * 60 * 1000;
+
+    let messages = &mut room.room_data.room_state.recent_messages;
+    let mut add = |author: MemberId, key: &SigningKey, content: RoomMessageBody| {
+        time_ms += 45 * 60 * 1000;
+        let msg = AuthorizedMessageV1::new(
+            MessageV1 {
+                room_owner: owner_id,
+                author,
+                time: get_time_from_millis(time_ms),
+                content,
+            },
+            key,
+        );
+        let id = msg.id();
+        messages.messages.push(msg);
+        id
+    };
+    let reply = |target: &MessageId, title: &str, text: &str| {
+        RoomMessageBody::public_raw(
+            CONTENT_TYPE_REPLY,
+            REPLY_CONTENT_VERSION,
+            ReplyContentV1::new(
+                text.to_string(),
+                target.clone(),
+                String::new(),
+                String::new(),
+            )
+            .with_title(title.to_string())
+            .encode(),
+        )
+    };
+
+    let announcements = add(
+        owner_id,
+        &owner_sk,
+        RoomMessageBody::category(
+            CategoryContentV1::new(
+                "Announcements".to_string(),
+                Some("News about this board".to_string()),
+                "#f59e0b".to_string(),
+            )
+            .with_icon(Some("\u{1F4E2}".to_string())),
+        ),
+    );
+    let development = add(
+        owner_id,
+        &owner_sk,
+        RoomMessageBody::category(
+            CategoryContentV1::new(
+                "Development".to_string(),
+                Some("Building on Freenet".to_string()),
+                river_core::room_state::content::DEFAULT_CATEGORY_COLOR.to_string(),
+            )
+            .with_icon(Some("\u{1F6E0}\u{FE0F}".to_string())),
+        ),
+    );
+    let contracts = add(
+        owner_id,
+        &owner_sk,
+        RoomMessageBody::category(
+            CategoryContentV1::new(
+                "Contracts".to_string(),
+                Some("Contract and delegate WASM".to_string()),
+                "#10b981".to_string(),
+            )
+            .with_icon(Some("\u{1F4DC}".to_string()))
+            .with_parent(Some(development.clone())),
+        ),
+    );
+
+    let welcome = add(
+        owner_id,
+        &owner_sk,
+        reply(
+            &announcements,
+            "Welcome to the board",
+            "This board is a River room. Posts, replies and categories are \
+             ordinary signed messages, so they sync like chat does.\n\n\
+             Please keep threads on topic.",
+        ),
+    );
+    let build_question = add(
+        self_id,
+        &self_sk,
+        reply(
+            &contracts,
+            "Why does a comment change my contract key?",
+            "I added one comment line in `common/` and the room contract got a \
+             new key. Is that expected?",
+        ),
+    );
+    add(
+        deputy_id,
+        &deputy_sk,
+        reply(
+            &development,
+            "Running the UI without a node",
+            "`dx serve --features example-data,no-sync` serves this board with \
+             sample data and no Freenet connection.",
+        ),
+    );
+    add(
+        self_id,
+        &self_sk,
+        RoomMessageBody::public_post(
+            "Show your setup".to_string(),
+            "Which node and browser are you running FreeTalk on?".to_string(),
+        ),
+    );
+
+    // A thread: answer, follow-up, answer to the follow-up.
+    let answer = add(
+        deputy_id,
+        &deputy_sk,
+        reply(
+            &build_question,
+            "",
+            "Yes. The WASM embeds panic locations with file and line, so moving \
+             a line changes the code hash and with it the key.",
+        ),
+    );
+    let follow_up = add(
+        self_id,
+        &self_sk,
+        reply(&answer, "", "So every such change needs a migration entry?"),
+    );
+    add(
+        owner_id,
+        &owner_sk,
+        reply(
+            &follow_up,
+            "",
+            "It does: run `cargo make add-migration` before you rebuild.",
+        ),
+    );
+
+    add(
+        self_id,
+        &self_sk,
+        RoomMessageBody::reaction(welcome, "\u{1F44B}".to_string()),
+    );
+
+    messages.messages.sort_by_key(|m| m.order_key());
+    messages.rebuild_actions_state();
 }
 
 /// A nickname visually confusable with `real` — the impostor half of the #489
@@ -1622,6 +1800,77 @@ mod tests {
                  badged deputy"
             );
         }
+    }
+
+    /// The forum example room carries what the forum views need: a nested
+    /// owner category, posts inside categories, a reply thread and a reaction,
+    /// all in a state that verifies.
+    #[test]
+    fn example_forum_room_has_categories_posts_and_a_thread() {
+        use river_core::room_state::content::DecodedContent;
+        let rooms = create_example_rooms();
+        let room = rooms
+            .map
+            .values()
+            .find(|r| {
+                r.room_state.recent_messages.messages.iter().any(|m| {
+                    m.message
+                        .content
+                        .decode_content()
+                        .is_some_and(|c| c.as_category().is_some())
+                })
+            })
+            .expect("one example room has forum categories");
+        let messages = &room.room_state.recent_messages;
+        let owner_id = MemberId::from(&room.owner_vk);
+        let decoded: Vec<_> = messages
+            .messages
+            .iter()
+            .map(|m| (m, m.message.content.decode_content()))
+            .collect();
+        let categories: Vec<_> = decoded
+            .iter()
+            .filter_map(|(m, c)| c.as_ref()?.as_category().map(|c| (*m, c)))
+            .collect();
+        assert!(categories.len() >= 2);
+        assert!(categories.iter().all(|(m, _)| m.message.author == owner_id));
+        assert!(categories
+            .iter()
+            .any(|(_, c)| c.parent_category_id.is_some()));
+        let category_ids: Vec<_> = categories.iter().map(|(m, _)| m.id()).collect();
+        let replies: Vec<_> = decoded
+            .iter()
+            .filter_map(|(m, c)| match c {
+                Some(DecodedContent::Reply(r)) => Some((m.id(), r)),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            replies
+                .iter()
+                .any(|(_, r)| category_ids.contains(&r.target_message_id) && !r.title.is_empty()),
+            "a titled post inside a category"
+        );
+        let reply_ids: Vec<_> = replies.iter().map(|(id, _)| id.clone()).collect();
+        assert!(
+            replies
+                .iter()
+                .any(|(_, r)| reply_ids.contains(&r.target_message_id)),
+            "a reply to a reply"
+        );
+        assert!(
+            decoded.iter().any(|(m, c)| {
+                messages.reactions(&m.id()).is_some_and(|r| !r.is_empty())
+                    && c.as_ref()
+                        .and_then(|c| c.title())
+                        .is_some_and(|t| !t.is_empty())
+            }),
+            "a reaction on a titled post"
+        );
+        assert!(messages
+            .messages
+            .windows(2)
+            .all(|w| w[0].order_key() <= w[1].order_key()));
     }
 
     #[test]
