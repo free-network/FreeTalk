@@ -113,7 +113,11 @@ fn ForumLayout() -> Element {
     // notification, an accepted invitation, re-selecting the open room from
     // /rooms) opens its board. On mount a board URL wins over a CURRENT_ROOM
     // left from before (a deep link, or the router remounting after Discover).
-    let mut first_run = true;
+    // "Mount" lives in a hook: `use_effect` swaps in each render's closure
+    // (it wraps it in `use_callback`), so a plain local captured here would
+    // read as the mount again after every re-render, and creating a board
+    // while another was open left the URL on the old board.
+    let first_run = use_hook(|| Rc::new(Cell::new(true)));
     use_effect(move || {
         crate::util::signal_guard::anchor();
         let current = match CURRENT_ROOM.try_read() {
@@ -124,7 +128,7 @@ fn ForumLayout() -> Element {
             }
         };
         let url = url_now.get();
-        let mount = std::mem::replace(&mut first_run, false);
+        let mount = first_run.replace(false);
         let Some(vk) = current else { return };
         if url != Some(vk) && !(mount && url.is_some()) {
             nav.push(Route::Board {
