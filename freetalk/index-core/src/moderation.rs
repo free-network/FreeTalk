@@ -35,7 +35,7 @@ use crate::state::IndexState;
 
 /// Where a post is filed: in a category (`None`: the board root), or as a
 /// reply to another post.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Place {
     Category(Option<MessageId>),
     Reply(MessageId),
@@ -43,7 +43,7 @@ pub enum Place {
 
 /// What the materializer needs from the room: every post and reply the
 /// board shows, where the room files it, and the board's category tree.
-#[derive(Clone, PartialEq, Debug, Default)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default)]
 pub struct BoardPosts {
     pub posts: BTreeMap<MessageId, Place>,
     /// Every category the board shows, with its parent (`None`: top level).
