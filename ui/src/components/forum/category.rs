@@ -1,0 +1,322 @@
+//! Category cards and the create-category modal. Only the board owner and
+//! admins (the owner's deputies) can create or edit categories; readers
+//! ignore categories from anyone else (`board_view`).
+
+use super::{BoardView, ForumMessage, COLOR_PRESETS};
+use dioxus::prelude::*;
+use river_core::room_state::content::{CategoryEditPayload, DEFAULT_CATEGORY_COLOR};
+use river_core::room_state::message::MessageId;
+
+/// `Some(parent)` while the create-category modal is open.
+pub static CREATE_CATEGORY: GlobalSignal<Option<Option<MessageId>>> = Global::new(|| None);
+
+pub fn open_create_category(parent: Option<MessageId>) {
+    crate::util::defer(move || *CREATE_CATEGORY.write() = Some(parent));
+}
+
+#[component]
+fn ColorPicker(color: Signal<String>) -> Element {
+    rsx! {
+        div { class: "flex flex-wrap gap-2",
+            for (hex, label) in COLOR_PRESETS.iter() {
+                {
+                    let hex = *hex;
+                    let selected = *color.read() == hex;
+                    rsx! {
+                        button {
+                            r#type: "button",
+                            key: "{hex}",
+                            "data-testid": "category-color-{label}",
+                            class: if selected {
+                                "w-8 h-8 rounded-full ring-2 ring-offset-2 ring-offset-panel ring-text flex items-center justify-center"
+                            } else {
+                                "w-8 h-8 rounded-full hover:scale-110 transition-transform"
+                            },
+                            style: "background-color: {hex};",
+                            title: "{label}",
+                            onclick: move |e| {
+                                e.stop_propagation();
+                                color.set(hex.to_string());
+                            },
+                            if selected {
+                                span { class: "text-white text-sm font-bold", "✓" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Name, description, icon and color fields shared by create and edit.
+/// Returns an error message for invalid input.
+fn validate(name: &str, icon: &str) -> Result<(), &'static str> {
+    if name.trim().is_empty() {
+        return Err("Name cannot be empty");
+    }
+    if !super::icon_is_valid(icon) {
+        return Err("Icon must be a single emoji");
+    }
+    Ok(())
+}
+
+#[component]
+pub fn CategoryCard(
+    board: BoardView,
+    category: ForumMessage,
+    pending_delete: Signal<Option<MessageId>>,
+) -> Element {
+    let mut editing = use_signal(|| false);
+    let mut name = use_signal(String::new);
+    let mut description = use_signal(String::new);
+    let mut icon = use_signal(String::new);
+    let color = use_signal(String::new);
+    let mut color_w = color;
+    let mut error = use_signal(|| None::<&'static str>);
+    let nav = navigator();
+
+    let Some(cat) = category.category.clone() else {
+        return rsx! {};
+    };
+    let shown_icon = cat.icon.clone().unwrap_or_else(|| "📁".to_string());
+    let can_edit = board.is_admin || category.is_self;
+    let id = category.id.clone();
+    let board_id = board.board_id();
+    let category_id = category.id_string();
+    let bar = if editing() {
+        color.read().clone()
+    } else {
+        cat.color.clone()
+    };
+
+    rsx! {
+        div {
+            "data-testid": "category-item-{category_id}",
+            class: "bg-panel rounded-xl border border-border shadow-sm overflow-hidden hover:border-accent/50 transition-all cursor-pointer group relative",
+            onclick: move |_| {
+                if !editing() {
+                    nav.push(super::routes::Route::Category {
+                        board_id: board_id.clone(),
+                        category_id: category_id.clone(),
+                    });
+                }
+            },
+            div { class: "h-2", style: "background-color: {bar};" }
+            div { class: "p-4",
+                if let Some(err) = error() {
+                    div { class: "mb-2 p-2 rounded text-xs text-red-500 border border-red-300", "{err}" }
+                }
+                if editing() {
+                    div { class: "space-y-2", onclick: move |e| e.stop_propagation(),
+                        div { class: "flex gap-2",
+                            input {
+                                class: "w-12 px-2 py-1 bg-surface border border-border rounded text-2xl text-center",
+                                placeholder: "📁",
+                                value: "{icon}",
+                                oninput: move |e| icon.set(e.value()),
+                            }
+                            input {
+                                "data-testid": "category-edit-name",
+                                class: "flex-1 px-2 py-1 bg-surface border border-border rounded text-text font-semibold",
+                                value: "{name}",
+                                oninput: move |e| name.set(e.value()),
+                            }
+                        }
+                        textarea {
+                            class: "w-full px-2 py-1 bg-surface border border-border rounded text-sm text-text resize-none",
+                            rows: 2,
+                            placeholder: "Description (optional)",
+                            value: "{description}",
+                            oninput: move |e| description.set(e.value()),
+                        }
+                        ColorPicker { color }
+                        div { class: "flex gap-2",
+                            button {
+                                "data-testid": "category-edit-save",
+                                class: "px-3 py-1 text-sm bg-accent text-white rounded",
+                                onclick: {
+                                    let id = id.clone();
+                                    move |_| {
+                                        if let Err(e) = validate(&name.read(), &icon.read()) {
+                                            error.set(Some(e));
+                                            return;
+                                        }
+                                        let desc = description.read().trim().to_string();
+                                        super::edit_category(id.clone(), CategoryEditPayload {
+                                            new_name: name.read().trim().to_string(),
+                                            new_description: (!desc.is_empty()).then_some(desc),
+                                            new_icon: super::normalize_icon(&icon.read()),
+                                            new_color: color.read().clone(),
+                                        });
+                                        error.set(None);
+                                        editing.set(false);
+                                    }
+                                },
+                                "Save"
+                            }
+                            button {
+                                class: "px-3 py-1 text-sm bg-surface text-text rounded",
+                                onclick: move |_| {
+                                    error.set(None);
+                                    editing.set(false);
+                                },
+                                "Cancel"
+                            }
+                        }
+                    }
+                } else {
+                    div { class: "flex items-center gap-3 mb-2",
+                        span { class: "text-3xl", "{shown_icon}" }
+                        h3 { class: "text-lg font-semibold text-text group-hover:text-accent truncate", "{cat.name}" }
+                    }
+                    if let Some(desc) = cat.description.clone() {
+                        p { class: "text-sm text-text-muted line-clamp-2", "{desc}" }
+                    }
+                }
+            }
+            if can_edit && !editing() {
+                div {
+                    class: "absolute right-2 top-3 hidden group-hover:flex gap-1 bg-panel rounded shadow border border-border px-1",
+                    onclick: move |e| e.stop_propagation(),
+                    button {
+                        "data-testid": "category-edit-button",
+                        class: "text-xs text-text-muted hover:text-text px-1",
+                        onclick: {
+                            let cat = cat.clone();
+                            move |_| {
+                                name.set(cat.name.clone());
+                                description.set(cat.description.clone().unwrap_or_default());
+                                icon.set(cat.icon.clone().unwrap_or_default());
+                                color_w.set(cat.color.clone());
+                                editing.set(true);
+                            }
+                        },
+                        "edit"
+                    }
+                    if category.is_self {
+                        button {
+                            "data-testid": "category-delete-button",
+                            class: "text-xs text-text-muted hover:text-red-500 px-1",
+                            onclick: {
+                                let id = id.clone();
+                                move |_| pending_delete.set(Some(id.clone()))
+                            },
+                            "delete"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+pub fn CreateCategoryModal() -> Element {
+    let mut name = use_signal(String::new);
+    let mut description = use_signal(String::new);
+    let mut icon = use_signal(String::new);
+    let mut color = use_signal(|| DEFAULT_CATEGORY_COLOR.to_string());
+    let mut error = use_signal(|| None::<&'static str>);
+
+    crate::util::signal_guard::anchor();
+    let parent = match CREATE_CATEGORY.try_read() {
+        Ok(p) => p.clone(),
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            return rsx! {};
+        }
+    };
+    let Some(parent) = parent else {
+        return rsx! {};
+    };
+    let Some(board) = super::current_board() else {
+        return rsx! {};
+    };
+    let parent_name = parent
+        .as_ref()
+        .and_then(|p| board.find(p))
+        .map(|m| m.title.clone());
+    let close = move || crate::util::defer(|| *CREATE_CATEGORY.write() = None);
+
+    rsx! {
+        div {
+            class: "fixed inset-0 bg-black/50 flex items-center justify-center z-50",
+            onclick: move |_| close(),
+            div {
+                "data-testid": "create-category-modal",
+                class: "bg-panel rounded-xl shadow-xl w-full max-w-md mx-4 p-6 space-y-4",
+                onclick: move |e| e.stop_propagation(),
+                h2 { class: "text-lg font-semibold text-text",
+                    if let Some(p) = parent_name { "New subcategory in {p}" } else { "New category" }
+                }
+                if !board.is_admin {
+                    p { class: "text-sm text-red-500", "Only board owners and admins can create categories." }
+                }
+                if let Some(err) = error() {
+                    p { class: "text-sm text-red-500", "{err}" }
+                }
+                div { class: "flex gap-2",
+                    input {
+                        class: "w-14 px-2 py-2 bg-surface border border-border rounded-lg text-2xl text-center",
+                        placeholder: "📁",
+                        value: "{icon}",
+                        oninput: move |e| icon.set(e.value()),
+                    }
+                    input {
+                        "data-testid": "create-category-name",
+                        class: "flex-1 px-3 py-2 bg-surface border border-border rounded-lg text-text",
+                        placeholder: "Category name",
+                        value: "{name}",
+                        oninput: move |e| name.set(e.value()),
+                    }
+                }
+                textarea {
+                    class: "w-full px-3 py-2 bg-surface border border-border rounded-lg text-text resize-none",
+                    rows: 3,
+                    placeholder: "Description (optional)",
+                    value: "{description}",
+                    oninput: move |e| description.set(e.value()),
+                }
+                ColorPicker { color }
+                div { class: "flex gap-3 justify-end",
+                    button {
+                        class: "px-4 py-2 rounded-lg bg-surface text-text",
+                        onclick: move |_| close(),
+                        "Cancel"
+                    }
+                    button {
+                        "data-testid": "create-category-submit",
+                        class: "px-4 py-2 rounded-lg bg-accent text-white disabled:opacity-50",
+                        disabled: !board.is_admin,
+                        onclick: {
+                            let parent = parent.clone();
+                            move |_| {
+                                if let Err(e) = validate(&name.read(), &icon.read()) {
+                                    error.set(Some(e));
+                                    return;
+                                }
+                                let desc = description.read().trim().to_string();
+                                if super::send_category(
+                                    name.read().trim().to_string(),
+                                    (!desc.is_empty()).then_some(desc),
+                                    super::normalize_icon(&icon.read()),
+                                    color.read().clone(),
+                                    parent.clone(),
+                                ) {
+                                    name.set(String::new());
+                                    description.set(String::new());
+                                    icon.set(String::new());
+                                    color.set(DEFAULT_CATEGORY_COLOR.to_string());
+                                    error.set(None);
+                                    close();
+                                }
+                            }
+                        },
+                        "Create"
+                    }
+                }
+            }
+        }
+    }
+}

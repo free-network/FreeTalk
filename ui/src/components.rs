@@ -5,6 +5,7 @@ pub mod conversation;
 pub mod direct_messages;
 pub mod discover;
 pub mod foreground;
+pub mod forum;
 pub(crate) mod icons;
 pub mod invite_click_interceptor;
 pub(crate) mod loading_dots;

@@ -1,0 +1,113 @@
+//! The bar under the board selector: your identity on the board, navigation,
+//! and the compose / new-category buttons for the category being viewed.
+
+use super::category::open_create_category;
+use super::compose::open_compose;
+use super::routes::Route;
+use super::{current_board, parse_id};
+use crate::components::app::MEMBER_INFO_MODAL;
+use crate::room_data::SendMessageError;
+use dioxus::prelude::*;
+
+#[component]
+pub fn TopBar() -> Element {
+    let mut menu_open = use_signal(|| false);
+    let route = use_route::<Route>();
+    let Some(board) = current_board() else {
+        return rsx! {};
+    };
+    // Posts and categories created here go under the category being viewed.
+    let category = match &route {
+        Route::Category { category_id, .. } => parse_id(category_id),
+        _ => None,
+    };
+    let board_id = board.board_id();
+    let (self_name, can_post, banned) = {
+        let rooms = crate::components::app::ROOMS.try_read();
+        match rooms.as_ref().ok().and_then(|r| r.map.get(&board.owner_vk)) {
+            Some(room) => {
+                let name = room
+                    .self_verifying_key()
+                    .map(|vk| crate::components::conversation::own_display_name(room, &vk))
+                    .unwrap_or_default();
+                let p = room.can_participate();
+                (
+                    name,
+                    p.is_ok(),
+                    matches!(p, Err(SendMessageError::UserBanned)),
+                )
+            }
+            None => {
+                crate::util::signal_guard::schedule_nudge();
+                (String::new(), false, false)
+            }
+        }
+    };
+    let self_id = board.self_id;
+    let nav_link = "flex items-center gap-2 px-4 py-2.5 bg-surface hover:bg-surface-hover text-text font-medium rounded-xl";
+    let links = rsx! {
+        Link { to: Route::Board { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "📝 Posts" }
+        Link { to: Route::Members { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "👥 Members" }
+        Link { to: Route::Chat { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "💬 Chat" }
+        if board.is_admin {
+            Link { to: Route::Admin { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "⚙ Admin" }
+            button {
+                "data-testid": "new-category-button",
+                class: "flex items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-white font-medium rounded-xl",
+                onclick: {
+                    let category = category.clone();
+                    move |_| {
+                        menu_open.set(false);
+                        open_create_category(category.clone());
+                    }
+                },
+                "📁 Category"
+            }
+        }
+    };
+
+    rsx! {
+        div { class: "flex items-center justify-between gap-3 px-4 py-3 border-b border-border", "data-testid": "forum-top-bar",
+            div {
+                class: "flex items-center gap-3 cursor-pointer min-w-0",
+                onclick: move |_| {
+                    if let Some(id) = self_id {
+                        crate::util::defer(move || MEMBER_INFO_MODAL.with_mut(|m| m.member = Some(id)));
+                    }
+                },
+                span { class: "text-2xl font-medium text-text truncate", "{self_name}" }
+                if board.is_admin {
+                    span { class: "text-lg", title: if board.is_owner { "Board owner" } else { "Admin" }, "👑" }
+                }
+            }
+            div { class: "flex items-center gap-3",
+                div { class: "hidden md:flex items-center gap-3", {links.clone()} }
+                div { class: "relative md:hidden",
+                    button {
+                        "data-testid": "forum-menu-button",
+                        class: "p-3 bg-surface hover:bg-surface-hover text-text rounded-xl",
+                        onclick: move |_| menu_open.set(!menu_open()),
+                        "☰"
+                    }
+                    if menu_open() {
+                        div { class: "fixed inset-0 z-10", onclick: move |_| menu_open.set(false) }
+                        div { class: "absolute right-0 top-full mt-2 bg-panel shadow-lg rounded-xl z-20 min-w-48 flex flex-col gap-1 p-2",
+                            {links}
+                        }
+                    }
+                }
+                if can_post {
+                    button {
+                        "data-testid": "compose-post-button",
+                        class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl",
+                        title: "Compose post",
+                        onclick: move |_| open_compose(category.clone()),
+                        "✎ Post"
+                    }
+                } else if banned {
+                    span { class: "px-4 py-2 text-sm text-red-500", "You have been banned from this board." }
+                }
+            }
+        }
+    }
+}
