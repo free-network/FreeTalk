@@ -1148,98 +1148,56 @@ fn add_example_messages(
 /// Dated two to three days back, before the standard block, so the room's
 /// newest messages (the chat view's tail, which the specs read) stay the same.
 fn add_forum_content(room: &mut CreatedRoom) {
-    use river_core::room_state::content::{
-        CategoryContentV1, ReplyContentV1, CONTENT_TYPE_REPLY, REPLY_CONTENT_VERSION,
-    };
+    use crate::forum_fixture::{category, titled_reply as reply, ForumWriter};
 
-    let owner_id = MemberId::from(&room.owner_vk);
     let owner_sk = room.owner_sk.clone();
     let deputy_sk = room.deputy_sk.clone();
-    let deputy_id = MemberId::from(&deputy_sk.verifying_key());
     let self_sk = room
         .room_data
         .self_sk
         .clone()
         .expect("the forum example room has a local identity");
-    let self_id = MemberId::from(&self_sk.verifying_key());
 
-    let now = crate::util::get_current_system_time()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as u64;
-    let mut time_ms = now - 3 * 24 * 60 * 60 * 1000;
+    let start = crate::forum_fixture::now_ms() - 3 * 24 * 60 * 60 * 1000;
+    let mut w = ForumWriter::new(
+        MemberId::from(&room.owner_vk),
+        &mut room.room_data.room_state.recent_messages,
+        start,
+        45 * 60 * 1000,
+    );
 
-    let messages = &mut room.room_data.room_state.recent_messages;
-    let mut add = |author: MemberId, key: &SigningKey, content: RoomMessageBody| {
-        time_ms += 45 * 60 * 1000;
-        let msg = AuthorizedMessageV1::new(
-            MessageV1 {
-                room_owner: owner_id,
-                author,
-                time: get_time_from_millis(time_ms),
-                content,
-            },
-            key,
-        );
-        let id = msg.id();
-        messages.messages.push(msg);
-        id
-    };
-    let reply = |target: &MessageId, title: &str, text: &str| {
-        RoomMessageBody::public_raw(
-            CONTENT_TYPE_REPLY,
-            REPLY_CONTENT_VERSION,
-            ReplyContentV1::new(
-                text.to_string(),
-                target.clone(),
-                String::new(),
-                String::new(),
-            )
-            .with_title(title.to_string())
-            .encode(),
-        )
-    };
-
-    let announcements = add(
-        owner_id,
+    let announcements = w.add(
         &owner_sk,
-        RoomMessageBody::category(
-            CategoryContentV1::new(
-                "Announcements".to_string(),
-                Some("News about this board".to_string()),
-                "#f59e0b".to_string(),
-            )
-            .with_icon(Some("\u{1F4E2}".to_string())),
+        category(
+            "Announcements",
+            Some("News about this board"),
+            "#f59e0b",
+            Some("\u{1F4E2}"),
+            None,
         ),
     );
-    let development = add(
-        owner_id,
+    let development = w.add(
         &owner_sk,
-        RoomMessageBody::category(
-            CategoryContentV1::new(
-                "Development".to_string(),
-                Some("Building on Freenet".to_string()),
-                river_core::room_state::content::DEFAULT_CATEGORY_COLOR.to_string(),
-            )
-            .with_icon(Some("\u{1F6E0}\u{FE0F}".to_string())),
+        category(
+            "Development",
+            Some("Building on Freenet"),
+            river_core::room_state::content::DEFAULT_CATEGORY_COLOR,
+            Some("\u{1F6E0}\u{FE0F}"),
+            None,
         ),
     );
-    let contracts = add(
-        owner_id,
+    let contracts = w.add(
         &owner_sk,
-        RoomMessageBody::category(
-            CategoryContentV1::new(
-                "Contracts".to_string(),
-                Some("Contract and delegate WASM".to_string()),
-                "#10b981".to_string(),
-            )
-            .with_icon(Some("\u{1F4DC}".to_string()))
-            .with_parent(Some(development.clone())),
+        category(
+            "Contracts",
+            Some("Contract and delegate WASM"),
+            "#10b981",
+            Some("\u{1F4DC}"),
+            Some(&development),
         ),
     );
 
-    let welcome = add(
-        owner_id,
+    let welcome = w.add(
         &owner_sk,
         reply(
             &announcements,
@@ -1249,8 +1207,7 @@ fn add_forum_content(room: &mut CreatedRoom) {
              Please keep threads on topic.",
         ),
     );
-    let build_question = add(
-        self_id,
+    let build_question = w.add(
         &self_sk,
         reply(
             &contracts,
@@ -1259,8 +1216,7 @@ fn add_forum_content(room: &mut CreatedRoom) {
              new key. Is that expected?",
         ),
     );
-    add(
-        deputy_id,
+    w.add(
         &deputy_sk,
         reply(
             &development,
@@ -1269,8 +1225,7 @@ fn add_forum_content(room: &mut CreatedRoom) {
              sample data and no Freenet connection.",
         ),
     );
-    add(
-        self_id,
+    w.add(
         &self_sk,
         RoomMessageBody::public_post(
             "Show your setup".to_string(),
@@ -1279,8 +1234,7 @@ fn add_forum_content(room: &mut CreatedRoom) {
     );
 
     // A thread: answer, follow-up, answer to the follow-up.
-    let answer = add(
-        deputy_id,
+    let answer = w.add(
         &deputy_sk,
         reply(
             &build_question,
@@ -1289,13 +1243,11 @@ fn add_forum_content(room: &mut CreatedRoom) {
              a line changes the code hash and with it the key.",
         ),
     );
-    let follow_up = add(
-        self_id,
+    let follow_up = w.add(
         &self_sk,
         reply(&answer, "", "So every such change needs a migration entry?"),
     );
-    add(
-        owner_id,
+    w.add(
         &owner_sk,
         reply(
             &follow_up,
@@ -1304,14 +1256,12 @@ fn add_forum_content(room: &mut CreatedRoom) {
         ),
     );
 
-    add(
-        self_id,
+    w.add(
         &self_sk,
         RoomMessageBody::reaction(welcome, "\u{1F44B}".to_string()),
     );
 
-    messages.messages.sort_by_key(|m| m.order_key());
-    messages.rebuild_actions_state();
+    w.finish();
 }
 
 /// A nickname visually confusable with `real` — the impostor half of the #489

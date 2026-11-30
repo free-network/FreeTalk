@@ -12,6 +12,9 @@ mod discover_view;
 #[cfg(feature = "example-data")]
 mod example_data;
 mod fonts;
+// Signed forum content, shared by the example data and the sample board.
+#[cfg(any(feature = "example-data", debug_assertions))]
+mod forum_fixture;
 mod invite_qr;
 mod invites;
 mod nickname;
