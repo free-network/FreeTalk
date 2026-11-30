@@ -28,6 +28,7 @@ pub mod public_board;
 pub mod quote;
 pub mod render;
 pub mod routes;
+pub mod search;
 pub mod top_bar;
 
 use crate::components::app::{CURRENT_ROOM, ROOMS};

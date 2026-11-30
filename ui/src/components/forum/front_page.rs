@@ -240,6 +240,13 @@ pub fn FrontPage() -> Element {
                     }
                     InjectSampleButton { class: ACTION.to_string() }
                 }
+                // Your things on this device (forum::{search,drafts,notify}).
+                div { class: "w-full flex flex-wrap gap-2", "data-testid": "front-page-local",
+                    Link { to: super::routes::Route::Search {}, class: ACTION, "data-testid": "front-page-search",
+                        {line_icon(SEARCH_ICON_PATH, 16)}
+                        span { "Search" }
+                    }
+                }
             }
         }
         JoinWithCodeModal { is_active: join_active }

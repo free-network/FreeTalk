@@ -39,11 +39,16 @@ pub enum Route {
         Events { board_id: String },
         #[route("/board/:board_id/admin")]
         Admin { board_id: String },
+        // Search what this device holds, from a board (forum::search).
+        #[route("/board/:board_id/search")]
+        BoardSearch { board_id: String },
+        #[route("/search")]
+        Search {},
         #[route("/:..route")]
         NotFound { route: Vec<String> },
 }
 
-fn parse_board(board_id: &str) -> Option<VerifyingKey> {
+pub(crate) fn parse_board(board_id: &str) -> Option<VerifyingKey> {
     let bytes: [u8; 32] = bs58::decode(board_id).into_vec().ok()?.try_into().ok()?;
     VerifyingKey::from_bytes(&bytes).ok()
 }
@@ -56,7 +61,8 @@ fn board_route_of(route: &Route) -> Option<&str> {
         | Route::PostReply { board_id, .. }
         | Route::Members { board_id }
         | Route::Events { board_id }
-        | Route::Admin { board_id } => Some(board_id),
+        | Route::Admin { board_id }
+        | Route::BoardSearch { board_id } => Some(board_id),
         _ => None,
     }
 }
@@ -339,6 +345,20 @@ fn Events(board_id: String) -> Element {
 #[component]
 fn Admin(board_id: String) -> Element {
     rsx! { BoardGuard { board_id, AdminView {} } }
+}
+
+#[component]
+fn BoardSearch(board_id: String) -> Element {
+    rsx! {
+        BoardGuard { board_id: board_id.clone(),
+            super::search::SearchView { board_id: Some(board_id) }
+        }
+    }
+}
+
+#[component]
+fn Search() -> Element {
+    rsx! { super::search::SearchView {} }
 }
 
 #[component]

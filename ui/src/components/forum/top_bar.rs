@@ -62,7 +62,7 @@ pub fn TopBar() -> Element {
     let avatar_style = avatar::avatar_style(self_hue);
     let initials = avatar::initials(&self_name);
     let self_id = board.self_id;
-    let nav_link = "flex items-center gap-2 px-4 py-2.5 bg-surface hover:bg-surface-hover text-text font-medium rounded-xl";
+    let nav_link = "flex items-center gap-2 px-3 py-2.5 bg-surface hover:bg-surface-hover text-text font-medium rounded-xl whitespace-nowrap";
     let links = rsx! {
         Link { to: Route::Board { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "📝 Posts" }
         Link { to: Route::Members { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "👥 Members" }
@@ -86,7 +86,7 @@ pub fn TopBar() -> Element {
             if !board.awaiting_sync {
             button {
                 "data-testid": "new-category-button",
-                class: "flex items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-text-inverse font-medium rounded-xl",
+                class: "flex items-center gap-2 px-3 py-2.5 bg-accent hover:bg-accent-hover text-text-inverse font-medium rounded-xl whitespace-nowrap",
                 onclick: {
                     let category = category.clone();
                     move |_| {
@@ -126,7 +126,15 @@ pub fn TopBar() -> Element {
                 {crate::local_only::local_only_badge(&board.owner_vk, "forum-top-bar-local-only", "px-2 py-1 text-xs rounded-lg bg-surface text-amber-500 whitespace-nowrap")}
             }
             div { class: "flex items-center gap-3",
-                div { class: "hidden md:flex items-center gap-3", {links.clone()} }
+                div { class: "hidden md:flex items-center gap-2", {links.clone()} }
+                Link {
+                    to: Route::BoardSearch { board_id: board_id.clone() },
+                    "data-testid": "forum-search-link",
+                    class: "p-3 bg-surface hover:bg-surface-hover text-text rounded-xl",
+                    title: "Search",
+                    "aria-label": "Search",
+                    "🔍"
+                }
                 DmInbox {}
                 button {
                     "data-testid": "forum-notification-button",
@@ -158,7 +166,7 @@ pub fn TopBar() -> Element {
                 } else if post_block.is_none() {
                     button {
                         "data-testid": "compose-post-button",
-                        class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-text-inverse rounded-xl",
+                        class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-text-inverse rounded-xl whitespace-nowrap",
                         title: "Compose post",
                         onclick: move |_| open_compose(category.clone()),
                         "✎ Post"
