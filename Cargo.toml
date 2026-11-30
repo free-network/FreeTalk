@@ -8,6 +8,7 @@ members = [
     "contracts/web-container-contract/web-container-tool",
     "delegates/chat-delegate",
     "freetalk/index-core",
+    "freetalk/index-contract",
 ]
 resolver = "2"
 
