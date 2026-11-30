@@ -23,7 +23,19 @@ fn Empty(text: String) -> Element {
 pub fn PostsView(category_id: Option<String>) -> Element {
     let pending_delete = use_signal(|| None::<MessageId>);
     let nav = navigator();
-    let Some(board) = current_board() else {
+    let board = current_board();
+    // One handler for every card (dioxus-signal-safety.md, list items): an
+    // inline closure is a new prop each render and re-renders every card.
+    let open_in = board.as_ref().map(|b| b.board_id());
+    let on_open = use_callback(move |id: MessageId| {
+        if let Some(board_id) = open_in.clone() {
+            nav.push(Route::Post {
+                board_id,
+                post_id: super::id_string(&id),
+            });
+        }
+    });
+    let Some(board) = board else {
         return rsx! { Empty { text: "Loading board…" } };
     };
     let category = category_id.as_deref().and_then(parse_id);
@@ -97,12 +109,7 @@ pub fn PostsView(category_id: Option<String>) -> Element {
                                 message: post.clone(),
                                 style: CardStyle::Summary,
                                 pending_delete,
-                                on_open: {
-                                    let board_id = board_id.clone();
-                                    move |id: MessageId| {
-                                        nav.push(Route::Post { board_id: board_id.clone(), post_id: super::id_string(&id) });
-                                    }
-                                },
+                                on_open,
                             }
                         }
                     }
@@ -117,6 +124,7 @@ pub fn PostsView(category_id: Option<String>) -> Element {
 #[component]
 pub fn PostView(post_id: String) -> Element {
     let pending_delete = use_signal(|| None::<MessageId>);
+    let on_reply = use_callback(move |id: MessageId| open_compose(Some(id)));
     let Some(board) = current_board() else {
         return rsx! { Empty { text: "Loading board…" } };
     };
@@ -135,7 +143,6 @@ pub fn PostView(post_id: String) -> Element {
         },
     };
     let replies = board.replies_to(&post.id);
-    let on_reply = move |id: MessageId| open_compose(Some(id));
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-post-view",
