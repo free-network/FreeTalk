@@ -1,5 +1,5 @@
-//! The board's members as a forum page: owner and admins first, then
-//! everyone else, as cards with their badges, inviter and post count.
+//! The board's members as a forum page: your own card first, then the owner
+//! and admins, then everyone else, as cards with their badges, inviter and post count.
 //! Clicking a member opens River's member modal (ban, deputize, DM, ...).
 
 use crate::components::app::{CURRENT_ROOM, MEMBER_INFO_MODAL, ROOMS};
@@ -11,6 +11,8 @@ use crate::components::members::board_roster::{
 use dioxus::prelude::*;
 use river_core::room_state::member::MemberId;
 use std::collections::HashMap;
+
+const ROLE_PILL: &str = "flex-shrink-0 text-xs px-2 py-0.5 rounded-full bg-accent/15 text-accent";
 
 #[component]
 fn MemberCard(row: RosterRow, posts: usize) -> Element {
@@ -24,13 +26,12 @@ fn MemberCard(row: RosterRow, posts: usize) -> Element {
         },
         if row.is_self { " msg-avatar-self" } else { "" },
     );
-    let role = if row.is_owner {
-        Some("Owner")
-    } else if row.is_admin {
-        Some("Admin")
-    } else {
-        None
-    };
+    let owner_tooltip = row
+        .tags
+        .iter()
+        .find(|t| t.glyph == "👑")
+        .map(|t| t.tooltip.clone())
+        .unwrap_or_default();
     rsx! {
         li { "data-testid": "member-item-{id}",
             button {
@@ -47,8 +48,17 @@ fn MemberCard(row: RosterRow, posts: usize) -> Element {
                     div { class: "flex items-center gap-2 min-w-0",
                         // Plain text node: nicknames are attacker-controlled (freenet/river#227).
                         span { "data-testid": "member-name", class: "font-semibold text-text truncate min-w-0", "{row.nickname}" }
-                        if let Some(role) = role {
-                            span { class: "flex-shrink-0 text-xs px-2 py-0.5 rounded-full bg-accent/15 text-accent", "👑 {role}" }
+                        // The owner's pill is River's owner tag (`member-list-owner`).
+                        if row.is_owner {
+                            span {
+                                "data-testid": "member-list-owner",
+                                class: "{ROLE_PILL}",
+                                title: "{owner_tooltip}",
+                                "aria-label": "{owner_tooltip}",
+                                "👑 Owner"
+                            }
+                        } else if row.is_admin {
+                            span { class: "{ROLE_PILL}", "👑 Admin" }
                         }
                     }
                     div { class: "flex items-center gap-2 mt-1 text-sm text-text-muted",
@@ -111,11 +121,13 @@ pub fn MembersView() -> Element {
         .unwrap_or_default();
     let total = roster.len();
     let needle = query.read().trim().to_lowercase();
-    let (staff, others): (Vec<RosterRow>, Vec<RosterRow>) = roster
+    let (mine, rest): (Vec<RosterRow>, Vec<RosterRow>) = roster
         .into_iter()
         .filter(|r| needle.is_empty() || r.nickname.to_lowercase().contains(&needle))
-        .partition(|r| r.is_owner || r.is_admin);
-    let no_match = staff.is_empty() && others.is_empty();
+        .partition(|r| r.is_self);
+    let (staff, others): (Vec<RosterRow>, Vec<RosterRow>) =
+        rest.into_iter().partition(|r| r.is_owner || r.is_admin);
+    let no_match = mine.is_empty() && staff.is_empty() && others.is_empty();
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-members-view",
@@ -160,6 +172,17 @@ pub fn MembersView() -> Element {
                     p { class: "text-text-muted", "No matching members" }
                 }
                 div { "data-testid": "member-list", class: "space-y-6",
+                // Your own card, first (freenet/river#584) and nowhere else.
+                if !mine.is_empty() {
+                    section {
+                        h2 { class: "text-lg font-semibold text-text-muted mb-3", "You" }
+                        ul { class: "grid grid-cols-1 md:grid-cols-2 gap-3", "data-testid": "member-list-you",
+                            for row in mine {
+                                MemberCard { key: "{row.member_id}", posts: posts.get(&row.member_id).copied().unwrap_or(0), row: row.clone() }
+                            }
+                        }
+                    }
+                }
                 if !staff.is_empty() {
                     section {
                         h2 { class: "text-lg font-semibold text-text-muted mb-3", "Owner & admins" }

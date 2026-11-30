@@ -43,10 +43,14 @@ test.describe("Member-info modal deputy shield legend (#451)", { tag: "@chromium
     // regression gate for nickname emoji stripping: example_data.rs
     // deliberately gives the OWNER a stored nickname ending "🛡👑", so if
     // `crate::util::display_name` ever stops stripping it, a row shows it.
+    // FreeTalk crowns the owner and admins ("👑 Owner", "👑 Admin" pills), so
+    // the glyph checks look at the nicknames only.
     const deputyRow = memberRows(page).filter({ has: page.getByTestId("member-list-deputy") });
     await expect(deputyRow).toHaveCount(1);
-    await expect(memberRows(page).filter({ hasText: "🛡" })).toHaveCount(0);
-    await expect(memberRows(page).filter({ hasText: "👑" })).toHaveCount(0);
+    const names = memberRows(page).getByTestId("member-name");
+    await expect(names.first()).toBeVisible();
+    await expect(names.filter({ hasText: "🛡" })).toHaveCount(0);
+    await expect(names.filter({ hasText: "👑" })).toHaveCount(0);
 
     await deputyRow.first().click();
 
@@ -55,7 +59,10 @@ test.describe("Member-info modal deputy shield legend (#451)", { tag: "@chromium
     });
     const tag = page.locator(DEPUTY_TAG);
     await expect(tag).toBeVisible();
-    await expect(tag).toContainText("Deputy");
+    // FreeTalk: the owner's deputies are the board's admins, so the chip
+    // reads "👑 Admin"; its tooltip still describes the deputy.
+    await expect(tag).toContainText("Admin");
+    await expect(tag).toHaveAttribute("title", /^Deputy/);
     // Tooltip names the appointer (the owner).
     await expect(tag).toHaveAttribute("title", /appointed by/i);
   });
