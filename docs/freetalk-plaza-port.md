@@ -1,6 +1,7 @@
 # Porting FreeTalk Plaza onto FreeTalk (River base, memvault patterns)
 
-Status: plan for discussion. Nothing here is implemented.
+Status: plan for discussion. Phase 0a (the board index contract) is
+implemented; see "Phase 0 decisions".
 
 FreeTalk Plaza (github.com/HostFat/FreeTalk-Plaza) is a fork of the
 pre-port FreeTalk. It has about 480 commits and 114k lines, with its own board
@@ -226,6 +227,147 @@ Legend:
 | 5 | Restricted categories: key epochs, backward chain, named basis, escrow | L | also gives private-board archives their chained secrets |
 | 6 | Archive segments and the archivist (`freetalk-archive.md` phases 2–5) | L | |
 | 7 | Images: file contract, permissions, denylist, UI tooling | L | after the Freenet retention question is answered |
+
+## Phase 0 decisions
+
+Phase 0a (the board index contract and its library, no UI) is implemented in
+`freetalk/index-core` (crate `freetalk-index-core`) and
+`freetalk/index-contract`. Where it fills a gap in this plan or in
+`freetalk-archive.md`, or departs from them:
+
+**Crates.** Both crates are members of the root workspace. A separate
+workspace (like `apps/`) would keep the root `Cargo.lock` untouched, but the
+UI in phase 0b must depend on `freetalk-index-core`, which would then be
+built from two lockfiles with two resolutions of river-core's dependencies.
+In the root workspace the lock gains only the two path packages, and a
+co-build of `room-contract` and `chat-delegate` stays byte-identical to the
+committed WASM. Check with the toolchain the WASM commit names (rustc
+1.97.0-nightly 2026-04-16, the system `cargo`): the flake's rustc 1.100.1
+does not reproduce the committed WASM even on an untouched tree.
+
+**Parameters.** `IndexParamsV1 { protocol: u16, board_owner, category:
+Option<MessageId>, segment: u32 }`. River's `MessageId` is a 64-bit hash, not
+32 bytes, so the board-level index is `category: None`, not `[0; 32]`.
+Protocol 1 serves only the board-level index (`None`, segment 0); every
+contract call with other parameters returns an error.
+
+**Records.** CBOR (ciborium). `RecordId = blake3` of the record's canonical
+encoding, signature included. The signature covers `("freetalk-index/v1",
+board_owner, parents, signer, body)`: bound to the board, so a record cannot
+be replayed into another board, and not to `protocol`, so a state copies
+unchanged to a later protocol's address. Signatures are checked with
+`verify_strict`. Ids, keys and signatures encode as CBOR byte strings. Body
+variant and `Power` names are wire format. Golden vectors for a record, its
+id and the summary are in `tests/golden_test.rs`. Limits a record decides
+alone: at most 64 parents, strictly ascending; 1024 frontier ids inline and
+per page, 32 pages; 64 principals per group; 64 categories per grant; names
+128 bytes, descriptions 2048.
+
+**State and what is stored.** The state is the set of held records,
+encoded in id order. Only a malformed record or a bad signature is an
+`Err`, plus the work bounds below. A record is held when it is signed by
+the owner, or when all its ancestors are held and complete, its signer is
+named as a key by an `AdminAdd`, `GroupCreate`, `GroupAdd` or `Grant` in its
+causal past, and its causal past holds fewer records of its kind than the
+kind's cap. Every condition reads only the record and its ancestors, which
+its id fixes, so peers agree whatever the order. Consequences:
+
+- **Pending is owner-only.** An owner record whose parents are missing is
+  held as pending (listed in the summary and in `AuthorityView::pending`,
+  applied when the parents arrive). A non-owner record without its
+  ancestry would be unauthorized data (AGENTS.md: include the authorization
+  in the delta), so it is skipped and arrives again with its ancestors:
+  deltas are topological prefixes.
+- **A key nobody named cannot write to the index at all.** A named key
+  without the needed power is stored and ignored with a reason.
+- **Merge of held states is set union**, so commutativity, associativity,
+  idempotence and delta idempotence hold exactly (property tests over random
+  multi-replica histories, including backdating). Order independence is
+  tested as "any delivery order and partition, plus the network's
+  summary/delta sync, ends in the same bytes and view".
+- `validate_state` requires the canonical encoding and a state the storage
+  rule keeps whole.
+
+**Caps and work bounds.** Per kind, judged in the record's causal past and
+for non-owner records only (the owner's client enforces its own): admin 128,
+group 256, group membership 2048, grant 512, category 1024, frontier page
+256. A held state holds at most 4096 records and a delta 256 (a merge past
+these is an `Err`, a work bound). With parents = all heads a causal-past cap
+is a cap on the index. It does not bound width: a named key that writes
+many concurrent records can fill the index to 4096, after which merges that
+would pass it fail. Revoking the key does not remove what it wrote. Open
+for phase 2: a per-signer bound that no arrival order can change.
+
+**Folds** are not written in phase 0: `IndexRecord::sign` refuses more than
+64 parents. An index that ever holds more than 64 heads cannot be written to
+until folds exist.
+
+**Summary and delta.** The summary is the heads of the complete part plus
+the pending ids (not every id). A delta is every held record not at or
+below a summary head and not pending, ancestors first, trimmed to 256.
+
+**Authority.** No `ComposableState`: the state is one set, so the core
+crate has plain `merge`, `apply_delta`, `summarize`, `delta`, `validate` and
+`materialize`. The materializer returns `AuthorityView { owner, admins,
+groups, grants, categories, pending, ignored: BTreeMap<RecordId, Reason> }`
+with `Reason` one of `NotAuthorized`, `MissingPower(power)`, `Revoked`,
+`UnknownTarget`, `BadFrontier`.
+
+- The owner holds every power. Only the owner adds admins; the owner **or an
+  admin** removes one (two admins revoking each other must be possible). An
+  admin holds every power, creates groups, adds and removes group owners, and
+  grants and revokes. Group owners add and remove members. `ManageAccess` is
+  data only: phase 0 has no delegated granting.
+- An entry (admin add, group entry, grant) counts for a record when it is in
+  the record's causal past and no effective removal that saw it ends it: the
+  record must be at or below the removal's frontier. For an ordinary record
+  every effective removal counts; a removal is judged only by its own causal
+  past. So mutual concurrent revocations both end, and a revoked admin can
+  still take another admin down with a backdated removal (as in memvault; it
+  never keeps power, and the owner can re-add). Re-adding after a removal
+  restores the key for records after the new add.
+- Frontier entries must be in the removal's causal past; pages must be
+  parents and `FrontierPage` records by the removal's signer. Otherwise the
+  removal is ignored (`BadFrontier`).
+- Groups nest (a principal is a key or a group). Each group is explored once
+  per question, so a cycle admits nobody through itself. Owners of a group
+  are not its members.
+- A grant with no categories covers the board. At a record's position the
+  scope matches the record's category or the parent it names; `has_power`
+  (now) also matches any ancestor in the current category tree.
+
+**Categories** are index-native records `Category { category: MessageId,
+content: Option<CategoryContentV1> }`, keyed by the id of the room's
+category message so posts keep resolving, with River's own
+`CategoryContentV1` as the body (`None` retires the category). Embedding the
+room's signed message verbatim was rejected: checking it needs the author's
+member record and invite chain, which River prunes along with the author's
+messages, so the index would have to hold room member records forever, and
+the authority to edit a category would be split between room deputies and
+the index. The owner's or an admin's client mirrors room categories into
+index records (phase 0b). A category record needs `ManageCategories` for the
+category or its parent. Concurrent records on a category resolve as the plan
+says: the maximal valid ones, then the highest id.
+
+**Example data.** `freetalk_index_core::fixtures::example_index()` builds a
+fixed index for the sample board and for tests: owner, an admin, a revoked
+admin, a "Moderators" group containing a nested "Helpers" group, a
+category-scoped grant and a board-wide one, a frontier revocation with a
+record before it that stands and a backdated one that is ignored, an edited
+category, a subcategory, a category edited through the nested group's
+grant, and a pending owner record.
+
+**Cost.** Native, release: validating a 4000-record state takes about
+125 ms (mostly signatures), a merge into an empty state 110 ms, materialize
+4 ms. The contract WASM is 440 KB and imports only `__frnt__fill_buffer`, as
+the room contract does.
+
+**Left for phase 0b:** the UI dependency and the sample board; the client
+that mirrors room categories and keeps River deputies in sync with index
+admins; deriving the index key and subscribing; the contract WASM in the
+generated WASM commit, with `sync-wasm` building it and a legacy list; the
+`protocol` dispatch table; how a room post's position is placed against the
+index DAG for the later powers.
 
 ## Open questions
 
