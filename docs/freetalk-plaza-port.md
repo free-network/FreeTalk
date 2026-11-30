@@ -441,7 +441,11 @@ the room contract does.
   every record being self-authorizing.
 - **Sync.** Every board in `ROOMS` (local-only boards and local example
   indexes excluded) is GET with `subscribe` while connected, and asked again
-  after a reconnect. The client keeps `remote`, the union of what the network
+  after a reconnect. An index that exists is also sent an explicit Subscribe
+  until a `SubscribeResponse` confirms it: `freenet local` 0.2.168 answers a
+  subscribing GET without subscribing, and answers a GET of an unknown
+  contract with the error `missing contract: <id>`, which the client reads as
+  NotFound. The client keeps `remote`, the union of what the network
   has shown it, and pushes the held state's difference as an UPDATE delta, or
   a PUT of the whole state when the index does not exist yet, then re-reads
   after 8 s and resends with backoff (15 s doubling to 5 min) until a read

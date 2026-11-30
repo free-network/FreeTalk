@@ -6,8 +6,11 @@
 //! state machine over a [`Net`] effect trait, so it is tested natively.
 //!
 //! - **Read.** While connected, each board's index is GET with `subscribe`.
-//!   Unanswered, the GET is resent after [`REQUEST_RETRY_MS`]. A reconnect
-//!   asks again (subscriptions die with the socket). States and deltas merge
+//!   Unanswered, the GET is resent after [`REQUEST_RETRY_MS`]. Once the
+//!   index exists, an explicit Subscribe follows until a `SubscribeResponse`
+//!   confirms it: a node may answer a subscribing GET without subscribing
+//!   (`freenet local` 0.2.168 does), and then no update ever arrives. A
+//!   reconnect asks again (subscriptions die with the socket). States and deltas merge
 //!   into the held state (set union, signatures checked by
 //!   `freetalk-index-core`), and into `remote`, the union of everything the
 //!   network has shown this client.
@@ -60,6 +63,7 @@ pub trait Net {
     /// PUT `state` as `owner`'s board index (and subscribe).
     fn put(&mut self, owner: VerifyingKey, state: Vec<u8>);
     fn update(&mut self, key: ContractKey, delta: Vec<u8>);
+    fn subscribe(&mut self, id: ContractInstanceId);
 }
 
 /// An answer from the node.
@@ -84,6 +88,7 @@ pub struct Tracked {
     pub on_network: Option<bool>,
     requested_at: Option<f64>,
     pub subscribed: bool,
+    subscribe_sent_at: Option<f64>,
     pushed_at: Option<f64>,
     push_failures: u32,
     refetch_at: Option<f64>,
@@ -107,6 +112,7 @@ impl Tracked {
             on_network: None,
             requested_at: None,
             subscribed: false,
+            subscribe_sent_at: None,
             pushed_at: None,
             push_failures: 0,
             refetch_at: None,
@@ -135,6 +141,7 @@ impl Tracked {
     pub fn disconnected(&mut self) {
         self.requested_at = None;
         self.subscribed = false;
+        self.subscribe_sent_at = None;
         self.refetch_at = None;
     }
 
@@ -194,9 +201,10 @@ impl Tracked {
                 false
             }
             Answer::Put => {
+                // Not `subscribed`: a PutResponse does not say so, and the
+                // explicit Subscribe in `step` confirms it.
                 if current {
                     self.on_network = Some(true);
-                    self.subscribed = true;
                 }
                 false
             }
@@ -257,6 +265,15 @@ impl Tracked {
         }
         if unanswered {
             return false;
+        }
+        if self.on_network == Some(true)
+            && !self.subscribed
+            && self
+                .subscribe_sent_at
+                .is_none_or(|at| now - at >= REQUEST_RETRY_MS)
+        {
+            net.subscribe(*self.key.id());
+            self.subscribe_sent_at = Some(now);
         }
         if self.on_network == Some(false) && !self.legacy_asked {
             for k in &self.legacy {
@@ -521,6 +538,22 @@ impl Net for LiveNet {
         });
     }
 
+    fn subscribe(&mut self, id: ContractInstanceId) {
+        use crate::components::app::WEB_API;
+        use freenet_stdlib::client_api::{ClientRequest, ContractRequest};
+        crate::util::safe_spawn_local(async move {
+            let request = ClientRequest::ContractOp(ContractRequest::Subscribe {
+                key: id,
+                summary: None,
+            });
+            if let Some(web_api) = WEB_API.write().as_mut() {
+                if let Err(e) = web_api.send(request).await {
+                    warn!("board index: SUBSCRIBE failed to send: {e}");
+                }
+            }
+        });
+    }
+
     fn update(&mut self, key: ContractKey, delta: Vec<u8>) {
         use crate::components::app::WEB_API;
         use freenet_stdlib::client_api::{ClientRequest, ContractRequest};
@@ -623,6 +656,7 @@ mod tests {
         gets: Vec<(ContractInstanceId, bool)>,
         puts: Vec<Vec<u8>>,
         updates: Vec<Vec<u8>>,
+        subscribes: Vec<ContractInstanceId>,
     }
 
     impl Net for FakeNet {
@@ -634,6 +668,9 @@ mod tests {
         }
         fn update(&mut self, _key: ContractKey, delta: Vec<u8>) {
             self.updates.push(delta);
+        }
+        fn subscribe(&mut self, id: ContractInstanceId) {
+            self.subscribes.push(id);
         }
     }
 
@@ -744,6 +781,37 @@ mod tests {
         // Garbage is ignored, not fatal.
         assert!(!t.answer(&id, Answer::State(b"not cbor")));
         assert!(!t.answer(&id, Answer::Delta(b"not cbor")));
+    }
+
+    #[test]
+    fn an_existing_index_is_subscribed_explicitly_until_confirmed() {
+        let mut t = Tracked::new(sk(1).verifying_key());
+        let mut net = FakeNet::default();
+        let id = *t.key.id();
+        t.step(0.0, None, &mut net);
+        assert!(net.subscribes.is_empty(), "not before the index answered");
+        t.answer(&id, Answer::NotFound);
+        t.step(1.0, None, &mut net);
+        assert!(net.subscribes.is_empty(), "nothing to subscribe to");
+        t.answer(&id, Answer::Put);
+        t.step(2.0, None, &mut net);
+        assert_eq!(
+            net.subscribes,
+            vec![id],
+            "a PUT is subscribed explicitly too"
+        );
+        // Unconfirmed: asked again after the retry interval only.
+        t.step(3.0, None, &mut net);
+        assert_eq!(net.subscribes.len(), 1);
+        t.step(2.0 + REQUEST_RETRY_MS, None, &mut net);
+        assert_eq!(net.subscribes.len(), 2);
+        t.answer(&id, Answer::Subscribed(true));
+        t.step(1_000_000.0, None, &mut net);
+        assert_eq!(net.subscribes.len(), 2);
+        // A reconnect subscribes again.
+        t.disconnected();
+        t.step(1_000_001.0, None, &mut net);
+        assert_eq!(net.subscribes.len(), 3);
     }
 
     #[test]
