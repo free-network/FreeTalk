@@ -58,7 +58,12 @@ After each conflict: `RUSTC_WRAPPER= cargo check -p river-core -p river-ui`.
 
 ## 3. Test the rebased hand-written commits
 
+The UI embeds the board index WASM (`include_bytes!` in `ui/src/board_index/protocol.rs`),
+which only the WASM commit adds. Put the old one in the working tree (uncommitted) first,
+or `river-ui` does not compile:
+
 ```bash
+git show $WASM:ui/public/contracts/freetalk_index_contract.wasm > ui/public/contracts/freetalk_index_contract.wasm
 (cd ui && npm ci && npm run build:css)
 nix develop -c env RUSTC_WRAPPER= cargo make test
 nix develop -c env RUSTC_WRAPPER= cargo test -p river-ui --bins
