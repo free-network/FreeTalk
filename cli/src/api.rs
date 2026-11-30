@@ -4912,6 +4912,7 @@ impl ApiClient {
     pub async fn send_message_with_key(
         &self,
         room_owner_key: &VerifyingKey,
+        title: String,
         message_content: String,
         signing_key: &SigningKey,
     ) -> Result<river_core::room_state::message::MessageId> {
@@ -4945,10 +4946,11 @@ impl ApiClient {
             .storage
             .get_invitation_secrets(room_owner_key)
             .unwrap_or_default();
-        let content = crate::private_room::build_message_body(
+        let content = crate::private_room::build_post_body(
             &room_state,
             signing_key,
             &invitation_secrets,
+            title,
             message_content,
         )
         .map_err(|e| anyhow!(e))?;
@@ -5058,9 +5060,12 @@ impl ApiClient {
         Ok(sent_message_id)
     }
 
+    /// Send a message (a FreeTalk post when `title` is non-empty) using the
+    /// signing key stored for the room.
     pub async fn send_message(
         &self,
         room_owner_key: &VerifyingKey,
+        title: String,
         message_content: String,
     ) -> Result<river_core::room_state::message::MessageId> {
         info!(
@@ -5089,10 +5094,11 @@ impl ApiClient {
         // a `?` here surfaces a corrupt store as a clear error rather than a
         // misleading "no secret available".
         let invitation_secrets = self.storage.get_invitation_secrets(room_owner_key)?;
-        let content = crate::private_room::build_message_body(
+        let content = crate::private_room::build_post_body(
             &room_state,
             &signing_key,
             &invitation_secrets,
+            title,
             message_content,
         )
         .map_err(|e| anyhow!(e))?;
@@ -5209,11 +5215,13 @@ impl ApiClient {
         await_update_response(&mut web_api, &contract_key).await
     }
 
-    /// Edit a message you sent
+    /// Edit a message you sent. A non-empty `new_title` also retitles a
+    /// FreeTalk post; empty keeps its title (and sends a plain River edit).
     pub async fn edit_message(
         &self,
         room_owner_key: &VerifyingKey,
         target_message_id: river_core::room_state::message::MessageId,
+        new_title: String,
         new_content: String,
     ) -> Result<()> {
         info!(
@@ -5237,12 +5245,18 @@ impl ApiClient {
         // invitation secrets). This path already requires local storage (it
         // loaded the signing key from `rooms.json` above), so `?` surfaces a
         // corrupt store as a clear error rather than a misleading "no secret".
+        crate::private_room::guard_title_size(&room_state, &new_title).map_err(|e| anyhow!(e))?;
         let invitation_secrets = self.storage.get_invitation_secrets(room_owner_key)?;
         let content = crate::private_room::build_action_body(
             &room_state,
             &signing_key,
             &invitation_secrets,
-            river_core::room_state::content::ActionContentV1::edit(target_message_id, new_content),
+            // An empty title encodes byte-identically to a plain `edit`.
+            river_core::room_state::content::ActionContentV1::edit_with_title(
+                target_message_id,
+                new_title,
+                new_content,
+            ),
         )
         .map_err(|e| anyhow!(e))?;
 

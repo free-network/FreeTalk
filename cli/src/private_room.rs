@@ -10,7 +10,9 @@
 use ed25519_dalek::{SigningKey, VerifyingKey};
 use river_core::ecies::{encrypt_with_symmetric_key, seal_bytes};
 use river_core::room_state::content::{
-    ActionContentV1, ReplyContentV1, TextContentV1, CONTENT_TYPE_REPLY, REPLY_CONTENT_VERSION,
+    ActionContentV1, CategoryContentV1, ReplyContentV1, TextContentV1, CATEGORY_CONTENT_VERSION,
+    CONTENT_TYPE_CATEGORY, CONTENT_TYPE_REPLY, CONTENT_TYPE_TEXT, REPLY_CONTENT_VERSION,
+    TEXT_CONTENT_VERSION,
 };
 use river_core::room_state::member::MemberId;
 use river_core::room_state::member_info::{AuthorizedMemberInfo, MemberInfo};
@@ -442,18 +444,96 @@ pub fn build_message_body(
     invitation_secrets: &HashMap<u32, [u8; 32]>,
     text: String,
 ) -> Result<RoomMessageBody, String> {
+    build_post_body(state, self_sk, invitation_secrets, String::new(), text)
+}
+
+/// Build the `RoomMessageBody` for an outgoing FreeTalk **post**: a text
+/// message with an optional `title` (empty = untitled).
+///
+/// An untitled post encodes byte-identically to [`build_message_body`]'s
+/// plain text body (`TextContentV1` skips an empty title), so this is the
+/// single text path. Sealing, the no-secret error and the size guard are
+/// those of [`build_content_body`]; the title is additionally checked against
+/// the room's `max_title_size` (see [`guard_title_size`]).
+pub fn build_post_body(
+    state: &ChatRoomStateV1,
+    self_sk: &SigningKey,
+    invitation_secrets: &HashMap<u32, [u8; 32]>,
+    title: String,
+    text: String,
+) -> Result<RoomMessageBody, String> {
+    guard_title_size(state, &title)?;
+    // Mirror the UI: CBOR-encode the text content, then (in a private room)
+    // AES-256-GCM seal it under the current room secret.
+    build_content_body(
+        state,
+        self_sk,
+        invitation_secrets,
+        CONTENT_TYPE_TEXT,
+        TEXT_CONTENT_VERSION,
+        TextContentV1::with_title(title, text).encode(),
+    )
+}
+
+/// Build the `RoomMessageBody` for an outgoing FreeTalk **category**.
+///
+/// Sealed in a private room exactly like a post (the UI's `send_category`
+/// does the same), so a private board does not leak its category names.
+/// Whether the author may create categories (owner or owner deputy) is the
+/// caller's check: readers ignore categories from anyone else.
+pub fn build_category_body(
+    state: &ChatRoomStateV1,
+    self_sk: &SigningKey,
+    invitation_secrets: &HashMap<u32, [u8; 32]>,
+    category: &CategoryContentV1,
+) -> Result<RoomMessageBody, String> {
+    build_content_body(
+        state,
+        self_sk,
+        invitation_secrets,
+        CONTENT_TYPE_CATEGORY,
+        CATEGORY_CONTENT_VERSION,
+        category.encode(),
+    )
+}
+
+/// Wrap already-encoded content of `content_type` in a body: public as-is in
+/// a public room, AES-256-GCM sealed under the current-version secret in a
+/// private one (erroring, never falling back to public, when no secret is
+/// available), then size-guarded. Shared by the text/post and category paths.
+fn build_content_body(
+    state: &ChatRoomStateV1,
+    self_sk: &SigningKey,
+    invitation_secrets: &HashMap<u32, [u8; 32]>,
+    content_type: u32,
+    content_version: u32,
+    content_bytes: Vec<u8>,
+) -> Result<RoomMessageBody, String> {
     let content = if state.configuration.configuration.privacy_mode != PrivacyMode::Private {
-        RoomMessageBody::public(text)
+        RoomMessageBody::public_raw(content_type, content_version, content_bytes)
     } else {
         let (secret, version) = resolve_current_secret(state, self_sk, invitation_secrets)?;
-        // Mirror the UI: CBOR-encode the text content, then AES-256-GCM seal
-        // it under the current room secret with a fresh random nonce.
-        let content_bytes = TextContentV1::new(text).encode();
         let (ciphertext, nonce) = encrypt_with_symmetric_key(&secret, &content_bytes);
-        RoomMessageBody::private_text(ciphertext, nonce, version)
+        RoomMessageBody::private(content_type, content_version, ciphertext, nonce, version)
     };
 
     guard_message_size(state, content)
+}
+
+/// Refuse a post title longer than the room's `max_title_size` (in bytes).
+///
+/// The limit is client-enforced (the contract only bounds the whole body by
+/// `max_message_size`), so riverctl checks it the way the UI's composer does
+/// rather than publishing a title other clients would consider oversized.
+pub fn guard_title_size(state: &ChatRoomStateV1, title: &str) -> Result<(), String> {
+    let max = state.configuration.configuration.effective_max_title_size();
+    if title.len() > max {
+        return Err(format!(
+            "title too long: {} bytes exceeds the room's max_title_size of {max} bytes",
+            title.len()
+        ));
+    }
+    Ok(())
 }
 
 /// Build the `RoomMessageBody` for an outgoing **action** (edit / delete /
@@ -1418,6 +1498,123 @@ mod tests {
             }
             RoomMessageBody::Public { .. } => panic!("private room must seal the body"),
         }
+    }
+
+    /// An untitled post must stay byte-identical to the plain chat body
+    /// (`RoomMessageBody::public`), so `message send` without `--title` sends
+    /// exactly what it did before titles existed.
+    #[test]
+    fn build_message_body_public_matches_legacy_public_body() {
+        let owner = fresh_signing_key();
+        let state = state_with_privacy(&owner, PrivacyMode::Public);
+        let body = build_message_body(&state, &owner, &HashMap::new(), "hello".to_string())
+            .expect("public body");
+        assert_eq!(body, RoomMessageBody::public("hello".to_string()));
+        let titled = build_post_body(
+            &state,
+            &owner,
+            &HashMap::new(),
+            "Topic".to_string(),
+            "hello".to_string(),
+        )
+        .expect("public post");
+        assert_eq!(
+            titled,
+            RoomMessageBody::public_post("Topic".to_string(), "hello".to_string())
+        );
+    }
+
+    /// `message send --title` in a private room seals the title together with
+    /// the text: the title must not appear in the clear.
+    #[test]
+    fn build_post_body_private_room_seals_title() {
+        let owner = fresh_signing_key();
+        let state = state_with_privacy(&owner, PrivacyMode::Private);
+        let secret = [0x42u8; 32];
+        let inv = HashMap::from([(0u32, secret)]);
+        let body = build_post_body(
+            &state,
+            &owner,
+            &inv,
+            "Secret topic".to_string(),
+            "body".to_string(),
+        )
+        .expect("sealed post");
+        match body {
+            RoomMessageBody::Private {
+                content_type,
+                content_version,
+                ciphertext,
+                nonce,
+                secret_version,
+            } => {
+                assert_eq!(
+                    (content_type, content_version, secret_version),
+                    (CONTENT_TYPE_TEXT, TEXT_CONTENT_VERSION, 0)
+                );
+                assert!(
+                    !ciphertext
+                        .windows(b"Secret topic".len())
+                        .any(|w| w == b"Secret topic"),
+                    "title leaked in the clear"
+                );
+                let plaintext = decrypt_with_symmetric_key(&secret, &ciphertext, &nonce).unwrap();
+                let decoded = TextContentV1::decode(&plaintext).unwrap();
+                assert_eq!(
+                    (decoded.title.as_str(), decoded.text.as_str()),
+                    ("Secret topic", "body")
+                );
+            }
+            RoomMessageBody::Public { .. } => panic!("private room must seal the post"),
+        }
+    }
+
+    #[test]
+    fn build_post_body_refuses_oversized_title() {
+        let owner = fresh_signing_key();
+        let state = state_with_privacy(&owner, PrivacyMode::Public);
+        let max = state.configuration.configuration.effective_max_title_size();
+        let ok = "t".repeat(max);
+        assert!(build_post_body(&state, &owner, &HashMap::new(), ok, "b".into()).is_ok());
+        let err = build_post_body(
+            &state,
+            &owner,
+            &HashMap::new(),
+            "t".repeat(max + 1),
+            "b".into(),
+        )
+        .expect_err("over max_title_size");
+        assert!(err.contains("max_title_size"), "{err}");
+    }
+
+    #[test]
+    fn build_category_body_public_and_private() {
+        let owner = fresh_signing_key();
+        let cat = CategoryContentV1::new("General".into(), Some("d".into()), "#22c55e".into())
+            .with_icon(Some("💬".into()));
+
+        let public = state_with_privacy(&owner, PrivacyMode::Public);
+        let body = build_category_body(&public, &owner, &HashMap::new(), &cat).unwrap();
+        assert_eq!(body, RoomMessageBody::category(cat.clone()));
+
+        let private = state_with_privacy(&owner, PrivacyMode::Private);
+        let secret = [0x11u8; 32];
+        let inv = HashMap::from([(0u32, secret)]);
+        match build_category_body(&private, &owner, &inv, &cat).unwrap() {
+            RoomMessageBody::Private {
+                content_type,
+                ciphertext,
+                nonce,
+                ..
+            } => {
+                assert_eq!(content_type, CONTENT_TYPE_CATEGORY);
+                let plaintext = decrypt_with_symmetric_key(&secret, &ciphertext, &nonce).unwrap();
+                assert_eq!(CategoryContentV1::decode(&plaintext).unwrap(), cat);
+            }
+            RoomMessageBody::Public { .. } => panic!("private room must seal the category"),
+        }
+        // No secret: an error, never a public fallback.
+        assert!(build_category_body(&private, &owner, &HashMap::new(), &cat).is_err());
     }
 
     #[test]

@@ -24,6 +24,9 @@ pub enum MessageCommands {
         room_id: String,
         /// Message content. Write `@nickname` to mention a member.
         message: String,
+        /// Post title (FreeTalk). Omit for an ordinary chat message.
+        #[arg(long, default_value = "")]
+        title: String,
         /// Signing key (base64-encoded 32-byte Ed25519 signing key).
         /// If provided, sends without requiring local room storage.
         /// Can also be set via RIVER_SIGNING_KEY environment variable.
@@ -70,6 +73,9 @@ pub enum MessageCommands {
         message_id: String,
         /// New message content
         new_content: String,
+        /// New post title (FreeTalk). Omit to keep the current title.
+        #[arg(long, default_value = "")]
+        title: String,
     },
     /// Delete a message you sent
     Delete {
@@ -118,6 +124,7 @@ pub async fn execute(command: MessageCommands, api: ApiClient, format: OutputFor
         MessageCommands::Send {
             room_id,
             message,
+            title,
             signing_key,
         } => {
             // Parse room ID (base58-encoded verifying key)
@@ -159,11 +166,12 @@ pub async fn execute(command: MessageCommands, api: ApiClient, format: OutputFor
                 );
 
                 // Send using the provided signing key (fetches room state from network)
-                api.send_message_with_key(&room_owner_key, message.clone(), &signing_key)
+                api.send_message_with_key(&room_owner_key, title, message.clone(), &signing_key)
                     .await?
             } else {
                 // Send using signing key from local storage
-                api.send_message(&room_owner_key, message.clone()).await?
+                api.send_message(&room_owner_key, title, message.clone())
+                    .await?
             };
 
             match format {
@@ -495,11 +503,12 @@ pub async fn execute(command: MessageCommands, api: ApiClient, format: OutputFor
             room_id,
             message_id,
             new_content,
+            title,
         } => {
             let room_owner_key = parse_room_id(&room_id)?;
             let target_message_id = parse_message_id(&message_id)?;
 
-            api.edit_message(&room_owner_key, target_message_id, new_content.clone())
+            api.edit_message(&room_owner_key, target_message_id, title, new_content)
                 .await?;
 
             match format {
@@ -622,6 +631,58 @@ fn parse_message_id(message_id: &str) -> Result<MessageId> {
 
 #[cfg(test)]
 mod tests {
+    use super::MessageCommands;
+    use clap::Parser;
+
+    #[derive(Parser)]
+    struct Harness {
+        #[command(subcommand)]
+        command: MessageCommands,
+    }
+
+    fn parse(args: &[&str]) -> MessageCommands {
+        Harness::try_parse_from(std::iter::once("message").chain(args.iter().copied()))
+            .expect("arguments parse")
+            .command
+    }
+
+    #[test]
+    fn send_title_is_optional() {
+        match parse(&["send", "ROOM", "hello"]) {
+            MessageCommands::Send { title, message, .. } => {
+                assert_eq!((title.as_str(), message.as_str()), ("", "hello"));
+            }
+            _ => panic!("expected send"),
+        }
+        match parse(&["send", "ROOM", "hello", "--title", "Topic"]) {
+            MessageCommands::Send { title, .. } => assert_eq!(title, "Topic"),
+            _ => panic!("expected send"),
+        }
+    }
+
+    #[test]
+    fn edit_title_is_optional() {
+        match parse(&["edit", "ROOM", "-42", "new text"]) {
+            MessageCommands::Edit {
+                title,
+                message_id,
+                new_content,
+                ..
+            } => {
+                assert_eq!(title, "");
+                assert_eq!(
+                    (message_id.as_str(), new_content.as_str()),
+                    ("-42", "new text")
+                );
+            }
+            _ => panic!("expected edit"),
+        }
+        match parse(&["edit", "ROOM", "7", "text", "--title", "Renamed"]) {
+            MessageCommands::Edit { title, .. } => assert_eq!(title, "Renamed"),
+            _ => panic!("expected edit"),
+        }
+    }
+
     /// `message list`'s nickname is attacker-controlled (any room member sets
     /// their own) — freenet/river#474. The HUMAN println must escape it via
     /// `display_nickname` (ANSI/CR/bell must not reach the terminal), while
