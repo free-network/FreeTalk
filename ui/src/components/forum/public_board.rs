@@ -135,9 +135,14 @@ pub fn PublicBoard() -> Element {
         let link = super::permalink::current_fragment()?;
         (Some(link.board) == viewed_owner()).then_some(link)
     });
-    let mut place = use_signal(|| match &start {
-        Some(link) => Place::Post(link.post.clone()),
-        None => Place::Root,
+    let start_category = use_hook(|| {
+        let owner = viewed_owner()?;
+        current_hash().and_then(|h| category_of_fragment(&h, &owner))
+    });
+    let mut place = use_signal(|| match (&start, &start_category) {
+        (Some(link), _) => Place::Post(link.post.clone()),
+        (None, Some(c)) => Place::Category(c.clone()),
+        (None, None) => Place::Root,
     });
     let mut highlight = use_signal(|| start.as_ref().and_then(|l| l.reply.clone()));
     // Nothing here is deletable (a visitor can act on nothing); MessageCard
@@ -163,6 +168,14 @@ pub fn PublicBoard() -> Element {
         if Some(link.board) == viewed_owner() {
             highlight.set(link.reply);
             place.set(Place::Post(link.post));
+        }
+    });
+    // The address bar follows the visitor's place, so it can be copied and
+    // reloaded (`?room=` stays; the fragment names the place).
+    use_effect(move || {
+        let (p, h) = (place(), highlight());
+        if let Some(owner) = viewed_owner() {
+            replace_fragment(place_fragment(&owner, &p, h.as_ref()));
         }
     });
     let Some((owner_vk, state)) = viewed_public_state() else {
@@ -372,6 +385,77 @@ fn PublicPost(
     }
 }
 
+/// The fragment for a place: a post's permalink (with its reply), a
+/// category's route, nothing for the root.
+fn place_fragment(
+    owner: &VerifyingKey,
+    place: &Place,
+    reply: Option<&MessageId>,
+) -> Option<String> {
+    match place {
+        Place::Root => None,
+        Place::Post(post) => {
+            Some(super::permalink::Permalink::new(*owner, post.clone(), reply.cloned()).fragment())
+        }
+        Place::Category(c) => Some(format!(
+            "#/board/{}/category/{}",
+            bs58::encode(owner.as_bytes()).into_string(),
+            super::id_string(c)
+        )),
+    }
+}
+
+/// The category a `#/board/<owner>/category/<id>` fragment names on
+/// `owner`'s board.
+fn category_of_fragment(hash: &str, owner: &VerifyingKey) -> Option<MessageId> {
+    let path = hash.strip_prefix('#').unwrap_or(hash);
+    let parts: Vec<&str> = path.strip_prefix('/')?.split('/').collect();
+    match parts.as_slice() {
+        ["board", b, "category", c] if *b == bs58::encode(owner.as_bytes()).into_string() => {
+            super::parse_id(c)
+        }
+        _ => None,
+    }
+}
+
+fn current_hash() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()?.location().hash().ok()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        None
+    }
+}
+
+/// Replace the page's fragment without a navigation (`?room=` stays).
+fn replace_fragment(fragment: Option<String>) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let location = window.location();
+        if location.hash().ok().as_deref().unwrap_or_default()
+            == fragment.as_deref().unwrap_or_default()
+        {
+            return;
+        }
+        let url = format!(
+            "{}{}{}",
+            location.pathname().unwrap_or_default(),
+            location.search().unwrap_or_default(),
+            fragment.unwrap_or_default()
+        );
+        if let Ok(history) = window.history() {
+            let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url));
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = fragment;
+}
+
 fn category_icon(m: &ForumMessage) -> String {
     m.category
         .as_ref()
@@ -389,6 +473,20 @@ fn category_color(m: &ForumMessage) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fragment_names_the_place_and_reads_back() {
+        let owner = ed25519_dalek::SigningKey::from_bytes(&[3; 32]).verifying_key();
+        let id = |h| MessageId(freenet_scaffold::util::FastHash(h));
+        assert_eq!(place_fragment(&owner, &Place::Root, None), None);
+        let post = place_fragment(&owner, &Place::Post(id(5)), Some(&id(6))).unwrap();
+        let link = super::super::permalink::Permalink::parse(&post).unwrap();
+        assert_eq!((link.post, link.reply), (id(5), Some(id(6))));
+        let cat = place_fragment(&owner, &Place::Category(id(-7)), None).unwrap();
+        assert_eq!(category_of_fragment(&cat, &owner), Some(id(-7)));
+        let other = ed25519_dalek::SigningKey::from_bytes(&[4; 32]).verifying_key();
+        assert_eq!(category_of_fragment(&cat, &other), None, "another board's");
+    }
 
     /// A visitor's board has no identity, so nothing on it is actionable
     /// (`board_view` turns that into `self_id: None` and a post block).
