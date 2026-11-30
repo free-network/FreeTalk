@@ -79,6 +79,31 @@ impl BoardIndex {
 pub static BOARD_INDEXES: GlobalSignal<HashMap<VerifyingKey, Arc<BoardIndex>>> =
     Global::new(HashMap::new);
 
+/// How a synced board's index stands with the node, for the board sync
+/// chip and the feedback layer (`forum::feedback`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct IndexSync {
+    /// The current key answered a GET (found or not found)
+    pub answered: bool,
+    /// The network holds the index (`None` until answered)
+    pub on_network: Option<bool>,
+    /// A SubscribeResponse confirmed the subscription
+    pub subscribed: bool,
+    /// Records this client holds that the network has not shown back yet,
+    /// plus edits queued for writing
+    pub unconfirmed: usize,
+    /// Pushes the network has not confirmed in a row
+    pub push_failures: u32,
+    /// Queued edits dropped because this client may not write them
+    pub refused: u32,
+    /// The writer stopped for this session (`sync::Tracked`)
+    pub writer_stopped: bool,
+}
+
+/// The synced boards' index sync status, as last published by [`sync`].
+/// Written only from `defer`.
+pub static INDEX_SYNC: GlobalSignal<HashMap<VerifyingKey, IndexSync>> = Global::new(HashMap::new);
+
 /// Local indexes (sample board, example data). Set before the board enters
 /// `ROOMS` and never changed after, so a plain lock is enough and nothing
 /// here needs to be reactive.

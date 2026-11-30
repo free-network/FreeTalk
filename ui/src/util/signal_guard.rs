@@ -207,6 +207,14 @@ mod tests {
             "forum/top_bar.rs DM inbox closes on thread open",
             include_str!("../components/forum/top_bar.rs"),
         ),
+        (
+            "forum/feedback.rs action outcome reconciler",
+            include_str!("../components/forum/feedback.rs"),
+        ),
+        (
+            "forum/notify.rs notification recount",
+            include_str!("../components/forum/notify.rs"),
+        ),
     ];
 
     /// Body of each `<prefix>(...)` call (e.g. `use_memo(` or `use_effect(`),
@@ -346,12 +354,14 @@ mod tests {
         // forum/routes.rs 3 (CURRENT_ROOM -> URL, marking a viewed board
         // read, and opening a permalink clicked in a post),
         // forum/public_board.rs 1 (the same permalink click),
-        // forum/compose.rs 1 (appending quotes to the draft).
+        // forum/compose.rs 1 (loading a target's draft, then appending
+        // quotes to it), forum/feedback.rs 1 (the action outcome
+        // reconciler), forum/notify.rs 1 (the notification recount).
         assert_fallible_hooks_are_guarded(
             GUARDED_EFFECT_SITES,
             "use_effect(",
             "freenet/river#559",
-            20,
+            22,
         );
     }
 

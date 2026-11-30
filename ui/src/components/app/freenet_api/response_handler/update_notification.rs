@@ -243,6 +243,8 @@ pub fn handle_update_notification(
     if crate::board_index::deliver_update(key.id(), &update) {
         return Ok(());
     }
+    // FreeTalk: the network's update confirms posts awaiting the node.
+    crate::components::forum::feedback::observe_update(key.id(), &update);
     // Get contract info, return early if not found
     let room_owner_vk = match SYNC_INFO.read().get_owner_vk_for_instance_id(key.id()) {
         Some(vk) => vk,

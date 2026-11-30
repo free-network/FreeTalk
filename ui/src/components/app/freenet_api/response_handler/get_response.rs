@@ -70,6 +70,8 @@ pub async fn handle_get_response(
     if crate::board_index::deliver_state(key.id(), &state) {
         return Ok(());
     }
+    // FreeTalk: the network's state confirms posts awaiting the node.
+    crate::components::forum::feedback::observe_state(key.id(), &state);
 
     // Backward-probe routing (freenet/river#292): a GET response whose
     // contract id matches an outstanding legacy-key probe is for a

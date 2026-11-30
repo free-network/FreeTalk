@@ -208,6 +208,7 @@ pub fn PostsView(category_id: Option<String>) -> Element {
                         }
                     }
                 }
+                super::feedback::UnsentPosts { owner_vk: board.owner_vk, targets: vec![category.clone()] }
                 if !posts.is_empty() {
                     if has_categories {
                         h2 { class: "text-lg font-semibold text-text-muted mb-4", "Posts" }
@@ -272,7 +273,12 @@ pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> 
     let board = current_board();
     // Each post opened in this view: how far its thread was read before
     // (replies after it are marked new while it stays open).
-    let opened = use_hook(|| std::rc::Rc::new(std::cell::RefCell::new(std::collections::HashMap::<String, i64>::new())));
+    let opened = use_hook(|| {
+        std::rc::Rc::new(std::cell::RefCell::new(std::collections::HashMap::<
+            String,
+            i64,
+        >::new()))
+    });
     let marks = board.as_ref().and_then(super::unread::marks_for);
     crate::util::signal_guard::anchor();
     let visible = match crate::components::app::document_title::DOCUMENT_VISIBLE.try_read() {
@@ -324,6 +330,13 @@ pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> 
             .entry(post.id_string())
             .or_insert_with(|| m.seen_until(&post.id))
     });
+    // Unsent replies to anything in this thread.
+    let roots = super::unread::thread_roots(&board);
+    let thread_targets: Vec<Option<MessageId>> = roots
+        .iter()
+        .filter(|(_, root)| **root == post.id)
+        .map(|(id, _)| Some(id.clone()))
+        .collect();
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-post-view",
@@ -370,6 +383,7 @@ pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> 
                             }
                         }
                     }
+                    super::feedback::UnsentPosts { owner_vk: board.owner_vk, targets: thread_targets }
                     div { class: "mt-6",
                         PostBlockNotice { board: board.clone() }
                     }

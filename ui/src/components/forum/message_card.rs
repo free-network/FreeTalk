@@ -256,6 +256,11 @@ pub fn MessageCard(
         text: msg.text.clone(),
         link,
     };
+    // This post's own action, if this device made it (forum::feedback).
+    let outcome = super::feedback::records_snapshot()
+        .iter()
+        .find(|r| r.board == board.owner_vk && (r.messages.contains(&id) || matches!(&r.action, super::feedback::ForumAction::Edit { target, .. } if *target == id)))
+        .map(|r| (r.outcome.clone(), r.id));
     let is_new = style == CardStyle::Reply
         && !msg.is_self
         && new_after.is_some_and(|t| msg.time.timestamp_millis() > t);
@@ -389,6 +394,9 @@ pub fn MessageCard(
             }
             if style == CardStyle::Summary {
                 super::unread::UnreadBadge { count: unread, testid: "forum-unread-badge" }
+            }
+            if let Some((outcome, record)) = outcome.clone() {
+                super::feedback::OutcomeBadge { outcome, record: Some(record) }
             }
         }
         if *editing.read() {

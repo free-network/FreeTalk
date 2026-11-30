@@ -303,12 +303,21 @@ fn ReorderButtons(
 /// The bar along the bottom of every forum page but `#/rooms`, whose rail
 /// footer has its own: the connection to the Freenet node and the build.
 #[component]
-pub fn StatusBar() -> Element {
+pub fn StatusBar(
+    /// The open board, whose sync chip shows here (forum::feedback)
+    #[props(default)]
+    board: Option<ed25519_dalek::VerifyingKey>,
+) -> Element {
     rsx! {
         div {
             "data-testid": "status-bar",
             class: "flex-shrink-0 flex items-center justify-between gap-4 px-2 border-t border-border bg-panel text-xs text-text-muted",
-            crate::components::members::ConnectionStatusIndicator {}
+            div { class: "flex items-center gap-2 min-w-0",
+                crate::components::members::ConnectionStatusIndicator {}
+                if let Some(owner_vk) = board {
+                    super::feedback::SyncChip { owner_vk }
+                }
+            }
             span { class: "pr-2 whitespace-nowrap", "data-testid": "status-bar-build-info",
                 {"Built: "} {crate::components::room_list::format_build_time_local()}
             }

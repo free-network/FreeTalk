@@ -97,6 +97,8 @@ pub struct Tracked {
     queued: Vec<IndexBody>,
     /// The writer stopped for good this session (`WriteStop`).
     writer_stopped: bool,
+    /// Queued edits dropped because this client may not write them.
+    refused: u32,
     /// What the writer last planned against: room fingerprint and index heads.
     last_plan: Option<(u64, Vec<[u8; 32]>)>,
 }
@@ -119,8 +121,36 @@ impl Tracked {
             legacy_asked: false,
             queued: Vec::new(),
             writer_stopped: false,
+            refused: 0,
             last_plan: None,
         }
+    }
+
+    /// How this index stands with the node (`super::IndexSync`).
+    pub fn sync_status(&self) -> super::IndexSync {
+        let remote = self.remote.records();
+        let unconfirmed = self
+            .state
+            .records()
+            .keys()
+            .filter(|id| !remote.contains_key(*id))
+            .count();
+        super::IndexSync {
+            answered: self.on_network.is_some(),
+            on_network: self.on_network,
+            subscribed: self.subscribed,
+            unconfirmed: unconfirmed + self.queued.len(),
+            push_failures: self.push_failures,
+            refused: self.refused,
+            writer_stopped: self.writer_stopped,
+        }
+    }
+
+    /// Push again at the next tick, whatever the backoff says (the
+    /// feedback layer's Retry).
+    pub fn push_now(&mut self) {
+        self.pushed_at = None;
+        self.push_failures = 0;
     }
 
     fn claims(&self, id: &ContractInstanceId) -> bool {
@@ -286,6 +316,7 @@ impl Tracked {
         if let Some((fingerprint, facts, sk)) = writer {
             changed |= self.write(fingerprint, facts, sk);
         } else {
+            self.refused += self.queued.len() as u32;
             self.queued.clear();
         }
 
@@ -320,6 +351,7 @@ impl Tracked {
 
     fn write(&mut self, fingerprint: u64, facts: &dyn Fn() -> RoomFacts, sk: &SigningKey) -> bool {
         if self.writer_stopped {
+            self.refused += self.queued.len() as u32;
             self.queued.clear();
             return false;
         }
@@ -339,7 +371,11 @@ impl Tracked {
             };
             let effect_present = matches!(&body, IndexBody::Category { category, content }
                 if view.categories.get(category).map(|v| &v.content) == Some(content));
-            if !allowed || effect_present {
+            if !allowed {
+                self.refused += 1;
+                continue;
+            }
+            if effect_present {
                 continue;
             }
             match IndexRecord::sign(&self.owner, self.state.heads(), body, sk) {
@@ -388,6 +424,29 @@ fn publish(t: &Tracked) {
     let owner = t.owner;
     crate::util::defer(move || {
         super::BOARD_INDEXES.write().insert(owner, snapshot);
+    });
+    publish_status(t);
+}
+
+/// Publishes `t`'s sync status when it changed.
+fn publish_status(t: &Tracked) {
+    use dioxus::prelude::ReadableExt;
+    let status = t.sync_status();
+    let owner = t.owner;
+    crate::util::defer(move || {
+        if super::INDEX_SYNC.peek().get(&owner) != Some(&status) {
+            super::INDEX_SYNC.write().insert(owner, status);
+        }
+    });
+}
+
+/// Push `owner`'s index again now (the feedback layer's Retry).
+pub fn push_now(owner: &VerifyingKey) {
+    with_tracked(|m| {
+        if let Some(t) = m.get_mut(&owner.to_bytes()) {
+            t.push_now();
+            publish_status(t);
+        }
     });
 }
 
@@ -456,12 +515,14 @@ pub fn queue_category_edit(
         return;
     }
     with_tracked(|m| {
-        m.entry(owner.to_bytes())
-            .or_insert_with(|| Tracked::new(owner))
-            .queue(IndexBody::Category {
-                category,
-                content: Some(content),
-            });
+        let t = m
+            .entry(owner.to_bytes())
+            .or_insert_with(|| Tracked::new(owner));
+        t.queue(IndexBody::Category {
+            category,
+            content: Some(content),
+        });
+        publish_status(t);
     });
 }
 
@@ -639,6 +700,8 @@ fn tick() {
             };
             if changed {
                 publish(t);
+            } else {
+                publish_status(t);
             }
         }
     });

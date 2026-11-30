@@ -16,6 +16,7 @@ pub mod category;
 pub mod compose;
 pub mod drafts;
 pub mod edit_history;
+pub mod feedback;
 pub mod front_page;
 #[cfg(target_arch = "wasm32")]
 pub mod history;
@@ -39,7 +40,7 @@ use crate::components::app::{CURRENT_ROOM, ROOMS};
 use crate::components::conversation::outbox::{PendingEffect, PendingKind};
 use crate::components::conversation::seal::SealInput;
 use crate::components::conversation::{
-    action_body, action_secret, current_room_data_snapshot, outbox_commit, own_display_name,
+    action_body, action_secret, outbox_commit, own_display_name,
     unsigned_message, ActionIdentity,
 };
 use crate::room_data::RoomData;
@@ -603,11 +604,35 @@ pub fn icon_is_valid(icon: &str) -> bool {
     icon.trim().graphemes(true).count() <= 1
 }
 
-/// Queue a body on the open board's outbox. `seal` builds the private body,
-/// `public` the public one. `Err` says why it could not be queued, in words
-/// a dialog can show.
-fn submit(kind: PendingKind, public: RoomMessageBody, seal: SealInput) -> Result<(), String> {
-    let Some(room) = current_room_data_snapshot() else {
+/// A board's room data, read without holding the borrow.
+fn room_snapshot(owner: &ed25519_dalek::VerifyingKey) -> Option<RoomData> {
+    match ROOMS.try_read() {
+        Ok(rooms) => rooms.map.get(owner).cloned(),
+        Err(_) => {
+            warn!("Forum: ROOMS busy; action dropped");
+            None
+        }
+    }
+}
+
+/// The open board's owner key.
+fn current_owner() -> Option<ed25519_dalek::VerifyingKey> {
+    CURRENT_ROOM.try_read().ok()?.owner_key
+}
+
+/// Queue a body on `owner`'s outbox, and track it in the feedback layer
+/// (`feedback.rs`, as record `replaces` on a Retry). `seal` builds the
+/// private body, `public` the public one. `Err` says why it could not be
+/// queued, in words a dialog can show.
+fn submit(
+    owner: ed25519_dalek::VerifyingKey,
+    kind: PendingKind,
+    public: RoomMessageBody,
+    seal: SealInput,
+    action: feedback::ForumAction,
+    replaces: Option<u64>,
+) -> Result<(), String> {
+    let Some(room) = room_snapshot(&owner) else {
         return Err("No board is open.".into());
     };
     let Some(identity) = ActionIdentity::of(&room) else {
@@ -632,59 +657,195 @@ fn submit(kind: PendingKind, public: RoomMessageBody, seal: SealInput) -> Result
             "It is too long: {len} bytes, and this board allows {max}."
         ));
     }
-    let owner = room.owner_vk;
     let Some(message) = unsigned_message(owner, &identity, body) else {
         return Err("The message could not be encoded.".into());
     };
+    let (author, time) = (message.0.author, message.0.time);
     crate::util::defer(move || {
-        outbox_commit::submit_now(
+        let entry = outbox_commit::submit_now(
             owner,
             kind,
             identity.author_vk,
             vec![message],
             identity.fallback_key,
         );
+        feedback::track_now(owner, action, entry, author, vec![time], replaces);
     });
     Ok(())
 }
 
-/// Post (reply_to `None`), reply, or post into a category.
-pub fn send_post(title: String, text: String, reply_to: Option<MessageId>) -> Result<(), String> {
-    let author_name = current_room_data_snapshot()
-        .and_then(|r| Some(own_display_name(&r, &r.self_verifying_key()?)))
-        .unwrap_or_default();
-    let kind = PendingKind::Send {
-        text: text.clone(),
-        author_name,
-    };
-    match reply_to {
-        None => {
-            let content = TextContentV1::with_title(title, text);
+/// Perform `action` on `owner`'s board (a Retry from the feedback layer, or
+/// the first attempt). `replaces`: the feedback record a Retry continues.
+pub fn perform(
+    owner: ed25519_dalek::VerifyingKey,
+    action: feedback::ForumAction,
+    replaces: Option<u64>,
+) -> Result<(), String> {
+    use feedback::ForumAction as A;
+    match action.clone() {
+        A::Post {
+            title,
+            text,
+            reply_to,
+            ..
+        } => {
+            let author_name = room_snapshot(&owner)
+                .and_then(|r| Some(own_display_name(&r, &r.self_verifying_key()?)))
+                .unwrap_or_default();
+            let kind = PendingKind::Send {
+                text: text.clone(),
+                author_name,
+            };
+            match reply_to {
+                None => {
+                    let content = TextContentV1::with_title(title, text);
+                    submit(
+                        owner,
+                        kind,
+                        RoomMessageBody::public_raw(
+                            CONTENT_TYPE_TEXT,
+                            TEXT_CONTENT_VERSION,
+                            content.encode(),
+                        ),
+                        SealInput::Raw(CONTENT_TYPE_TEXT, TEXT_CONTENT_VERSION, content.encode()),
+                        action,
+                        replaces,
+                    )
+                }
+                Some(target) => {
+                    // The quote snapshot is never rendered (freenet/river#482): send it empty.
+                    let content = ReplyContentV1::new(text, target, String::new(), String::new())
+                        .with_title(title);
+                    submit(
+                        owner,
+                        kind,
+                        RoomMessageBody::public_raw(
+                            CONTENT_TYPE_REPLY,
+                            REPLY_CONTENT_VERSION,
+                            content.encode(),
+                        ),
+                        SealInput::Raw(CONTENT_TYPE_REPLY, REPLY_CONTENT_VERSION, content.encode()),
+                        action,
+                        replaces,
+                    )
+                }
+            }
+        }
+        A::Category {
+            name,
+            description,
+            icon,
+            color,
+            parent,
+        } => {
+            let color = if color.is_empty() {
+                DEFAULT_CATEGORY_COLOR.to_string()
+            } else {
+                color
+            };
+            let content = CategoryContentV1::new(name.clone(), description, color)
+                .with_icon(icon)
+                .with_parent(parent);
             submit(
-                kind,
-                RoomMessageBody::public_raw(
-                    CONTENT_TYPE_TEXT,
-                    TEXT_CONTENT_VERSION,
+                owner,
+                PendingKind::Send {
+                    text: name,
+                    author_name: String::new(),
+                },
+                RoomMessageBody::category(content.clone()),
+                SealInput::Raw(
+                    CONTENT_TYPE_CATEGORY,
+                    CATEGORY_CONTENT_VERSION,
                     content.encode(),
                 ),
-                SealInput::Raw(CONTENT_TYPE_TEXT, TEXT_CONTENT_VERSION, content.encode()),
+                action,
+                replaces,
             )
         }
-        Some(target) => {
-            // The quote snapshot is never rendered (freenet/river#482): send it empty.
-            let content =
-                ReplyContentV1::new(text, target, String::new(), String::new()).with_title(title);
-            submit(
-                kind,
-                RoomMessageBody::public_raw(
-                    CONTENT_TYPE_REPLY,
-                    REPLY_CONTENT_VERSION,
-                    content.encode(),
-                ),
-                SealInput::Raw(CONTENT_TYPE_REPLY, REPLY_CONTENT_VERSION, content.encode()),
-            )
+        A::Edit {
+            target,
+            title,
+            text,
+        } => send_action(
+            owner,
+            "edit",
+            vec![PendingEffect::Edit {
+                target: target.clone(),
+                text: text.clone(),
+            }],
+            ActionContentV1::edit_with_title(target, title, text),
+            action,
+            replaces,
+        ),
+        A::CategoryEdit { target, edit } => send_action(
+            owner,
+            "edit",
+            Vec::new(),
+            ActionContentV1::edit_category(target, edit),
+            action,
+            replaces,
+        ),
+        A::Delete { target } => send_action(
+            owner,
+            "delete",
+            vec![PendingEffect::Delete {
+                target: target.clone(),
+            }],
+            ActionContentV1::delete(target),
+            action,
+            replaces,
+        ),
+        A::Reaction {
+            target,
+            emoji,
+            remove,
+        } => {
+            let (effect, content) = if remove {
+                (
+                    PendingEffect::Unreact {
+                        target: target.clone(),
+                        emoji: emoji.clone(),
+                    },
+                    ActionContentV1::remove_reaction(target, emoji),
+                )
+            } else {
+                (
+                    PendingEffect::React {
+                        target: target.clone(),
+                        emoji: emoji.clone(),
+                    },
+                    ActionContentV1::reaction(target, emoji),
+                )
+            };
+            send_action(owner, "reaction", vec![effect], content, action, replaces)
+        }
+        A::IndexWrite { .. } => {
+            crate::board_index::sync::push_now(&owner);
+            Ok(())
         }
     }
+}
+
+/// Post (reply_to `None`), reply, or post into a category, on the open board.
+pub fn send_post(title: String, text: String, reply_to: Option<MessageId>) -> Result<(), String> {
+    let owner = current_owner().ok_or("No board is open.")?;
+    // A reply answers a post or reply; a "reply" to a category is a post in it.
+    let is_reply = match &reply_to {
+        Some(t) => current_board()
+            .and_then(|b| b.find(t).map(|m| !m.is_category()))
+            .unwrap_or(true),
+        None => false,
+    };
+    perform(
+        owner,
+        feedback::ForumAction::Post {
+            title,
+            text,
+            reply_to,
+            is_reply,
+        },
+        None,
+    )
 }
 
 pub fn send_category(
@@ -694,56 +855,57 @@ pub fn send_category(
     color: String,
     parent: Option<MessageId>,
 ) -> Result<(), String> {
-    let color = if color.is_empty() {
-        DEFAULT_CATEGORY_COLOR.to_string()
-    } else {
-        color
-    };
-    let content = CategoryContentV1::new(name.clone(), description, color)
-        .with_icon(icon)
-        .with_parent(parent);
-    submit(
-        PendingKind::Send {
-            text: name,
-            author_name: String::new(),
+    let owner = current_owner().ok_or("No board is open.")?;
+    perform(
+        owner,
+        feedback::ForumAction::Category {
+            name,
+            description,
+            icon,
+            color,
+            parent,
         },
-        RoomMessageBody::category(content.clone()),
-        SealInput::Raw(
-            CONTENT_TYPE_CATEGORY,
-            CATEGORY_CONTENT_VERSION,
-            content.encode(),
-        ),
+        None,
     )
 }
 
 fn send_action(
+    owner: ed25519_dalek::VerifyingKey,
     label: &'static str,
     effects: Vec<PendingEffect>,
-    action: ActionContentV1,
+    content: ActionContentV1,
+    action: feedback::ForumAction,
+    replaces: Option<u64>,
 ) -> Result<(), String> {
-    let public = action_body(action.clone(), None).map(|(b, _)| b);
+    let public = action_body(content.clone(), None).map(|(b, _)| b);
     match public {
         Some(public) => submit(
+            owner,
             PendingKind::Action { label, effects },
             public,
-            SealInput::Action(action),
+            SealInput::Action(content),
+            action,
+            replaces,
         ),
         None => Err("The action could not be encoded.".into()),
     }
 }
 
 pub fn edit_post(target: MessageId, title: String, text: String) -> Result<(), String> {
-    send_action(
-        "edit",
-        vec![PendingEffect::Edit {
-            target: target.clone(),
-            text: text.clone(),
-        }],
-        ActionContentV1::edit_with_title(target, title, text),
+    let owner = current_owner().ok_or("No board is open.")?;
+    perform(
+        owner,
+        feedback::ForumAction::Edit {
+            target,
+            title,
+            text,
+        },
+        None,
     )
 }
 
 pub fn edit_category(target: MessageId, edit: CategoryEditPayload) -> Result<(), String> {
+    let owner = current_owner().ok_or("No board is open.")?;
     // The board index holds the category too, and wins where it does
     // (`board_view`), so the edit goes there as well (written once this
     // client may: owner, admin or a ManageCategories grant).
@@ -760,23 +922,19 @@ pub fn edit_category(target: MessageId, edit: CategoryEditPayload) -> Result<(),
                     parent_category_id: c.parent_category_id,
                 },
             );
+            feedback::track_index_write(board.owner_vk);
         }
     }
-    send_action(
-        "edit",
-        Vec::new(),
-        ActionContentV1::edit_category(target, edit),
+    perform(
+        owner,
+        feedback::ForumAction::CategoryEdit { target, edit },
+        None,
     )
 }
 
 pub fn delete_message(target: MessageId) -> Result<(), String> {
-    send_action(
-        "delete",
-        vec![PendingEffect::Delete {
-            target: target.clone(),
-        }],
-        ActionContentV1::delete(target),
-    )
+    let owner = current_owner().ok_or("No board is open.")?;
+    perform(owner, feedback::ForumAction::Delete { target }, None)
 }
 
 /// One reaction per member per message: clicking your own emoji removes it,
@@ -792,23 +950,25 @@ pub fn toggle_reaction(board: &BoardView, target: MessageId, emoji: String) -> R
             .map(|(e, _)| e.clone())
     });
     if let Some(old) = existing.clone() {
-        send_action(
-            "reaction",
-            vec![PendingEffect::Unreact {
+        perform(
+            board.owner_vk,
+            feedback::ForumAction::Reaction {
                 target: target.clone(),
-                emoji: old.clone(),
-            }],
-            ActionContentV1::remove_reaction(target.clone(), old),
+                emoji: old,
+                remove: true,
+            },
+            None,
         )?;
     }
     if existing.as_ref() != Some(&emoji) {
-        send_action(
-            "reaction",
-            vec![PendingEffect::React {
-                target: target.clone(),
-                emoji: emoji.clone(),
-            }],
-            ActionContentV1::reaction(target, emoji),
+        perform(
+            board.owner_vk,
+            feedback::ForumAction::Reaction {
+                target,
+                emoji,
+                remove: false,
+            },
+            None,
         )?;
     }
     Ok(())

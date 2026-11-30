@@ -259,12 +259,13 @@ fn ForumLayout() -> Element {
                 Outlet::<Route> {}
             }
             if status_bar {
-                super::front_page::StatusBar {}
+                super::front_page::StatusBar { board: url_board }
             }
         }
         ComposeModal {}
         CreateCategoryModal {}
         super::quote::MultiQuoteBar {}
+        super::feedback::FeedbackHost {}
         super::notify::NotifyCountDriver {}
     }
 }
