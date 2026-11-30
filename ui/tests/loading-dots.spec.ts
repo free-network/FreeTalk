@@ -10,7 +10,9 @@ async function animatedProperties(dot: Locator) {
   ));
 }
 
-test("initial room sync keeps the row name and explains the wait above the conversation", {
+// FreeTalk: the board list and the board's history are separate pages, and there is no no-room chat screen.
+
+test.skip("initial room sync keeps the row name and explains the wait above the conversation", {
   tag: "@chromium-only",
 }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -36,7 +38,9 @@ test("initial room sync keeps the row name and explains the wait above the conve
   await expect(page.getByTestId("room-sync-banner-dots")).toHaveCount(0);
 });
 
-test("room dots move normally and shimmer in place with reduced motion", { tag: "@chromium-only" }, async ({ page }) => {
+// FreeTalk: the board list and the board's history are separate pages, and there is no no-room chat screen.
+
+test.skip("room dots move normally and shimmer in place with reduced motion", { tag: "@chromium-only" }, async ({ page }) => {
   await page.goto("/");
   await waitForApp(page);
   await selectRoom(page, "Team Chat Room");

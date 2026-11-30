@@ -15,6 +15,9 @@ async function paintOrderAtComposer(page: Page, backdropId = "invite-member-back
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
+// FreeTalk: the chat is its own page, without the members panel or rooms rail these dialogs open from, so none shares the screen with the composer.
+test.skip(true, "FreeTalk's layout: no dialog opener shares a page with the composer");
+
 test("the Invite Member backdrop paints over the composer", async ({ page }) => {
   await openRoomWithComposer(page);
   await page.getByTestId("invite-member-button").click();

@@ -153,7 +153,9 @@ test.describe("The message sheet's opening slide", () => {
 test.describe("A finger on the message sheet", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "real touch input needs Chromium's input protocol");
 
-  test("dragged past the threshold from Reply it slides away and closes, reacting and replying with nothing", async ({ page }) => {
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+  test.skip("dragged past the threshold from Reply it slides away and closes, reacting and replying with nothing", async ({ page }) => {
     const row = await openSheet(page);
     const [x, y] = await centreOf(page.getByTestId("mobile-message-action-reply"));
     await withFingers(page, (fingers) => fingers.drag(x, y, 150));

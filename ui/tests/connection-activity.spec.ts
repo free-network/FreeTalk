@@ -55,7 +55,8 @@ test.describe("Connection activity", () => {
 
   // Below 48rem one panel shows at a time. While that panel's wave says the
   // rooms are loading, the pill keeps its status but leaves the dots to the wave.
-  test("on a phone, the rooms-loading wave is the only loading animation", { tag: "@chromium-only" }, async ({ page }) => {
+  // FreeTalk: the chat opens only for a board, so there is no no-room screen with its rooms-loading wave.
+  test.skip("on a phone, the rooms-loading wave is the only loading animation", { tag: "@chromium-only" }, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await waitForApp(page);

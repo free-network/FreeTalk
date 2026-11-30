@@ -52,7 +52,9 @@ test.describe("Edit box width (#205)", () => {
 test.describe("Message input auto-resize (#221)", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("textarea height resets after sending a multi-line message", async ({
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+  test.skip("textarea height resets after sending a multi-line message", async ({
     page,
   }) => {
     await page.goto("/");
@@ -151,7 +153,8 @@ const draftOf = (lines: number) => Array.from({ length: lines }, (_, i) => `draf
 // keystroke, the in-place measurement never applied, and the composer paid an
 // EXTRA forced layout per keystroke rather than saving one.
 function composerAutosizeCostTest() {
-  test("typing within a line writes no height; growth and shrink still resize", async ({
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+  test.skip("typing within a line writes no height; growth and shrink still resize", async ({
     page,
   }) => {
     await page.addInitScript(FORCE_COMPOSER_FALLBACK);

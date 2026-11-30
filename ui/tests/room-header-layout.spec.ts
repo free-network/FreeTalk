@@ -1,6 +1,9 @@
 import { test, expect, Page, Locator } from "@playwright/test";
 import { waitForApp, selectRoom } from "./example-room";
 
+// FreeTalk: Latest events leaves out the history header's members toggle and board-list hamburger (the top bar links to both).
+test.skip(true, "FreeTalk's history header has no members toggle or hamburger");
+
 const EPS = 2; // sub-pixel rounding
 
 async function openRoomAt(page: Page, viewport: { width: number; height: number }) {

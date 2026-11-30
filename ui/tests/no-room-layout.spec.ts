@@ -3,6 +3,9 @@ import { waitForApp, selectRoom } from "./example-room";
 import { callRiverTest } from "./river-test";
 import { expectSettledAtBottom } from "./history-geometry";
 
+// FreeTalk: the chat opens only for a board, so River's no-room (Welcome/Loading) conversation screen is never shown.
+test.skip(true, "FreeTalk's layout has no no-room chat screen");
+
 // With no room selected, the no-room screen (Welcome, or the rooms load
 // states) owns the conversation panel. The room history stays mounted for
 // the next room but takes no space, so the phone's hamburger bar starts at the

@@ -419,7 +419,8 @@ test.describe("Reading position across a hidden chat panel (A03)", () => {
   // A hidden chat has no layout, so an arrival is not followed even for a
   // reader at the end; it stays unread, and while the rooms panel replaces
   // the chat, the open room's row counts it.
-  test("a reader at the end keeps their row when an arrival lands behind the rooms panel", async ({ page }) => {
+  // FreeTalk: the board list is a page of its own, never a panel over a hidden chat.
+  test.skip("a reader at the end keeps their row when an arrival lands behind the rooms panel", async ({ page }) => {
     await openRoomAtBottom(page, "Team Chat Room");
     const row = await expectReadingRow(page);
 

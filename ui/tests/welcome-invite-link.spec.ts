@@ -1,6 +1,9 @@
 import { test, expect, Page } from "@playwright/test";
 import { waitForApp } from "./example-room";
 
+// FreeTalk: the chat opens only for a board, so River's Welcome screen and its invite link are never shown.
+test.skip(true, "FreeTalk's layout has no no-room chat screen");
+
 // Regression test for issue #159: the Welcome screen (shown when no room
 // is selected) must offer a concrete next step for new users — a link to
 // the Freenet quickstart invite form so they can get into the "Freenet

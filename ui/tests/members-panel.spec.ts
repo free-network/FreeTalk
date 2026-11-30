@@ -14,6 +14,9 @@ import {
 } from "./history-geometry";
 import { callRiverTest } from "./river-test";
 
+// FreeTalk: River's members panel beside the chat is gone; members are the board's own page (members_view.rs).
+test.skip(true, "FreeTalk's layout has no members panel");
+
 /// The reading row as the app defines it (history-scrolling.md): the first
 /// message or event row whose top lies inside the view, with that top.
 function anchorRow(page: import("@playwright/test").Page, key?: string): Promise<{ key: string; top: number } | null> {
