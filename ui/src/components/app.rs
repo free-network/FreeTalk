@@ -727,14 +727,39 @@ pub fn App() -> Element {
         crate::fonts::LatoFontFaces {}
 
         // FreeTalk: the forum, routed by the URL fragment (`forum::routes`).
-        // River's read-only public-room view (`?room=`) and Discover keep
-        // their full-screen panes.
+        // River's read-only public-room view (`?room=`) keeps River's three
+        // panels: its way out on a wide screen is the x on its rail row, and
+        // on a phone its header switches panels. Discover keeps its
+        // full-screen pane.
         div { class: "flex bg-bg overflow-hidden app-root",
             if viewing_room {
-                div { class: "flex flex-1 min-w-0",
+                div {
+                    class: {
+                        let is_rooms = *MOBILE_VIEW.read() == MobileView::Rooms;
+                        if is_rooms { "w-full md:w-64 md:flex-shrink-0 flex" } else { "hidden md:w-64 md:flex-shrink-0 md:flex" }
+                    },
+                    crate::components::room_list::RoomList {}
+                }
+                div {
+                    class: {
+                        let is_chat = *MOBILE_VIEW.read() == MobileView::Chat;
+                        if is_chat { "flex-1 flex min-w-0" } else { "hidden md:flex md:flex-1 md:min-w-0" }
+                    },
                     crate::components::viewed_room::ViewedRoomPane {}
                 }
-                div { class: "hidden lg:flex md:w-62 md:flex-shrink-0",
+                div {
+                    class: {
+                        let is_members = *MOBILE_VIEW.read() == MobileView::Members;
+                        let open = *MEMBERS_PANEL_OPEN.read();
+                        match (is_members, open) {
+                            (true, Some(true)) => "w-full md:w-62 md:flex-shrink-0 flex",
+                            (true, None) => "w-full md:w-62 md:flex-shrink-0 flex md:hidden lg:flex",
+                            (true, Some(false)) => "w-full md:w-62 md:flex-shrink-0 flex md:hidden",
+                            (false, Some(true)) => "hidden md:w-62 md:flex-shrink-0 md:flex",
+                            (false, None) => "hidden md:w-62 md:flex-shrink-0 lg:flex",
+                            (false, Some(false)) => "hidden",
+                        }
+                    },
                     crate::components::viewed_room::ViewedMemberList {}
                 }
             } else if discover_open {
