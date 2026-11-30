@@ -646,7 +646,20 @@ fn member_choices(board: &BoardView) -> Vec<(Key, MemberId, String)> {
                 .map(|m| (Key(m.member.member_vk), m.member.id())),
         )
         .filter(|(_, id)| Some(*id) != board.self_id)
-        .map(|(k, id)| (k, id, board.member_name(&id)))
+        .map(|(k, id)| {
+            let name = room
+                .room_state
+                .member_info
+                .canonical(id)
+                .map(|i| {
+                    crate::util::display_name::display_nickname(
+                        &i.member_info.preferred_nickname,
+                        &room.secrets,
+                    )
+                })
+                .unwrap_or_else(|| format!("key {}", super::index_panel::key_short(&k)));
+            (k, id, name)
+        })
         .collect();
     v.sort_by(|a, b| a.2.cmp(&b.2));
     v.dedup_by(|a, b| a.1 == b.1);

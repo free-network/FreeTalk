@@ -347,6 +347,7 @@ pub fn ThreadRow(
                         span { class: "text-xs text-text-muted", "(edited)" }
                     }
                     super::unread::UnreadBadge { count: unread, testid: "forum-unread-badge" }
+                    super::reports::ApprovalBadge { board: board.clone(), id: id.clone() }
                     if let Some((outcome, record)) = outcome {
                         super::feedback::OutcomeBadge { outcome, record: Some(record) }
                     }

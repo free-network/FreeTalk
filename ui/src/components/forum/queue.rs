@@ -323,6 +323,15 @@ pub fn apply(messages: &mut Vec<ForumMessage>, input: QueueInputs<'_>) -> BoardQ
     }
 
     // Warnings and suspensions, with names.
+    // A banned member's nickname leaves the room with them: name the key.
+    let named = |k: &Key, id: MemberId| {
+        let n = (input.name_of)(id);
+        if n == crate::util::display_name::UNKNOWN_MEMBER {
+            format!("key {}", super::index_panel::key_short(k))
+        } else {
+            n
+        }
+    };
     let note = |n: &freetalk_index_core::MemberNote| {
         let member = *n.action.member();
         let member_id = MemberId::from(&member.0);
@@ -330,7 +339,7 @@ pub fn apply(messages: &mut Vec<ForumMessage>, input: QueueInputs<'_>) -> BoardQ
             record: n.record,
             member,
             member_id,
-            member_name: (input.name_of)(member_id),
+            member_name: named(&member, member_id),
             by_name: (input.name_of)(MemberId::from(&n.signer.0)),
             reason: n.reason.clone(),
             until: match n.action {
