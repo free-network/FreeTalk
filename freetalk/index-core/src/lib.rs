@@ -10,6 +10,7 @@
 mod dag;
 pub mod fixtures;
 pub mod materialize;
+pub mod moderation;
 pub mod record;
 pub mod state;
 
@@ -20,6 +21,7 @@ use river_core::room_state::message::MessageId;
 use serde::{Deserialize, Serialize};
 
 pub use materialize::{AuthorityView, CategoryView, GrantView, GroupView, Reason};
+pub use moderation::{BoardPosts, ModerationView, Place};
 pub use record::{
     CategoryLayout, Frontier, GroupRole, IndexBody, IndexRecord, Key, Kind, ModAction, ModReason,
     Power, Principal, ReasonCode, RecordId, Subject,
