@@ -1467,14 +1467,30 @@ fn action_preview(action: &river_core::room_state::content::ActionContentV1) -> 
     }
 }
 
+/// A forum post's preview: "<title>: <body>", or the body alone untitled.
+fn titled_preview(title: &str, text: String) -> String {
+    if title.trim().is_empty() {
+        text
+    } else {
+        let title = title.trim();
+        format!("{title}: {text}")
+    }
+}
+
+/// A new forum category (`CONTENT_TYPE_CATEGORY`).
+fn category_preview(name: &str) -> String {
+    format!("📁 New category: {name}")
+}
+
 /// Extract a preview from message content, decrypting if necessary
 fn get_message_preview(
     content: &RoomMessageBody,
     room_secrets: &std::collections::HashMap<u32, [u8; 32]>,
 ) -> String {
     use river_core::room_state::content::{
-        ActionContentV1, EventContentV1, ReplyContentV1, TextContentV1, CONTENT_TYPE_ACTION,
-        CONTENT_TYPE_EVENT, CONTENT_TYPE_REPLY, CONTENT_TYPE_TEXT, EVENT_TYPE_JOIN,
+        ActionContentV1, CategoryContentV1, EventContentV1, ReplyContentV1, TextContentV1,
+        CONTENT_TYPE_ACTION, CONTENT_TYPE_CATEGORY, CONTENT_TYPE_EVENT, CONTENT_TYPE_REPLY,
+        CONTENT_TYPE_TEXT, EVENT_TYPE_JOIN,
     };
 
     let text = match content {
@@ -1482,14 +1498,17 @@ fn get_message_preview(
             content_type, data, ..
         } => match *content_type {
             CONTENT_TYPE_TEXT => TextContentV1::decode(data)
-                .map(|t| t.text)
+                .map(|t| titled_preview(&t.title, t.text))
                 .unwrap_or_else(|_| "[Failed to decode message]".to_string()),
             CONTENT_TYPE_ACTION => ActionContentV1::decode(data)
                 .map(|action| action_preview(&action))
                 .unwrap_or_else(|_| "[Action]".to_string()),
             CONTENT_TYPE_REPLY => ReplyContentV1::decode(data)
-                .map(|r| r.text)
+                .map(|r| titled_preview(&r.title, r.text))
                 .unwrap_or_else(|_| "[Failed to decode reply]".to_string()),
+            CONTENT_TYPE_CATEGORY => CategoryContentV1::decode(data)
+                .map(|c| category_preview(&c.name))
+                .unwrap_or_else(|_| "[Failed to decode category]".to_string()),
             CONTENT_TYPE_EVENT => EventContentV1::decode(data)
                 .map(|event| match event.event_type {
                     EVENT_TYPE_JOIN => "joined the room".to_string(),
@@ -1510,11 +1529,14 @@ fn get_message_preview(
                 decrypt_with_symmetric_key(secret, ciphertext.as_slice(), nonce)
                     .map(|bytes| match *content_type {
                         CONTENT_TYPE_TEXT => TextContentV1::decode(&bytes)
-                            .map(|t| t.text)
+                            .map(|t| titled_preview(&t.title, t.text))
                             .unwrap_or_else(|_| String::from_utf8_lossy(&bytes).to_string()),
                         CONTENT_TYPE_REPLY => ReplyContentV1::decode(&bytes)
-                            .map(|r| r.text)
+                            .map(|r| titled_preview(&r.title, r.text))
                             .unwrap_or_else(|_| String::from_utf8_lossy(&bytes).to_string()),
+                        CONTENT_TYPE_CATEGORY => CategoryContentV1::decode(&bytes)
+                            .map(|c| category_preview(&c.name))
+                            .unwrap_or_else(|_| "[Category]".to_string()),
                         CONTENT_TYPE_EVENT => EventContentV1::decode(&bytes)
                             .map(|event| match event.event_type {
                                 EVENT_TYPE_JOIN => "joined the room".to_string(),
@@ -2763,6 +2785,38 @@ mod notify_gate_tests {
             "🎉".to_string(),
         ));
         assert_eq!(preview, "Reacted 🎉 to your message");
+    }
+
+    #[test]
+    fn forum_categories_and_titles_preview() {
+        use river_core::room_state::content::{
+            CategoryContentV1, TextContentV1, CATEGORY_CONTENT_VERSION, CONTENT_TYPE_CATEGORY,
+            CONTENT_TYPE_TEXT, TEXT_CONTENT_VERSION,
+        };
+        let category = CategoryContentV1::new("General".into(), None, "#6366f1".into());
+        let public = RoomMessageBody::category(category.clone());
+        assert_eq!(
+            get_message_preview(&public, &HashMap::new()),
+            "📁 New category: General"
+        );
+        let secret = [9u8; 32];
+        let sealed = private_body(
+            CONTENT_TYPE_CATEGORY,
+            CATEGORY_CONTENT_VERSION,
+            &category.encode(),
+            &secret,
+            1,
+        );
+        assert_eq!(
+            get_message_preview(&sealed, &HashMap::from([(1, secret)])),
+            "📁 New category: General"
+        );
+        let titled = TextContentV1::with_title("Hello".into(), "world".into());
+        let body =
+            RoomMessageBody::public_raw(CONTENT_TYPE_TEXT, TEXT_CONTENT_VERSION, titled.encode());
+        assert_eq!(get_message_preview(&body, &HashMap::new()), "Hello: world");
+        let plain = RoomMessageBody::public("just text".to_string());
+        assert_eq!(get_message_preview(&plain, &HashMap::new()), "just text");
     }
 
     #[test]
