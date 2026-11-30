@@ -8,7 +8,7 @@ use super::category::CreateCategoryModal;
 use super::compose::ComposeModal;
 use super::posts_view::{PostView, PostsView};
 use super::top_bar::TopBar;
-use crate::components::app::document_title::{DOCUMENT_VISIBLE, NEWEST_SEEN};
+use crate::components::app::document_title::{DOCUMENT_VISIBLE, FRONT_PAGE_SHOWN, NEWEST_SEEN};
 use crate::components::app::{CURRENT_ROOM, ROOMS};
 use crate::room_data::CurrentRoom;
 use dioxus::prelude::*;
@@ -54,6 +54,23 @@ fn board_route_of(route: &Route) -> Option<&str> {
         | Route::Events { board_id }
         | Route::Admin { board_id } => Some(board_id),
         _ => None,
+    }
+}
+
+/// River keeps processed invitations in the fragment
+/// (`#river-processed=...`, receive_invitation_modal.rs); that is not a page,
+/// so it shows the front page.
+fn is_processed_invitation(route: &[String]) -> bool {
+    route
+        .first()
+        .is_some_and(|s| s.starts_with("river-processed="))
+}
+
+fn is_front_page(route: &Route) -> bool {
+    match route {
+        Route::Home {} => true,
+        Route::NotFound { route } => is_processed_invitation(route),
+        _ => false,
     }
 }
 
@@ -165,11 +182,23 @@ fn ForumLayout() -> Element {
         });
     }));
 
+    // On the front page no board is open: the title names none and every
+    // board notifies (`document_title::FRONT_PAGE_SHOWN`). CURRENT_ROOM is
+    // left alone, so the CURRENT_ROOM -> URL effect above is unaffected.
+    let front_page = is_front_page(&route);
+    use_effect(use_reactive!(|front_page| {
+        crate::util::defer(move || {
+            if *FRONT_PAGE_SHOWN.peek() != front_page {
+                *FRONT_PAGE_SHOWN.write() = front_page;
+            }
+        });
+    }));
+
     let on_board = url_board.is_some();
     rsx! {
         div { class: "flex flex-col h-full min-h-0",
             // The front page carries the logo and the boards itself.
-            if !matches!(route, Route::Home {}) {
+            if !front_page {
                 BoardList {}
             }
             if on_board {
@@ -267,13 +296,7 @@ fn Admin(board_id: String) -> Element {
 
 #[component]
 fn NotFound(route: Vec<String>) -> Element {
-    // River keeps processed invitations in the fragment
-    // (`#river-processed=...`, receive_invitation_modal.rs); that is not a
-    // page, so show Home for it.
-    if route
-        .first()
-        .is_some_and(|s| s.starts_with("river-processed="))
-    {
+    if is_processed_invitation(&route) {
         return rsx! { Home {} };
     }
     let path = format!("/{}", route.join("/"));
@@ -302,5 +325,18 @@ mod tests {
         assert_eq!(parsed, route);
         assert_eq!(board_route_of(&parsed).and_then(parse_board), Some(vk));
         assert!(parse_board("nope").is_none());
+    }
+
+    #[test]
+    fn the_front_page_is_home_and_a_processed_invitation() {
+        assert!(is_front_page(&Route::Home {}));
+        let processed: Route = "/river-processed=abc".parse().unwrap();
+        assert!(is_front_page(&processed));
+        assert!(!is_front_page(&Route::Rooms {}));
+        assert!(!is_front_page(&Route::Board {
+            board_id: "x".into()
+        }));
+        let missing: Route = "/nope".parse().unwrap();
+        assert!(!is_front_page(&missing));
     }
 }

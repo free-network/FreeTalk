@@ -46,6 +46,25 @@ pub static TOTAL_UNREAD_COUNT: GlobalSignal<usize> = Global::new(|| 0);
 pub static NEWEST_SEEN: GlobalSignal<Option<(ed25519_dalek::VerifyingKey, MessageId)>> =
     Global::new(|| None);
 
+/// FreeTalk: the forum's front page is showing (`forum/routes.rs` writes it).
+/// No board is open there, so the title names none and every board notifies,
+/// but `CURRENT_ROOM` keeps the last board: the forum router navigates to a
+/// board whenever `CURRENT_ROOM` is set, and clearing it would let a delegate
+/// restore pull the reader off the front page.
+pub(crate) static FRONT_PAGE_SHOWN: GlobalSignal<bool> = Global::new(|| false);
+
+/// [`FRONT_PAGE_SHOWN`], read fallibly. A contended read counts as not on the
+/// front page this pass and nudges for another.
+fn front_page_shown() -> bool {
+    match FRONT_PAGE_SHOWN.try_read() {
+        Ok(shown) => *shown,
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            false
+        }
+    }
+}
+
 thread_local! {
     /// Cache the last title to avoid redundant postMessage calls
     static LAST_TITLE: RefCell<String> = const { RefCell::new(String::new()) };
@@ -157,10 +176,11 @@ fn send_favicon_to_shell() {
 
 /// The room the reader has open: the room selected, or none while a room
 /// opened from a link is shown (that room is not in `ROOMS`, and the one
-/// selected before it is hidden behind it, so it is neither read nor named).
+/// selected before it is hidden behind it, so it is neither read nor named)
+/// or while the forum's front page shows ([`FRONT_PAGE_SHOWN`]).
 pub(crate) fn open_room_key() -> Option<ed25519_dalek::VerifyingKey> {
     let selected = CURRENT_ROOM.read().owner_key;
-    if crate::public_room::viewed_now().is_some() {
+    if crate::public_room::viewed_now().is_some() || front_page_shown() {
         None
     } else {
         selected
@@ -171,6 +191,9 @@ pub(crate) fn open_room_key() -> Option<ed25519_dalek::VerifyingKey> {
 fn get_current_room_name() -> Option<String> {
     if let Some(viewed) = crate::public_room::viewed_now() {
         return viewed;
+    }
+    if front_page_shown() {
+        return None;
     }
     let current_room = CURRENT_ROOM.read();
     let owner_key = current_room.owner_key?;
