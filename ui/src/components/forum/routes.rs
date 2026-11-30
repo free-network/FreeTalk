@@ -195,6 +195,9 @@ fn ForumLayout() -> Element {
     }));
 
     let on_board = url_board.is_some();
+    // River's room list carries its own connection pill in its rail footer;
+    // a second one in the status bar would make two.
+    let status_bar = !matches!(route, Route::Rooms {});
     rsx! {
         div { class: "flex flex-col h-full min-h-0",
             // The front page carries the logo and the boards itself.
@@ -211,7 +214,9 @@ fn ForumLayout() -> Element {
             div { class: "flex-1 min-h-0 flex flex-col overflow-hidden",
                 Outlet::<Route> {}
             }
-            super::front_page::StatusBar {}
+            if status_bar {
+                super::front_page::StatusBar {}
+            }
         }
         ComposeModal {}
         CreateCategoryModal {}

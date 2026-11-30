@@ -126,11 +126,10 @@ test.describe("Connection status indicator on desktop (Bug #5)", () => {
     // mean the rail copy got hidden. `.first()` masked both.
     await expect(visibleConnectionPill(page)).toHaveCount(1);
 
-    // Both placements still exist in the DOM (one shown, one hidden); this
-    // guards against the rail copy being dropped entirely — which would
-    // also yield a visible count of 1 from the Welcome copy alone if it
-    // weren't `md:hidden`.
-    await expect(page.locator(PILL)).toHaveCount(2);
+    // FreeTalk: `#/rooms` has no Welcome screen and no forum status bar, so
+    // the rail copy is the only one in the DOM; a second would be a hidden
+    // duplicate. That it is the rail's is the next test.
+    await expect(page.locator(PILL)).toHaveCount(1);
 
     // Offline example data starts Disconnected with no error report, so the pill has no interactive details.
     const visiblePill = visibleConnectionPill(page);

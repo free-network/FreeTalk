@@ -244,8 +244,8 @@ fn ReorderButtons(
     }
 }
 
-/// The bar along the bottom of every forum page: the connection to the
-/// Freenet node and the build.
+/// The bar along the bottom of every forum page but `#/rooms`, whose rail
+/// footer has its own: the connection to the Freenet node and the build.
 #[component]
 pub fn StatusBar() -> Element {
     rsx! {
