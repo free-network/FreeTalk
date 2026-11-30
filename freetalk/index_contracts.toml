@@ -1,0 +1,27 @@
+# FreeTalk board index: legacy contract generations.
+#
+# The analogue of common/legacy_room_contracts.toml for the board index
+# contract (freetalk/index-contract). A board index lives at
+# ContractKey::from_params_and_code(IndexParamsV1, index contract WASM), so
+# every change to the committed WASM (ui/public/contracts/
+# freetalk_index_contract.wasm) moves every board's index to a new key. This
+# file records the BLAKE3 code hash of every PREVIOUS generation; the UI
+# (ui/src/board_index/protocol.rs) derives the old keys from it and, when a
+# board's index is not found at the current key, GETs them newest first and
+# copies their records forward. Every record is self-authorizing, so any
+# client may do this (.claude/rules/contract-upgrade.md).
+#
+# The CURRENT generation is not listed: it is the bundled WASM.
+#
+# Fields per [[entry]], oldest first:
+#   version     = "I<n>"
+#   protocol    = the IndexParamsV1::protocol that WASM served
+#   description = what changed after it
+#   date        = YYYY-MM-DD
+#   code_hash   = BLAKE3 of the WASM bytes, hex (what `b3sum` prints)
+#
+# Add an entry with scripts/freetalk-add-index-migration.sh BEFORE the
+# rebuild (scripts/freetalk-sync-wasm.sh, run by scripts/sync-wasm.sh) in the
+# generated WASM commit (freetalk-rebase skill). Never remove one.
+#
+# Empty: protocol 1 is the first published index contract.

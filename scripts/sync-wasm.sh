@@ -41,6 +41,9 @@ for pair in "${copies[@]}"; do
     echo "  Copied $(basename "$src") -> $dst"
 done
 
+# FreeTalk: the board index contract (a separate cargo invocation).
+"$REPO_ROOT/scripts/freetalk-sync-wasm.sh"
+
 echo ""
 echo "All WASMs synced. Verify with:"
 echo "  b3sum ui/public/contracts/*.wasm cli/contracts/*.wasm"
