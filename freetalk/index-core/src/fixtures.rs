@@ -831,3 +831,325 @@ pub fn add_example_moderation(
         out_of_scope,
     }
 }
+
+/// The example key epochs (phase 3): the moderators' epoch 0, a rotation
+/// after the helper leaves the moderators, epoch 1, and two ignored epochs.
+#[cfg(feature = "seal")]
+#[derive(Clone, Debug)]
+pub struct ExampleEpochs {
+    /// Epoch 0 of the moderators, by the owner: wrapped to the owner, the
+    /// admin, the moderator and the helper.
+    pub old_epoch: RecordId,
+    pub old_key: crate::seal::EpochKey,
+    /// The admin removes the helper from "Helpers": she is no longer a
+    /// moderator.
+    pub removal: RecordId,
+    /// Epoch 1, by the admin: wrapped to the owner, the admin and the
+    /// moderator, chained to epoch 0. The helper cannot open it.
+    pub new_epoch: RecordId,
+    pub new_key: crate::seal::EpochKey,
+    /// Ignored: the moderator (not an admin) publishes an epoch.
+    pub unauthorized_epoch: RecordId,
+    /// Ignored (`BadEpoch`): the admin wraps an epoch to a non-moderator.
+    pub bad_epoch: RecordId,
+}
+
+#[cfg(feature = "seal")]
+fn example_write(ex: &mut ExampleIndex, signer: &SigningKey, body: IndexBody) -> RecordId {
+    let ov = ex.owner.verifying_key();
+    let r = IndexRecord::sign(&ov, ex.state.heads(), body, signer).expect("example record");
+    let id = r.id();
+    ex.state
+        .apply_delta(&ov, &IndexDelta { records: vec![r] })
+        .expect("example record applies");
+    id
+}
+
+/// Appends the example key epochs to `ex` (after [`add_example_moderation`]):
+/// see [`ExampleEpochs`]. `outsider` is a board member who moderates
+/// nothing. Keys derive from fixed seeds, so the records are the same on
+/// every build with the same keys.
+#[cfg(feature = "seal")]
+pub fn add_example_epochs(ex: &mut ExampleIndex, outsider: &Key) -> ExampleEpochs {
+    use crate::record::EpochScope;
+    use crate::seal::{derive_epoch_key, next_epoch, wrap, Keyring};
+    let ov = ex.owner.verifying_key();
+    let scope = EpochScope::Moderators;
+    let owner = ex.owner.clone();
+    let admin = ex.admin.clone();
+    let moderator = ex.moderator.clone();
+
+    let old_key = derive_epoch_key(&[0xE0; 32], &scope, 0);
+    let view = ex.state.materialize(&ov);
+    let body = next_epoch(&view, scope, &old_key, &Keyring::default());
+    let old_epoch = example_write(ex, &owner, body);
+
+    let helper = Key(ex.helper.verifying_key());
+    let entries = ex.state.heads_by(&[helper].into());
+    let removal = example_write(
+        ex,
+        &admin,
+        IndexBody::GroupRemove {
+            group: ex.helpers_group,
+            principal: Principal::Key(helper),
+            role: GroupRole::Member,
+            frontier: Frontier {
+                entries,
+                pages: BTreeSet::new(),
+            },
+        },
+    );
+
+    let new_key = derive_epoch_key(&[0xE1; 32], &scope, 1);
+    let view = ex.state.materialize(&ov);
+    let admins_ring = Keyring::open(&ex.state, &view, &admin);
+    let body = next_epoch(&view, scope, &new_key, &admins_ring);
+    let new_epoch = example_write(ex, &admin, body);
+
+    let stray = derive_epoch_key(&[0xE2; 32], &scope, 2);
+    let unauthorized_epoch = example_write(
+        ex,
+        &moderator,
+        IndexBody::KeyEpoch {
+            scope,
+            epoch: 0,
+            wraps: [(
+                Key(moderator.verifying_key()),
+                wrap(&stray, &Key(moderator.verifying_key())),
+            )]
+            .into(),
+            chain: Default::default(),
+        },
+    );
+    let bad_epoch = example_write(
+        ex,
+        &admin,
+        IndexBody::KeyEpoch {
+            scope,
+            epoch: 0,
+            wraps: [(*outsider, wrap(&stray, outsider))].into(),
+            chain: Default::default(),
+        },
+    );
+    ExampleEpochs {
+        old_epoch,
+        old_key,
+        removal,
+        new_epoch,
+        new_key,
+        unauthorized_epoch,
+        bad_epoch,
+    }
+}
+
+/// What the phase 3 example acts on: room ids and member keys a sample
+/// board passes in.
+#[cfg(feature = "seal")]
+#[derive(Clone, Debug)]
+pub struct ExamplePhase3Input {
+    /// A room category the index marks moderated.
+    pub moderated: MessageId,
+    pub moderated_content: CategoryContentV1,
+    /// Threads in it: left pending (and an unauthorized approval of it),
+    /// approved, rejected.
+    pub pending: MessageId,
+    pub approved: MessageId,
+    pub rejected: MessageId,
+    /// A report the admin resolves (action: banned, linking `resolved_link`),
+    /// and one the revoked trash moderator tries to resolve.
+    pub resolved_report: MessageId,
+    pub resolved_link: Option<RecordId>,
+    pub open_report: MessageId,
+    /// Warned by the admin.
+    pub warned: Key,
+    /// Suspended by the owner until `due_until` (in the past) and
+    /// `later_until` (in the future); unix seconds.
+    pub suspended_due: Key,
+    pub due_until: u64,
+    pub suspended_later: Key,
+    pub later_until: u64,
+}
+
+/// The phase 3 example's records.
+#[cfg(feature = "seal")]
+#[derive(Clone, Debug)]
+pub struct ExamplePhase3 {
+    pub moderated_category: RecordId,
+    pub approve: RecordId,
+    pub reject: RecordId,
+    /// Ignored: the moderator (no `ManageTrash`) approves the pending thread.
+    pub unauthorized_approve: RecordId,
+    pub warning: RecordId,
+    /// Ignored: the revoked admin warns.
+    pub unauthorized_warning: RecordId,
+    pub suspension_due: RecordId,
+    pub suspension_later: RecordId,
+    /// Ignored: the moderator (not an admin) suspends.
+    pub unauthorized_suspension: RecordId,
+    pub resolution: RecordId,
+    /// Ignored: the trash moderator, revoked, resolves the open report.
+    pub unauthorized_resolution: RecordId,
+}
+
+/// Appends the phase 3 example to `ex`: a moderated category with an
+/// approved, a rejected and a pending thread, a warning, two suspensions
+/// (one due for lift), a resolved report, and one ignored record of each
+/// new kind.
+#[cfg(feature = "seal")]
+pub fn add_example_phase3(
+    ex: &mut ExampleIndex,
+    trash_moderator: &SigningKey,
+    input: &ExamplePhase3Input,
+) -> ExamplePhase3 {
+    use crate::record::{MemberAction, ModAction, ModReason, ReasonCode, ReportAction};
+    let owner = ex.owner.clone();
+    let admin = ex.admin.clone();
+    let moderator = ex.moderator.clone();
+    let revoked_admin = ex.revoked_admin.clone();
+    let act = |action: ModAction, code: ReasonCode, text: &str| IndexBody::Moderate {
+        action,
+        reason: ModReason::new(code, text),
+    };
+    let moderated_category = example_write(
+        ex,
+        &owner,
+        IndexBody::Category {
+            category: input.moderated.clone(),
+            content: Some(input.moderated_content.clone()),
+            layout: Some(CategoryLayout {
+                moderated: true,
+                ..Default::default()
+            }),
+        },
+    );
+    let approve = example_write(
+        ex,
+        &admin,
+        act(
+            ModAction::Approve {
+                post: input.approved.clone(),
+            },
+            ReasonCode::Other,
+            "Welcome!",
+        ),
+    );
+    let reject = example_write(
+        ex,
+        &owner,
+        act(
+            ModAction::Reject {
+                post: input.rejected.clone(),
+            },
+            ReasonCode::Spam,
+            "Advertising",
+        ),
+    );
+    let unauthorized_approve = example_write(
+        ex,
+        &moderator,
+        act(
+            ModAction::Approve {
+                post: input.pending.clone(),
+            },
+            ReasonCode::Other,
+            "Bob cannot approve here",
+        ),
+    );
+    let note = |action: MemberAction, code: ReasonCode, text: &str| IndexBody::Member {
+        action,
+        reason: ModReason::new(code, text),
+    };
+    let warning = example_write(
+        ex,
+        &admin,
+        note(
+            MemberAction::Warn {
+                member: input.warned,
+            },
+            ReasonCode::OffTopic,
+            "Please keep introductions in Introductions.",
+        ),
+    );
+    let unauthorized_warning = example_write(
+        ex,
+        &revoked_admin,
+        note(
+            MemberAction::Warn {
+                member: input.warned,
+            },
+            ReasonCode::Abuse,
+            "After my admin was revoked",
+        ),
+    );
+    let suspension_due = example_write(
+        ex,
+        &owner,
+        note(
+            MemberAction::Suspend {
+                member: input.suspended_due,
+                until: input.due_until,
+            },
+            ReasonCode::Spam,
+            "Token spam, one week",
+        ),
+    );
+    let suspension_later = example_write(
+        ex,
+        &owner,
+        note(
+            MemberAction::Suspend {
+                member: input.suspended_later,
+                until: input.later_until,
+            },
+            ReasonCode::Abuse,
+            "Cooling off",
+        ),
+    );
+    let unauthorized_suspension = example_write(
+        ex,
+        &moderator,
+        note(
+            MemberAction::Suspend {
+                member: input.warned,
+                until: input.later_until,
+            },
+            ReasonCode::Other,
+            "Bob is not an admin",
+        ),
+    );
+    let resolution = example_write(
+        ex,
+        &admin,
+        IndexBody::Resolve {
+            report: input.resolved_report.clone(),
+            resolved: true,
+            action: ReportAction::Banned,
+            links: input.resolved_link.into_iter().collect(),
+            reason: ModReason::new(ReasonCode::Spam, "Author banned, post purged"),
+        },
+    );
+    let unauthorized_resolution = example_write(
+        ex,
+        trash_moderator,
+        IndexBody::Resolve {
+            report: input.open_report.clone(),
+            resolved: true,
+            action: ReportAction::NoAction,
+            links: BTreeSet::new(),
+            reason: ModReason::new(ReasonCode::Other, "After my grant was revoked"),
+        },
+    );
+    ExamplePhase3 {
+        moderated_category,
+        approve,
+        reject,
+        unauthorized_approve,
+        warning,
+        unauthorized_warning,
+        suspension_due,
+        suspension_later,
+        unauthorized_suspension,
+        resolution,
+        unauthorized_resolution,
+    }
+}
