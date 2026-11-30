@@ -47,6 +47,9 @@ pub enum Route {
         // Saved drafts (forum::drafts).
         #[route("/drafts")]
         Drafts {},
+        // What is new for you, and the settings behind it (forum::notify).
+        #[route("/notifications")]
+        Notifications {},
         #[route("/:..route")]
         NotFound { route: Vec<String> },
 }
@@ -262,6 +265,7 @@ fn ForumLayout() -> Element {
         ComposeModal {}
         CreateCategoryModal {}
         super::quote::MultiQuoteBar {}
+        super::notify::NotifyCountDriver {}
     }
 }
 
@@ -367,6 +371,11 @@ fn Search() -> Element {
 #[component]
 fn Drafts() -> Element {
     rsx! { super::drafts::DraftsView {} }
+}
+
+#[component]
+fn Notifications() -> Element {
+    rsx! { super::notify::NotificationsView {} }
 }
 
 #[component]

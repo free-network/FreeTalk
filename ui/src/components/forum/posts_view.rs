@@ -163,11 +163,14 @@ pub fn PostsView(category_id: Option<String>) -> Element {
                         div { class: "h-2", style: "background-color: {cat.color};" }
                         div { class: "p-6 flex items-center gap-4",
                             span { class: "text-4xl", {cat.icon.clone().unwrap_or_else(|| "📁".into())} }
-                            div {
+                            div { class: "flex-1 min-w-0",
                                 h1 { class: "text-2xl font-bold text-text", "{cat.name}" }
                                 if let Some(d) = cat.description.clone() {
                                     p { class: "text-text-muted mt-1", "{d}" }
                                 }
+                            }
+                            if let Some(c) = category.clone() {
+                                super::notify::FollowButton { board_id: board_id.clone(), category: c }
                             }
                         }
                     }

@@ -23,6 +23,7 @@ pub mod index_panel;
 pub mod markdown_toolbar;
 pub mod members_view;
 pub mod message_card;
+pub mod notify;
 pub mod permalink;
 pub mod posts_view;
 pub mod public_board;

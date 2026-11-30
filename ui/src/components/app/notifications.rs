@@ -1320,7 +1320,15 @@ pub fn notify_new_messages(
         crate::room_data::NotificationMode::Muted => return,
         crate::room_data::NotificationMode::MentionsAndReplies => external_messages
             .into_iter()
-            .filter(|msg| mentions_or_replies_to_self_indexed(msg, room_secrets, &self_authored))
+            .filter(|msg| {
+                mentions_or_replies_to_self_indexed(msg, room_secrets, &self_authored)
+                    // FreeTalk: a post in a category the reader follows.
+                    || crate::components::forum::notify::subscribed_post_notifies(
+                        room_key,
+                        msg,
+                        room_secrets,
+                    )
+            })
             .collect(),
     };
     if external_messages.is_empty() {

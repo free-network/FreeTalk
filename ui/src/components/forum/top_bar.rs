@@ -6,7 +6,7 @@ use super::category::open_create_category;
 use super::compose::open_compose;
 use super::routes::Route;
 use super::{current_board, parse_id, PostBlock};
-use crate::components::app::{EDIT_ROOM_MODAL, MEMBER_INFO_MODAL, NOTIFICATION_MODAL};
+use crate::components::app::{EDIT_ROOM_MODAL, MEMBER_INFO_MODAL};
 use crate::components::back_to_chat::CountBadge;
 use crate::components::conversation::avatar;
 use crate::components::room_list::dm_rail_section::{dm_inbox_counts, DmRailSection};
@@ -136,16 +136,14 @@ pub fn TopBar() -> Element {
                     "🔍"
                 }
                 DmInbox {}
-                button {
+                Link {
+                    to: Route::Notifications {},
                     "data-testid": "forum-notification-button",
-                    class: "p-3 bg-surface hover:bg-surface-hover text-text rounded-xl",
-                    title: "Notification settings",
-                    "aria-label": "Notification settings",
-                    onclick: {
-                        let owner_vk = board.owner_vk;
-                        move |_| crate::util::defer(move || NOTIFICATION_MODAL.write().room = Some(owner_vk))
-                    },
+                    class: "relative p-3 bg-surface hover:bg-surface-hover text-text rounded-xl",
+                    title: "Notifications",
+                    "aria-label": "Notifications",
                     "🔔"
+                    NotificationCount { testid: "forum-notification-count" }
                 }
                 div { class: "relative md:hidden",
                     button {
@@ -240,6 +238,26 @@ fn DmInbox() -> Element {
                     }
                 }
             }
+        }
+    }
+}
+
+/// The number of notifications (forum::notify) as a badge; nothing at 0.
+#[component]
+pub fn NotificationCount(testid: &'static str) -> Element {
+    let count = super::notify::count_snapshot();
+    rsx! {
+        CountBadge { count, position: "-top-1 -right-1", testid }
+    }
+}
+
+/// "Notifications (N)", for the front page.
+#[component]
+pub fn NotificationsLabel() -> Element {
+    let n = super::notify::count_snapshot();
+    rsx! {
+        span { "data-testid": "notifications-count", "data-count": "{n}",
+            if n == 0 { "Notifications" } else { "Notifications ({n})" }
         }
     }
 }
