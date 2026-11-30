@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { openRoomWithComposer, waitForApp } from "./example-room";
+import { openRoomWithComposer, waitForApp, openCurrentMembers } from "./example-room";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -10,6 +10,7 @@ async function clickOutsideCard(page: Page) {
 
 test("clicking outside the Invite Member card dismisses it", async ({ page }) => {
   await openRoomWithComposer(page);
+  await openCurrentMembers(page);
   await page.getByTestId("invite-member-button").click();
   const modal = page.getByTestId("invite-member-modal");
   await expect(modal).toBeVisible();

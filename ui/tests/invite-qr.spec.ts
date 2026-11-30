@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { waitForApp, selectRoom } from "./example-room";
+import { waitForApp, selectRoom, openCurrentMembers, openRoomList } from "./example-room";
 
 // freenet/river#741. The invite modal shows a QR of the portable code, and
 // Enter Invite Code offers a scan only where BarcodeDetector exists. A real
@@ -10,6 +10,7 @@ import { waitForApp, selectRoom } from "./example-room";
 const ROOM_NAME = "Public Discussion Room";
 
 async function openInviteModal(page: Page) {
+  await openCurrentMembers(page);
   await page.getByTestId("invite-member-button").click();
   await expect(page.getByTestId("invite-member-modal")).toBeVisible({
     timeout: 5_000,
@@ -43,6 +44,7 @@ test.describe("Invite QR code (issue #741)", { tag: "@chromium-only" }, () => {
   async function openJoinModal(page: Page) {
     await page.goto("/");
     await waitForApp(page);
+    await openRoomList(page);
     await page.getByTestId("join-with-code-button").click();
     const modal = page.getByTestId("join-with-code-modal");
     await expect(modal).toBeVisible({ timeout: 5_000 });

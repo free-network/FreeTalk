@@ -1,5 +1,5 @@
 import { test, expect, Locator, Page } from "@playwright/test";
-import { asTouchTablet, clickFooter, coarsePointer, inlineFooter, nextFrames, openInlinePicker, openOwnMessageEdit, openRoomWithComposer, reactTo, resolveColor, revealFooter, selectRoom, sheet, waitForApp } from "./example-room";
+import { asTouchTablet, clickFooter, coarsePointer, inlineFooter, nextFrames, openInlinePicker, openOwnMessageEdit, openRoomWithComposer, reactTo, resolveColor, revealFooter, selectRoom, sheet, waitForApp, openCurrentMembers, openCurrentEvents } from "./example-room";
 import { deliver, readerLeavesTheEnd, readerScrollsWithoutGesture, scrollMetrics } from "./history-geometry";
 import { expectAtReact, expectEveryEmojiUsable, measurePicker } from "./reaction-picker-geometry";
 import { callRiverTest } from "./river-test";
@@ -334,11 +334,13 @@ test.describe("Message headers", () => {
       tags.map((t) => t.parentElement!.querySelector('[data-testid="message-author-name"]')!.textContent),
     );
     // The owner is the member the panel marks with the crown.
+    await openCurrentMembers(page);
     const owner = (await page.getByTestId("member-list").locator('[data-testid^="member-item-"] button')
       .filter({ has: page.getByTestId("member-list-owner") }).getByTestId("member-name").textContent())!.trim();
     expect(ownerNames.length).toBeGreaterThan(0);
     expect(ownerNames.every((n) => n!.trim() === owner), `${ownerNames.join(" | ")} vs ${owner}`).toBe(true);
 
+    await openCurrentEvents(page);
     const deputy = history.getByTestId("message-author-deputy-badge").first();
     await expect(deputy).toHaveText(/deputy/i);
     await expect(deputy.locator("svg")).toHaveCount(1);

@@ -1,5 +1,16 @@
 import { test, expect, FrameLocator } from "@playwright/test";
 
+// FreeTalk: choosing a room opens its board; the bell is in the board's
+// Latest events (River's history), so go there inside the app's frame.
+async function openEventsInFrame(frame: FrameLocator) {
+  await frame.locator("html").evaluate(async () => {
+    const hooks = (window as unknown as { __riverTest: { currentRoomOwnerKey(): string } }).__riverTest;
+    for (let i = 0; i < 100 && !hooks.currentRoomOwnerKey(); i++) await new Promise((r) => setTimeout(r, 50));
+    location.hash = `#/board/${hooks.currentRoomOwnerKey()}/events`;
+  });
+}
+
+
 // Regression coverage for issue #510, in the shape the bug actually occurs:
 // River running framed inside the gateway shell.
 //
@@ -105,6 +116,7 @@ test.describe("Shell notification_status handling (#510)", () => {
 
     // Open the bell modal for a room.
     await frame.getByRole("button", { name: ROOM }).click();
+    await openEventsInFrame(frame);
     await expect(frame.getByRole("heading", { name: ROOM })).toBeVisible({
       timeout: 10_000,
     });
@@ -196,6 +208,8 @@ test.describe("Shell notification_status handling (#510)", () => {
     await frame.locator(".app-root").waitFor({ timeout: 30_000 });
 
     await frame.getByRole("button", { name: ROOM }).click();
+
+    await openEventsInFrame(frame);
     await expect(frame.getByRole("heading", { name: ROOM })).toBeVisible({
       timeout: 10_000,
     });
@@ -229,6 +243,8 @@ test.describe("Shell notification_status handling (#510)", () => {
     await frame.locator(".app-root").waitFor({ timeout: 30_000 });
 
     await frame.getByRole("button", { name: ROOM }).click();
+
+    await openEventsInFrame(frame);
     await expect(frame.getByRole("heading", { name: ROOM })).toBeVisible({
       timeout: 10_000,
     });

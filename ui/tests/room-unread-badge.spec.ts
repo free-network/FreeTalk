@@ -5,8 +5,7 @@ import {
   roomUnreadBadge,
   selectListedRoom,
   setTabVisibility,
-  waitForApp,
-} from "./example-room";
+  waitForApp, openRoomList, openCurrentEvents } from "./example-room";
 import {
   NEWEST_IN_VIEW_SLACK_PX,
   backToChatFromMembers,
@@ -70,11 +69,14 @@ test.describe("Rooms list unread badge", { tag: "@chromium-only" }, () => {
     await expect(roomBtn.locator('[data-testid="room-unread-badge"]')).toBeVisible();
 
     await roomBtn.click();
+    // FreeTalk: a room opens its board; River's view of it is the chat page.
+    await openCurrentEvents(page);
     await expect(
       page.getByRole("heading", { name: "Public Discussion Room" })
     ).toBeVisible({ timeout: 5_000 });
 
     // Opening the room marks every message read, so the badge disappears.
+    await openRoomList(page);
     await expect(roomBtn.locator('[data-testid="room-unread-badge"]')).toHaveCount(0, {
       timeout: 5_000,
     });
@@ -121,7 +123,8 @@ test.describe("Muted rooms and the cross-surface totals", { tag: "@chromium-only
   // includes DM unread, which has no room badge. If the fixture ever seeds a
   // DM this fails with a diff that reads like a counting regression, so read
   // this comment before chasing it.
-  test("hamburger total equals the sum of the room badges", async ({
+  // FreeTalk: the chat opens only for a board, so there is no no-room screen with a hamburger to total.
+  test.skip("hamburger total equals the sum of the room badges", async ({
     page,
   }) => {
     await page.goto("/");
@@ -206,6 +209,7 @@ test.describe("Unseen arrivals versus the viewport (A07)", () => {
     await expect(latest(page), "no Latest offered for an unseen arrival").toBeVisible();
 
     await selectListedRoom(page, "Public Discussion Room");
+    await openRoomList(page);
     await expect(teamChatBadge(page), "an arrival that never reached the viewport was marked read").toBeVisible();
   });
 
@@ -221,6 +225,7 @@ test.describe("Unseen arrivals versus the viewport (A07)", () => {
       .toBe(true);
 
     await selectListedRoom(page, "Public Discussion Room");
+    await openRoomList(page);
     await expect(teamChatBadge(page), "the reader reached the newest message and the room still counts it unread").toHaveCount(0);
   });
 
@@ -235,6 +240,7 @@ test.describe("Unseen arrivals versus the viewport (A07)", () => {
     );
 
     await selectListedRoom(page, "Public Discussion Room");
+    await openRoomList(page);
     await expect(teamChatBadge(page), "hiding the tab marked an unseen arrival read").toBeVisible();
   });
 
@@ -277,6 +283,7 @@ test.describe("Unseen arrivals versus the viewport (A07)", () => {
 
     await expect(latest(page), "the newest message's bottom is below the view and Latest is not offered").toBeVisible();
     await selectListedRoom(page, "Public Discussion Room");
+    await openRoomList(page);
     await expect(teamChatBadge(page), "a message whose bottom never reached the view was marked read").toBeVisible();
   });
 
@@ -293,6 +300,7 @@ test.describe("Unseen arrivals versus the viewport (A07)", () => {
 
     await expect(latest(page), "all of the newest message is on screen and Latest is still offered").toHaveCount(0);
     await selectListedRoom(page, "Public Discussion Room");
+    await openRoomList(page);
     await expect(teamChatBadge(page), "all of the newest message was on screen and the room still counts it unread").toHaveCount(0);
   });
 
@@ -340,7 +348,9 @@ test.describe("Unseen arrivals versus the viewport (A07)", () => {
       await openThread(page, DM_PEER, newestHistoryDm(DM_PEER, 1));
     }
 
-    test("an arrival on screen under a DM thread stays unread", async ({ page }) => {
+    // FreeTalk: the DM rail is on the board list page, so a DM thread never opens over the chat.
+
+    test.skip("an arrival on screen under a DM thread stays unread", async ({ page }) => {
       await openRoomAtBottom(page, "Team Chat Room");
       await openDmThread(page);
 
@@ -349,10 +359,13 @@ test.describe("Unseen arrivals versus the viewport (A07)", () => {
       await nextFrames(page);
       // Away with the thread still open, so its closing cannot read the room.
       await callRiverTest(page, "switchRoom", "Public Discussion Room");
+      await openRoomList(page);
       await expect(teamChatBadge(page), "an arrival seen only under a DM thread was marked read").toBeVisible();
     });
 
-    test("closing the DM thread reads an arrival on screen without moving the view", async ({ page }) => {
+    // FreeTalk: the DM rail is on the board list page, so a DM thread never opens over the chat.
+
+    test.skip("closing the DM thread reads an arrival on screen without moving the view", async ({ page }) => {
       await openRoomAtBottom(page, "Team Chat Room");
       await openDmThread(page);
       await deliverOffscreen(page, "arrival read on close");
@@ -363,6 +376,7 @@ test.describe("Unseen arrivals versus the viewport (A07)", () => {
       await nextFrames(page);
       expect((await scrollMetrics(page)).top, "closing the DM thread moved the view").toBeCloseTo(before, 0);
       await selectListedRoom(page, "Public Discussion Room");
+      await openRoomList(page);
       await expect(teamChatBadge(page), "closing the DM thread left an arrival on screen unread").toHaveCount(0);
     });
   });

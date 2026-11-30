@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { waitForApp, selectRoom } from "./example-room";
+import { waitForApp, selectRoom, openCurrentMembers } from "./example-room";
 
 // Regression test for the Export Identity "Copy to Clipboard" button. Before
 // the fix, clicking the button copied the token but gave no visual feedback,
@@ -18,6 +18,7 @@ test.describe("Export Identity copy feedback", { tag: "@chromium-only" }, () => 
     await waitForApp(page);
     await selectRoom(page, ROOM_NAME);
 
+    await openCurrentMembers(page);
     const exportButton = page.getByRole("button", { name: "Export ID" });
     await exportButton.click();
 
@@ -43,6 +44,7 @@ test.describe("Export Identity copy feedback", { tag: "@chromium-only" }, () => 
     await waitForApp(page);
     await selectRoom(page, ROOM_NAME);
 
+    await openCurrentMembers(page);
     const exportButton = page.getByRole("button", { name: "Export ID" });
     await exportButton.click();
 

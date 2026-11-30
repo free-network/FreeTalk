@@ -1,5 +1,5 @@
 import { test, expect, Locator, Page } from "@playwright/test";
-import { colourOf, contrast, effectiveBackground, hamburgerBadge, memberRows, openRoomWithComposer, over, selectRoom, waitForApp } from "./example-room";
+import { colourOf, contrast, effectiveBackground, hamburgerBadge, memberRows, openCurrentMembers, openRoomList, openRoomWithComposer, over, selectRoom, waitForApp } from "./example-room";
 import { callRiverTest } from "./river-test";
 import { DM_PEER, dm, openThread } from "./dm-thread";
 
@@ -42,6 +42,8 @@ for (const scheme of ["light", "dark"] as const) {
 
         // Rooms rail: headings, the open room, a closed room, the unread
         // pill (link text on accent-soft), the actions and the footer.
+        // FreeTalk: the rail and the member list are pages of their own.
+        await openRoomList(page);
         const rail = page.getByTestId("rooms-rail");
         await expectContrast(page, rail.getByRole("heading", { name: "Rooms", exact: true }), 4.5, "the Rooms heading");
         const rooms = page.getByTestId("room-list");
@@ -52,10 +54,11 @@ for (const scheme of ["light", "dark"] as const) {
         await expectContrast(page, rail.getByTestId("import-id-button"), 4.5, "Import ID");
 
         // Member panel: names, the "you" marker, the header and Invite.
+        await openCurrentMembers(page);
         await expectContrast(page, memberRows(page).first().getByTestId("member-name"), 4.5, "a member name");
         await expectContrast(page, page.getByTestId("member-list-self"), 4.5, "the 'you' marker");
         await expectContrast(page, page.getByTestId("invite-member-button"), 4.5, "Invite someone");
-        await expectContrast(page, page.getByTestId("members-panel-toggle"), 3, "the members toggle");
+        // FreeTalk's members page has no members-panel toggle to measure.
       });
 
       test("a continuation row's gutter time, shown on hover", async ({ page }) => {
@@ -95,6 +98,7 @@ for (const scheme of ["light", "dark"] as const) {
         await waitForApp(page);
         await selectRoom(page, "Team Chat Room");
         await callRiverTest(page, "appendDmsForPeer", 0, 2);
+        await openRoomList(page);
         await expectContrast(page, page.getByTestId("dm-rail-unread-badge").first(), 4.5, "a DM unread pill");
       });
     });

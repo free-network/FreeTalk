@@ -1,6 +1,6 @@
 import { test, expect, Page } from "@playwright/test";
 import { callRiverTest } from "./river-test";
-import { waitForApp, selectRoom, setTabVisibility, hiddenTitleCount, memberRows } from "./example-room";
+import { waitForApp, selectRoom, setTabVisibility, hiddenTitleCount, memberRows, openCurrentMembers, openRoomList } from "./example-room";
 import {
   AT_BOTTOM_EPSILON_PX,
   BAND_EDGES,
@@ -102,6 +102,8 @@ async function openEmptyThread(page: Page) {
   await waitForApp(page);
   await selectRoom(page, "Team Chat Room");
   await callRiverTest(page, "admitDmPeer", OTHER_DM_PEER.index);
+  // FreeTalk: the member list is the board's members page.
+  await openCurrentMembers(page);
   await memberRows(page).filter({ hasText: OTHER_DM_PEER.name }).first().click();
   await expect(page.getByTestId("member-info-modal")).toBeVisible({ timeout: 5_000 });
   await page.locator('button[aria-label="Send direct message"]').first().click();
@@ -261,6 +263,8 @@ test.describe("DM thread read rule", { tag: "@chromium-only" }, () => {
     await waitForApp(page);
     await selectRoom(page, "Team Chat Room");
     await callRiverTest(page, "appendDmsForPeer", DM_PEER.index, HISTORY);
+    // FreeTalk: the DM rail is on the room list page.
+    await openRoomList(page);
     await expect(railBadge(page), "premise: the history is unread").toHaveText(String(HISTORY), { timeout: 5_000 });
     await setTabVisibility(page, "hidden");
 
@@ -418,6 +422,7 @@ test.describe("DM thread follows a reader at the end", () => {
     await settle(page);
     expect((await scrollMetrics(page, DM_VIEW)).max, "premise: the burst overflows the thread").toBeGreaterThan(0);
     await expectAtEnd(page, "DMs that arrived in a hidden tab left the thread above them");
+    await openRoomList(page);
     await expect(railBadge(page, OTHER_DM_PEER), "DMs followed in a hidden tab were marked seen").toHaveText(
       String(HISTORY),
     );

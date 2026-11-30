@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from "@playwright/test";
-import { waitForApp, selectListedRoom, memberRows, resolveColor } from "./example-room";
+import { waitForApp, selectListedRoom, memberRows, openCurrentMembers, resolveColor } from "./example-room";
 
 // In "Team Chat Room" the owner's modal shows 👑 + 🎪 and the seeded impostor's shows ⚠ (ui/src/example_data.rs).
 
@@ -23,6 +23,7 @@ test.describe("Member-info modal tag chips", { tag: "@chromium-only" }, () => {
     await page.goto("/");
     await waitForApp(page);
     await selectListedRoom(page, "Team Chat Room");
+    await openCurrentMembers(page);
     await expect(memberRows(page).first()).toBeVisible({ timeout: 5_000 });
     const text = await resolveColor(page, "var(--color-text)");
 

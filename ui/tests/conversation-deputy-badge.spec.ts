@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { waitForApp, selectRoom } from "./example-room";
+import { openCurrentMembers, waitForApp, selectRoom } from "./example-room";
 
 // Render coverage for the two halves of the deputy-badge change:
 //
@@ -68,6 +68,7 @@ test.describe("Deputy badge on message authors", { tag: "@chromium-only" }, () =
     expect(badgedNames.length).toBeGreaterThan(0);
     expect(new Set(badgedNames).size).toBe(1);
     // …and that author is the member the panel marks as the deputy.
+    await openCurrentMembers(page);
     const deputyName = await page
       .getByTestId("member-list")
       .locator('[data-testid^="member-item-"] button')

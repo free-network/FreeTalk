@@ -1,4 +1,5 @@
 import { expect, Page } from "@playwright/test";
+import { openRoomList } from "./example-room";
 import { callRiverTest } from "./river-test";
 import { DM_VIEW, expectSettledAtBottom, readerScrollsWithoutGesture, scrollMetrics } from "./history-geometry";
 
@@ -37,9 +38,8 @@ export function railBadge(page: Page, peer: DmPeer = DM_PEER) {
 /// render when given.
 export async function openThread(page: Page, peer: DmPeer = DM_PEER, newest?: string) {
   const row = railRow(page, peer);
-  // Phone widths keep the DM rail in the rooms panel, behind the hamburger.
-  const hamburger = page.getByTestId("hamburger-rooms-button").filter({ visible: true });
-  if (!(await row.isVisible()) && (await hamburger.count()) > 0) await hamburger.click();
+  // FreeTalk: the DM rail is on the room list page (`#/rooms`).
+  if (!(await row.isVisible())) await openRoomList(page);
   await row.click();
   await expect(page.getByTestId("dm-thread-modal").locator("h2")).toContainText(peer.name, { timeout: 5_000 });
   await expect(page.locator(THREAD)).toBeVisible({ timeout: 5_000 });

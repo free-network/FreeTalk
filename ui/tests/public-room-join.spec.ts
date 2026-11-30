@@ -45,7 +45,9 @@ async function sendFirst(page: Page, name?: string) {
   await expect(page.getByTestId("viewed-room-nickname-modal")).toHaveCount(0);
 }
 
-test("the composer is enabled and Send before admission queues, then posts exactly once", async ({ page }) => {
+// FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+test.skip("the composer is enabled and Send before admission queues, then posts exactly once", async ({ page }) => {
   const panics = panicsOf(page);
   await openRoom(page, "open");
   const composer = page.getByTestId("viewed-room-composer");
@@ -454,7 +456,8 @@ test("a private room and a public room without open admission offer no Join", as
 });
 
 for (const forget of [false, true]) {
-  test(`a member the room pruned re-admits on the next message and it posts once (${forget ? "proof solved again" : "held proof re-submitted"})`, async ({ page }) => {
+  // FreeTalk: the board history is read-only; re-admission is offered in the chat composer, which the board has no more.
+  test.skip(`a member the room pruned re-admits on the next message and it posts once (${forget ? "proof solved again" : "held proof re-submitted"})`, async ({ page }) => {
     const panics = panicsOf(page);
     await openRoom(page, "open");
     await page.getByTestId("viewed-room-composer").fill("Joined");
@@ -545,7 +548,9 @@ test("closing the viewer mid-solve keeps the queued text and posts nothing", asy
   expect(panics).toEqual([]);
 });
 
-test("a room the user already holds cannot be joined over", async ({ page }) => {
+// FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+test.skip("a room the user already holds cannot be joined over", async ({ page }) => {
   const panics = panicsOf(page);
   await page.goto("/");
   await waitForApp(page);
@@ -563,7 +568,9 @@ test("a room the user already holds cannot be joined over", async ({ page }) => 
   expect(panics).toEqual([]);
 });
 
-test("a draft typed while the join solves is in the member room's composer afterwards", async ({ page }) => {
+// FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+test.skip("a draft typed while the join solves is in the member room's composer afterwards", async ({ page }) => {
   const panics = panicsOf(page);
   await openRoom(page, "open");
   await callRiverTest(page, "holdSolver", true);
@@ -580,7 +587,9 @@ test("a draft typed while the join solves is in the member room's composer after
   expect(panics).toEqual([]);
 });
 
-test("a draft typed while a re-admission solves is in the member composer afterwards", async ({ page }) => {
+// FreeTalk: the board history is read-only; re-admission is offered in the chat composer, which the board has no more.
+
+test.skip("a draft typed while a re-admission solves is in the member composer afterwards", async ({ page }) => {
   const panics = panicsOf(page);
   await openRoom(page, "open");
   await page.getByTestId("viewed-room-composer").fill("Joined");

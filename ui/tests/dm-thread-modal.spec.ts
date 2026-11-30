@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { resolveColor, waitForApp } from "./example-room";
+import { openCurrentMembers, resolveColor, selectRoom, waitForApp } from "./example-room";
 
 // Smoke tests for the DM thread modal Phase 3 changes
 // (#243 structured invite-DM variant + auto-scroll):
@@ -25,7 +25,9 @@ import { resolveColor, waitForApp } from "./example-room";
 async function openDmThreadModal(page: Page) {
   // Click into a room that lists the local user as a Member so the
   // member-info modal exposes the "Send direct message" button.
-  await page.getByText("Team Chat Room").first().click();
+  // FreeTalk: from River's room list page, then the board's members page.
+  await selectRoom(page, "Team Chat Room");
+  await openCurrentMembers(page);
 
   // The member list is rendered after the room hydrates; wait for at
   // least one member row to appear before counting.

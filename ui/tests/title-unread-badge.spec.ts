@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { waitForApp, selectRoom, setTabVisibility } from "./example-room";
+import { waitForApp, selectRoom, setTabVisibility, openRoomList } from "./example-room";
 
 // Regression coverage for the hidden-tab title's unread badge
 // (freenet/river#446 and its predecessor bug).
@@ -46,6 +46,7 @@ test.describe("Document title unread badge", { tag: "@chromium-only" }, () => {
 
     // Confirm "Team Chat Room" genuinely still has unread messages before
     // hiding — otherwise this test would prove nothing about the hide path.
+    await openRoomList(page);
     const teamChatBtn = page.getByRole("button", { name: "Team Chat Room" });
     await expect(
       teamChatBtn.locator('[data-testid="room-unread-badge"]')

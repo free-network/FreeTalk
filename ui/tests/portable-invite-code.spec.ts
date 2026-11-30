@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { waitForApp, selectRoom } from "./example-room";
+import { waitForApp, selectRoom, openCurrentMembers, openRoomList } from "./example-room";
 
 // Feature test for issue #381: portable invite codes.
 //
@@ -14,6 +14,7 @@ import { waitForApp, selectRoom } from "./example-room";
 const ROOM_NAME = "Public Discussion Room";
 
 async function openInviteModalAndReadCode(page: Page): Promise<string> {
+  await openCurrentMembers(page);
   await page.getByTestId("invite-member-button").click();
   await expect(page.getByTestId("invite-member-modal")).toBeVisible({
     timeout: 5_000,
@@ -62,6 +63,7 @@ test.describe("Portable invite codes (issue #381)", { tag: "@chromium-only" }, (
     await expect(page.getByTestId("invite-member-modal")).toHaveCount(0);
 
     // Receive side: paste the code and submit.
+    await openRoomList(page);
     await page.getByTestId("join-with-code-button").click();
     await expect(page.getByTestId("join-with-code-modal")).toBeVisible({
       timeout: 5_000,
@@ -84,6 +86,7 @@ test.describe("Portable invite codes (issue #381)", { tag: "@chromium-only" }, (
     await page.goto("/");
     await waitForApp(page);
 
+    await openRoomList(page);
     await page.getByTestId("join-with-code-button").click();
     await expect(page.getByTestId("join-with-code-modal")).toBeVisible({
       timeout: 5_000,

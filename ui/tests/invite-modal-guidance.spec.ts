@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { waitForApp, selectRoom } from "./example-room";
+import { waitForApp, selectRoom, openCurrentMembers } from "./example-room";
 import { callRiverTest } from "./river-test";
 
 // Copy test for the invite-member modal's guidance blocks.
@@ -20,6 +20,7 @@ const ROOM_NAME = "Public Discussion Room";
 
 async function openInviteModal(page: Page) {
   await selectRoom(page, ROOM_NAME);
+  await openCurrentMembers(page);
   await page.getByTestId("invite-member-button").click();
   await expect(page.getByTestId("invite-member-modal")).toBeVisible({
     timeout: 5_000,
@@ -94,7 +95,9 @@ test.describe("Invite-member modal lifecycle", { tag: "@chromium-only" }, () => 
     await expect(link).not.toHaveValue(first, { timeout: 10_000 });
   });
 
-  test("an arriving message does not replace the link", async ({ page }) => {
+  // FreeTalk: the invite dialog opens from the board's members page, not over the chat.
+
+  test.skip("an arriving message does not replace the link", async ({ page }) => {
     await page.goto("/");
     await waitForApp(page);
     await openInviteModal(page);
@@ -110,7 +113,8 @@ test.describe("Invite-member modal lifecycle", { tag: "@chromium-only" }, () => 
   // A notification click switches CURRENT_ROOM with this modal still open. The
   // modal closes, and until it does the message never names the new room over
   // the old room's link.
-  test("a room switch closes the modal without naming the new room", async ({ page }) => {
+  // FreeTalk: the invite dialog opens from the board's members page, not over the chat.
+  test.skip("a room switch closes the modal without naming the new room", async ({ page }) => {
     await page.goto("/");
     await waitForApp(page);
     await openInviteModal(page);

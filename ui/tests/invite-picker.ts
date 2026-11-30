@@ -1,5 +1,5 @@
 import { expect, Locator, Page } from "@playwright/test";
-import { memberRows, selectRoom } from "./example-room";
+import { memberRows, openCurrentMembers, selectRoom } from "./example-room";
 
 // member_display_parts marks only the local user as "you" (`member-list-self`).
 export function nonSelfMemberRows(page: Page): Locator {
@@ -13,6 +13,7 @@ export function pickerHeading(page: Page): Locator {
 // Every example room lists a member other than the local user (the deputy, the impostor).
 export async function openMemberInfoForFirstNonSelf(page: Page) {
   await selectRoom(page, "Team Chat Room");
+  await openCurrentMembers(page);
   const row = nonSelfMemberRows(page).first();
   await expect(row, "Team Chat Room lists a member other than the local user").toBeVisible({ timeout: 5_000 });
   await row.click();

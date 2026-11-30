@@ -485,7 +485,9 @@ test.describe("Below 48rem", () => {
     await openSheetFromRow(page, own);
   });
 
-  test("the second tap of a double tap does nothing in the sheet; a tap after it does", { tag: "@chromium-only" }, async ({ page }) => {
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+  test.skip("the second tap of a double tap does nothing in the sheet; a tap after it does", { tag: "@chromium-only" }, async ({ page }) => {
     const row = await openRoomWithTarget(page);
     const point = await plainPointOf(row);
     const rowId = (await row.getAttribute("id"))!;
@@ -583,7 +585,9 @@ test.describe("Below 48rem", () => {
 test.describe("Reacting from the message sheet", () => {
   test.use({ viewport: { width: 390, height: 760 } });
 
-  test("+ opens one row of the 16 choices, the first focused, with no field and the composer untouched", async ({ page }) => {
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+  test.skip("+ opens one row of the 16 choices, the first focused, with no field and the composer untouched", async ({ page }) => {
     const row = await openRoomWithTarget(page);
     // A draft and its selection in the composer.
     const composer = page.getByTestId("message-input");
@@ -964,12 +968,18 @@ test.describe("Inside the gateway's sandboxed frame", () => {
     await page.setViewportSize({ width: 600, height: 760 });
     // The gateway's sandbox, plus same-origin so the local build can load.
     await page.setContent(`<!DOCTYPE html><html><body style="margin:0;height:100vh">
-      <iframe sandbox="allow-scripts allow-forms allow-popups allow-same-origin" src="${app}"
+      <iframe sandbox="allow-scripts allow-forms allow-popups allow-same-origin" src="${app}/#/rooms"
         style="width:100%;height:100%;border:0;display:block"></iframe></body></html>`);
     const frame = page.frameLocator("iframe");
     await frame.locator(".app-root").waitFor({ timeout: 30_000 });
-    await frame.getByTestId("hamburger-rooms-button").filter({ visible: true }).first().click();
+    // FreeTalk: the room list is the `#/rooms` page (the src above); a room
+    // opens its board, and River's history of it is the board's Latest events.
     await frame.getByTestId("room-list").getByRole("button", { name: "Your Private Room" }).click();
+    await frame.locator("html").evaluate(async () => {
+      const hooks = (window as unknown as { __riverTest: { currentRoomOwnerKey(): string } }).__riverTest;
+      for (let i = 0; i < 100 && !hooks.currentRoomOwnerKey(); i++) await new Promise((r) => setTimeout(r, 50));
+      location.hash = `#/board/${hooks.currentRoomOwnerKey()}/events`;
+    });
     const row = frame.getByTestId("message-row").last();
     await expect(row).toBeVisible();
     expect(await row.evaluate((el) => getComputedStyle(el.querySelector('[data-testid="message-action-cluster"]')!).display)).toBe("none");

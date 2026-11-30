@@ -1,6 +1,6 @@
 import { expect, Locator, Page } from "@playwright/test";
 import { callRiverTest } from "./river-test";
-import { clickFooter } from "./example-room";
+import { clickFooter, openCurrentMembers, openRoomList } from "./example-room";
 
 // The dialogs a viewer can reach from the example data, each with how to
 // open it from a room, its title, and its primary action where it has a
@@ -22,7 +22,9 @@ export type DialogCase = {
   primary?: (page: Page) => Locator;
 };
 
+// FreeTalk: the member list and its buttons are on the board's members page.
 async function openMemberInfo(page: Page) {
+  await openCurrentMembers(page);
   const rows = page.getByTestId("member-list").locator('[data-testid^="member-item-"] button');
   await rows.filter({ hasNot: page.getByTestId("member-list-self") }).first().click();
   await expect(page.getByTestId("member-info-modal")).toBeVisible();
@@ -30,6 +32,7 @@ async function openMemberInfo(page: Page) {
 
 async function openDm(page: Page) {
   await callRiverTest(page, "appendDmsForPeer", 0, 3);
+  await openRoomList(page);
   await page.locator(".dm-rail-row-btn", { hasText: "DM Test Peer" }).click();
   await expect(page.getByTestId("dm-thread-modal")).toBeVisible();
 }
@@ -44,7 +47,7 @@ export const DIALOG_CASES: DialogCase[] = [
   {
     name: "invite member",
     room: "Your Private Room",
-    open: (p) => p.getByTestId("invite-member-button").click(),
+    open: async (p) => { await openCurrentMembers(p); await p.getByTestId("invite-member-button").click(); },
     title: (p) => p.getByRole("heading", { name: "Invite Member", exact: true }),
   },
   {
@@ -56,14 +59,15 @@ export const DIALOG_CASES: DialogCase[] = [
   {
     name: "import ID",
     room: "Your Private Room",
-    open: (p) => p.getByTestId("import-id-button").click(),
+    // FreeTalk: Import ID is in the board list, so it works with no board.
+    open: async (p) => { await p.getByTestId("board-list-toggle").click(); await p.getByTestId("board-list-import-id-button").click(); },
     title: (p) => p.getByRole("heading", { name: "Import Identity", exact: true }),
     primary: (p) => p.getByTestId("import-identity-submit"),
   },
   {
     name: "export ID",
     room: "Your Private Room",
-    open: (p) => p.getByTestId("export-id-button").click(),
+    open: async (p) => { await openCurrentMembers(p); await p.getByTestId("export-id-button").click(); },
     title: (p) => p.getByRole("heading", { name: "Export Identity", exact: true }),
     primary: (p) => p.getByRole("button", { name: "Copy to Clipboard" }),
   },

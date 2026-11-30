@@ -1,5 +1,5 @@
 import { test, expect, Locator, Page } from "@playwright/test";
-import { clickFooter, colourOf, contrast, effectiveBackground, over, resolveColor, selectRoom, waitForApp } from "./example-room";
+import { clickFooter, colourOf, contrast, effectiveBackground, over, resolveColor, selectRoom, waitForApp, openCurrentMembers, openRoomList } from "./example-room";
 import { callRiverTest } from "./river-test";
 import { DM_PEER } from "./dm-thread";
 
@@ -90,12 +90,14 @@ for (const scheme of ["light", "dark"] as const) {
 
     test("export identity warning", async ({ page }) => {
       await open(page, "Your Private Room");
+      await openCurrentMembers(page);
       await page.getByTestId("export-id-button").click();
       await expectReadable(page.getByText("This token contains your private key", { exact: false }), "the export warning");
     });
 
     test("ban confirmation", async ({ page }) => {
       await open(page, "Your Private Room");
+      await openCurrentMembers(page);
       await openMemberInfo(page, rows(page).filter({ hasNot: page.getByTestId("member-list-self") }).first());
       await page.getByRole("button", { name: "Ban User" }).click();
       await page.mouse.move(0, 0);
@@ -116,6 +118,7 @@ for (const scheme of ["light", "dark"] as const) {
     test("delete-their-messages confirmation in a DM thread", async ({ page }) => {
       await open(page, "Team Chat Room");
       await callRiverTest(page, "appendDmsForPeer", DM_PEER.index, 2);
+      await openRoomList(page);
       await page.locator(".dm-rail-row-btn", { hasText: DM_PEER.name }).click();
       await page.getByRole("button", { name: /delete their messages/i }).click();
       const dialog = page.getByRole("dialog", { name: /confirm delete their messages/i });
@@ -127,13 +130,16 @@ for (const scheme of ["light", "dark"] as const) {
 
     test("member info's impersonation explanation", async ({ page }) => {
       await open(page, "Team Chat Room");
+      await openCurrentMembers(page);
       const impostor = rows(page).filter({ has: page.getByTestId("member-list-impersonation-warning") }).first();
       await openMemberInfo(page, impostor);
       const explanation = page.getByTestId("member-info-impersonation-explanation");
       await expectReadable(explanation.locator("p").first(), "the impersonation explanation");
     });
 
-    test("not-a-member notice", async ({ page }) => {
+    // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+    test.skip("not-a-member notice", async ({ page }) => {
       await open(page, "Public Discussion Room");
       const notice = page.getByText("You're not a member of this room yet", { exact: false });
       await expectReadable(notice, "the not-a-member notice");

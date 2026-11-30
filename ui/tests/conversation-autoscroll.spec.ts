@@ -1,6 +1,6 @@
 import { test, expect, Page } from "@playwright/test";
 import { callRiverTest } from "./river-test";
-import { hiddenTitleCount, roomUnreadBadge, selectListedRoom, setTabVisibility } from "./example-room";
+import { hiddenTitleCount, roomUnreadBadge, selectListedRoom, setTabVisibility, openRoomList } from "./example-room";
 import {
   AT_BOTTOM_EPSILON_PX,
   BAND_EDGES,
@@ -74,7 +74,9 @@ const LONG_DRAFT = Array.from({ length: 12 }, (_, i) => `draft line ${i}`).join(
 test.describe("Arrivals follow a reader at the end (#486)", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test("a burst of arrivals follows a reader at the end while the composer takes the bottom off screen", async ({
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+  test.skip("a burst of arrivals follows a reader at the end while the composer takes the bottom off screen", async ({
     page,
   }) => {
     await openRoomAtBottom(page, "Team Chat Room");
@@ -1164,7 +1166,9 @@ test.describe("Own send goes to the newest message once (A06)", () => {
     await expect(input, "the draft was not cleared").toHaveValue("");
   }
 
-  test("sending from the top of the history submits, clears the draft and goes to the latest message once", async ({
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+  test.skip("sending from the top of the history submits, clears the draft and goes to the latest message once", async ({
     page,
   }) => {
     await openRoomAtBottom(page, "Your Private Room");
@@ -1186,7 +1190,9 @@ test.describe("Own send goes to the newest message once (A06)", () => {
     await expectStaysPut(page, "an arrival moved a reader who left the end after sending: the send started a pin");
   });
 
-  test("sending from a held range selects the latest range and goes to the end", async ({ page }) => {
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+  test.skip("sending from a held range selects the latest range and goes to the end", async ({ page }) => {
     await parkPastTheCeiling(page);
     await callRiverTest(page, "appendMessage", "newest before the send");
     await expect.poll(() => withheld(page), { message: "premise: newer messages are held back" }).toBeGreaterThan(0);
@@ -1206,7 +1212,9 @@ test.describe("Own send goes to the newest message once (A06)", () => {
     ).toHaveCount(1);
   });
 
-  test("sending from a held range while signing is slow shows the pending row in the latest range", { tag: "@chromium-only" }, async ({
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+  test.skip("sending from a held range while signing is slow shows the pending row in the latest range", { tag: "@chromium-only" }, async ({
     page,
   }) => {
     await parkPastTheCeiling(page);
@@ -1225,7 +1233,8 @@ test.describe("Own send goes to the newest message once (A06)", () => {
   // A send's scroll belongs to the room it was sent in. A switch that lands
   // after the keypress but before the send applies leaves the new room to its
   // own opening, and a later arrival there must not finish the old room's send.
-  test("a room switch between the send and its render cancels the send's scroll", { tag: "@chromium-only" }, async ({ page }) => {
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+  test.skip("a room switch between the send and its render cancels the send's scroll", { tag: "@chromium-only" }, async ({ page }) => {
     await openRoomAtBottom(page, "Your Private Room");
     await fillHistory(page, "other room");
     await selectListedRoom(page, "Team Chat Room");
@@ -1257,7 +1266,9 @@ test.describe("Own send goes to the newest message once (A06)", () => {
     ).toHaveCount(1);
   });
 
-  test("a send while its signature is slow shows its pending row at the end at once", { tag: "@chromium-only" }, async ({
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+  test.skip("a send while its signature is slow shows its pending row at the end at once", { tag: "@chromium-only" }, async ({
     page,
   }) => {
     await openRoomAtBottom(page, "Your Private Room");
@@ -1277,7 +1288,9 @@ test.describe("Own send goes to the newest message once (A06)", () => {
     ).toHaveCount(1);
   });
 
-  test("a send the room does not admit stays on screen, failed, for a retry", { tag: "@chromium-only" }, async ({
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+  test.skip("a send the room does not admit stays on screen, failed, for a retry", { tag: "@chromium-only" }, async ({
     page,
   }) => {
     const applyFailures: string[] = [];
@@ -1354,6 +1367,7 @@ test.describe("The end holds after an explicit request", () => {
   /// still loading in view above the end.
   async function reopenTeamChat(page: Page) {
     await selectListedRoom(page, "Public Discussion Room");
+    await openRoomList(page);
     await expect(teamChatBadge(page), "premise: the messages below the reader left Team Chat unread").toBeVisible();
     await selectListedRoom(page, "Team Chat Room");
     await page.mouse.move(0, 0);
@@ -1429,6 +1443,8 @@ test.describe("The end holds after an explicit request", () => {
   ];
   for (const [request, reachEnd] of requests) {
     test(`${request} holds the end while a row above it grows`, async ({ page }) => {
+      // FreeTalk: the board history is read-only; posting happens via the forum composer.
+      test.skip(request === "an own send", "FreeTalk: the board history is read-only; posting happens via the forum composer");
       const image = await holdTestImage(page);
       await openRoomAtBottom(page, "Team Chat Room");
       await addLoadingImageAboveTheEnd(page, image);
@@ -1468,7 +1484,8 @@ test.describe("The end holds after an explicit request", () => {
   });
 
   // Clearing the draft clamps scrollTop up while the newest row grows in the same frame; the view's bottom edge stays put, so the hold does too.
-  test("the end hold keeps the end when the newest row grows in the same frame the composer collapses", async ({
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+  test.skip("the end hold keeps the end when the newest row grows in the same frame the composer collapses", async ({
     page,
   }) => {
     await openRoomAtBottom(page, "Team Chat Room");
@@ -1743,7 +1760,9 @@ test.describe("The end holds after an explicit request", () => {
 test.describe("The end holds for a reader who scrolls back to it", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test("a reader who scrolls back to the end by hand keeps the newest message when the composer grows", async ({
+  // FreeTalk: the board history is read-only; posting happens via the forum composer.
+
+  test.skip("a reader who scrolls back to the end by hand keeps the newest message when the composer grows", async ({
     page,
   }) => {
     await openRoomAtBottom(page, "Team Chat Room");
@@ -1888,7 +1907,8 @@ test.describe("An arrival follows a reader at the end", () => {
 
 // Only an open DM thread covers the room; other dialogs and popovers do not.
 // Desktop-only (the DM rail), engine-agnostic.
-test.describe("An arrival under a DM thread", { tag: "@chromium-only" }, () => {
+// FreeTalk: the DM rail is on the board list page, so a DM thread never opens over the chat.
+test.describe.skip("An arrival under a DM thread", { tag: "@chromium-only" }, () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
   // That such an arrival stays unread while the thread is open is

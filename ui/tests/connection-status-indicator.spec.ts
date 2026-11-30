@@ -1,5 +1,5 @@
 import { test, expect, Locator, Page } from "@playwright/test";
-import { resolveColor, selectRoom, visibleConnectionPill } from "./example-room";
+import { openRoomList, resolveColor, selectRoom, visibleConnectionPill } from "./example-room";
 
 // Regression tests for Bug #5 (Ivvor, Matrix 2026-05-17): the WebSocket
 // connection indicator must remain visible when the user has no rooms —
@@ -37,6 +37,8 @@ const MEMBERS_RAIL = '[data-testid="members-rail"]';
 // the rail's stable testid instead.
 async function waitForApp(page: Page) {
   await page.waitForSelector(".app-root", { timeout: 30_000 });
+  // FreeTalk: the rail is River's room list, the `#/rooms` page.
+  await openRoomList(page);
   await expect(page.locator(ROOMS_RAIL)).toHaveCount(1);
 }
 
@@ -178,7 +180,9 @@ test.describe("Connection status indicator on desktop (Bug #5)", () => {
     await expectCoherentState(visiblePill);
   });
 
-  test("indicator remains visible when no room is selected (Welcome screen)", async ({
+  // FreeTalk: the chat opens only for a board, so there is no no-room Welcome screen.
+
+  test.skip("indicator remains visible when no room is selected (Welcome screen)", async ({
     page,
   }) => {
     // Initial load has `CURRENT_ROOM = None` — the conversation panel
@@ -193,7 +197,9 @@ test.describe("Connection status indicator on desktop (Bug #5)", () => {
     await expect(visibleConnectionPill(page)).toHaveCount(1);
   });
 
-  test("still exactly one indicator when a room IS selected", async ({
+  // FreeTalk: the rooms rail and the members panel never share a page.
+
+  test.skip("still exactly one indicator when a room IS selected", async ({
     page,
   }) => {
     // The no-room Welcome screen was Bug #5's trigger, but the
@@ -217,7 +223,9 @@ test.describe("Connection status indicator on desktop (Bug #5)", () => {
   });
 });
 
-test.describe("Connection status indicator on mobile (Bug #5)", () => {
+// FreeTalk: the chat opens only for a board, so there is no no-room Welcome screen.
+
+test.describe.skip("Connection status indicator on mobile (Bug #5)", () => {
   // Mobile-Chat is the default `MOBILE_VIEW`, so a brand-new user with
   // no rooms lands on the no-room screen with the left rail hidden
   // behind `hidden md:flex`. Without the inline copy of the indicator,

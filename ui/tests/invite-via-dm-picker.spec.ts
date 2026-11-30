@@ -1,5 +1,5 @@
 import { test, expect, Locator, Page } from "@playwright/test";
-import { waitForApp, selectRoom } from "./example-room";
+import { waitForApp, selectRoom, openCurrentMembers } from "./example-room";
 import {
   nonSelfMemberRows,
   openMemberInfoForFirstNonSelf,
@@ -147,6 +147,8 @@ test.describe("Invite-via-DM picker (structured-Invite variant)", () => {
 
     await selectRoom(page, "Team Chat Room");
 
+    await openCurrentMembers(page);
+
     // Two different non-self member rows — each row is a distinct member.
     const nonSelf = nonSelfMemberRows(page);
     await expect(
@@ -193,6 +195,7 @@ test.describe("Invite-via-DM picker (structured-Invite variant)", () => {
 
     // First open: picker launched from "Team Chat Room".
     await selectRoom(page, "Team Chat Room");
+    await openCurrentMembers(page);
     await expect(
       nonSelfMemberRows(page).first(),
       "Team Chat Room lists a member other than the local user",
@@ -212,6 +215,7 @@ test.describe("Invite-via-DM picker (structured-Invite variant)", () => {
     const firstMemberTestId = await memberItems.first().getAttribute("data-testid");
     expect(firstMemberTestId).toBeTruthy();
     await selectRoom(page, "Your Private Room");
+    await openCurrentMembers(page);
     await expect(memberItems.first()).not.toHaveAttribute(
       "data-testid",
       firstMemberTestId ?? "",
@@ -293,6 +297,7 @@ test.describe("Invite-via-DM picker (structured-Invite variant)", () => {
     await waitForApp(page);
     // The example identity only observes this room and cannot send a DM in it.
     await selectRoom(page, "Public Discussion Room");
+    await openCurrentMembers(page);
     await nonSelfMemberRows(page).first().click();
     await openShareInvitePicker(page);
     await pickFirstCandidate(page);
@@ -354,6 +359,8 @@ test.describe("Invite-via-DM picker (structured-Invite variant)", () => {
     await waitForApp(page);
 
     await selectRoom(page, "Team Chat Room");
+
+    await openCurrentMembers(page);
     const nonSelf = nonSelfMemberRows(page);
     await expect(
       nonSelf.nth(1),

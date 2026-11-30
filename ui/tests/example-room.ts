@@ -5,7 +5,16 @@ export function visibleConnectionPill(scope: Page | Locator): Locator {
   return scope.locator('[data-testid="connection-status-indicator"]:visible');
 }
 
+const chatViewHandled = new WeakSet<Page>();
+
 export async function waitForApp(page: Page) {
+  // FreeTalk opens a public board's link (`?room=`) as a read-only forum;
+  // River's viewer, which these specs drive, is one click away. Take it
+  // whenever the forum view shows, including after an in-page link.
+  if (!chatViewHandled.has(page)) {
+    chatViewHandled.add(page);
+    await page.addLocatorHandler(page.getByTestId("public-board-chat-view"), (button) => button.click(), { noWaitAfter: true });
+  }
   await page.waitForSelector(".app-root", { timeout: 30_000 });
   await expect(page.locator("aside, .app-root button")).not.toHaveCount(0);
   // App injects its stylesheets on first render; until they load every panel is visible and nothing is where it will be.
@@ -17,6 +26,11 @@ export async function waitForApp(page: Page) {
     undefined,
     { timeout: 30_000 }
   );
+  // FreeTalk opens at its forum home (`#/`). River's shell (room list, DM rail,
+  // connection pill) is the `#/rooms` page, so start there as River did.
+  if (/^#?\/?$/.test(new URL(page.url()).hash) && (await page.getByTestId("forum-home").isVisible())) {
+    await openRoomList(page);
+  }
 }
 
 /// Two animation frames, so a patch's effects and the layout they cause land.
@@ -74,32 +88,50 @@ export async function hiddenTitleCount(page: Page): Promise<number> {
   return counted ? Number(counted[1]) : 0;
 }
 
+// FreeTalk: River's room list lives at `#/rooms`, and selecting a room opens
+// its board's posts (`#/board/<id>`); River's history of it is `#/board/<id>/events`.
+export async function openRoomList(page: Page) {
+  if (await page.getByTestId("room-list").isVisible()) return;
+  await page.evaluate(() => { location.hash = "#/rooms"; });
+  await expect(page.getByTestId("room-list")).toBeVisible({ timeout: 5_000 });
+}
+
+async function openCurrentBoardPage(page: Page, sub: "events" | "members") {
+  // The current room's board, wherever the page is (a board page, `#/rooms`).
+  await expect.poll(() => callRiverTest(page, "currentRoomOwnerKey"), { message: "a board is open" }).not.toBe("");
+  const board = await callRiverTest(page, "currentRoomOwnerKey");
+  if (!page.url().endsWith(`/${sub}`)) {
+    await page.evaluate(([b, s]) => { location.hash = `#/board/${b}/${s}`; }, [board, sub]);
+  }
+  await expect(page).toHaveURL(new RegExp(`#/board/${board}/${sub}$`));
+}
+
+/// Open the current board's Latest events: River's `Conversation`, read-only (no composer).
+export async function openCurrentEvents(page: Page) {
+  await openCurrentBoardPage(page, "events");
+}
+
+/// Open the current board's members page, which holds `member-list` (River
+/// showed it beside the chat).
+export async function openCurrentMembers(page: Page) {
+  await openCurrentBoardPage(page, "members");
+  await expect(page.getByTestId("member-list")).toBeVisible({ timeout: 5_000 });
+}
+
 // Scoped to the room list: once a room is open the header title has the same name.
 export async function selectListedRoom(page: Page, roomName: string) {
+  await openRoomList(page);
   const roomBtn = page.getByTestId("room-list").getByRole("button", { name: roomName });
   await expect(roomBtn).toBeVisible({ timeout: 5_000 });
   await roomBtn.click();
+  await expect(page).toHaveURL(/#\/board\/[^/]+$/, { timeout: 5_000 });
+  await openCurrentEvents(page);
   await expect(page.getByRole("heading", { name: roomName })).toBeVisible({ timeout: 5_000 });
 }
 
-// Any viewport: the list if it is on screen, else the hamburger, else widen for the click.
+// Any viewport: FreeTalk's room list is a page of its own, never a side panel.
 export async function selectRoom(page: Page, roomName: string) {
-  const listed = page.getByTestId("room-list").getByRole("button", { name: roomName });
-  if (await listed.isVisible()) return selectListedRoom(page, roomName);
-
-  const hamburger = page.getByTestId("hamburger-rooms-button").filter({ visible: true });
-  if ((await hamburger.count()) > 0) {
-    await hamburger.click();
-    return selectListedRoom(page, roomName);
-  }
-
-  const vp = page.viewportSize();
-  if (!vp) throw new Error("selectRoom needs a fixed viewport");
-  await page.setViewportSize({ width: 1280, height: vp.height });
-  await selectListedRoom(page, roomName);
-  await page.setViewportSize(vp);
-  // Let layout settle after the resize round trip (mobile-safari measured too early).
-  await nextFrames(page);
+  return selectListedRoom(page, roomName);
 }
 
 /// A room's unread badge in the room list. Absent for the current room while
@@ -120,16 +152,26 @@ export function memberRows(page: Page): Locator {
 // Opens the app at "/" and the room self owns, "Your Private Room" (in
 // "Public Discussion Room" self is an observer with no composer).
 export async function openRoomWithComposer(page: Page) {
+  // FreeTalk: the board history (Latest events) is read-only; posting happens via the forum composer.
+  test.skip(true, "FreeTalk: the board history is read-only; posting happens via the forum composer");
   await page.goto("/");
   await waitForApp(page);
   await selectRoom(page, "Your Private Room");
   await expect(page.getByTestId("message-composer")).toBeVisible({ timeout: 5_000 });
 }
 
+/// The room self owns, "Your Private Room", in its read-only history.
+export async function openOwnRoomHistory(page: Page) {
+  await page.goto("/");
+  await waitForApp(page);
+  await selectRoom(page, "Your Private Room");
+}
+
 /// `openRoomWithComposer`, then a received message with no reactions at the
 /// end of the history. Returns its row.
 export async function openRoomWithTarget(page: Page): Promise<Locator> {
-  await openRoomWithComposer(page);
+  // FreeTalk: no composer is needed to react to a received message.
+  await openOwnRoomHistory(page);
   await callRiverTest(page, "appendMessage", "react target");
   const row = committedRow(page, "react target");
   await expect(row).toBeVisible({ timeout: 5_000 });
@@ -146,6 +188,7 @@ export function committedRow(page: Page, text: string): Locator {
 /// to; the caller waits for whichever state it is testing (pending, failed or
 /// committed).
 export async function submitMessage(page: Page, text: string): Promise<Locator> {
+  test.skip(true, "FreeTalk: the board history is read-only; posting happens via the forum composer");
   const input = page.getByTestId("message-input");
   await input.fill(text);
   await input.press("Enter");

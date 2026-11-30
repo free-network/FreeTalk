@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { resolveColor, selectRoom, waitForApp } from "./example-room";
+import { openRoomList, resolveColor, selectRoom, waitForApp } from "./example-room";
 import { callRiverTest } from "./river-test";
 
 // The left rail: a brand row, sentence-case section labels, the open room
@@ -13,6 +13,8 @@ test.describe("Rooms rail", () => {
     await page.goto("/");
     await waitForApp(page);
     await selectRoom(page, "Team Chat Room");
+    // FreeTalk: the rail is the `#/rooms` page, the chat another.
+    await openRoomList(page);
     const rail = page.getByTestId("rooms-rail");
 
     const brand = rail.getByTestId("rail-brand");
@@ -67,6 +69,7 @@ test.describe("Rooms rail", () => {
     await waitForApp(page);
     await selectRoom(page, "Team Chat Room");
     await callRiverTest(page, "appendDmsForPeer", 0, 2);
+    await openRoomList(page);
     const avatar = page.getByTestId("dm-rail-avatar").first();
     await expect(avatar).toBeVisible({ timeout: 5_000 });
     await expect(avatar).toHaveText("DT");
@@ -82,7 +85,8 @@ test.describe("Rooms rail on a phone", () => {
   test("the back header shows the brand, and 'Rooms' only as the section heading", async ({ page }) => {
     await page.goto("/");
     await waitForApp(page);
-    await page.getByTestId("hamburger-rooms-button").filter({ visible: true }).first().click();
+    // FreeTalk: the rail is the `#/rooms` page, where waitForApp leaves the app.
+    await openRoomList(page);
     const rail = page.getByTestId("rooms-rail");
     await expect(rail.getByTestId("rail-brand-mobile")).toContainText("River");
     await expect(rail.getByTestId("rail-brand-mobile").locator("img")).toBeVisible();

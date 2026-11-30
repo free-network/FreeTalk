@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { waitForApp, memberRows, selectRoom } from "./example-room";
+import { waitForApp, memberRows, openCurrentEvents, openCurrentMembers, selectRoom } from "./example-room";
 
 // Render coverage for freenet/river#489: the ⚠ impersonation warning.
 //
@@ -44,6 +44,8 @@ async function openTeamChat(page: Page) {
   await page.goto("/");
   await waitForApp(page);
   await selectRoom(page, "Team Chat Room");
+  // FreeTalk: the member list is the board's members page.
+  await openCurrentMembers(page);
   await memberRows(page).first().waitFor({ state: "visible", timeout: 15_000 });
   // Wait for the badge itself, not merely for the list to have rows.
   //
@@ -90,6 +92,7 @@ test.describe("Impersonation warning (#489)", { tag: "@chromium-only" }, () => {
 
   test("the impostor's message author line carries ⚠", async ({ page }) => {
     await openTeamChat(page);
+    await openCurrentEvents(page);
 
     const badge = page.locator(CONVERSATION_WARNING).first();
     await expect(badge).toBeVisible({ timeout: 15_000 });
@@ -153,7 +156,8 @@ test.describe("Impersonation warning (#489)", { tag: "@chromium-only" }, () => {
   });
 });
 
-test.describe("Impersonation warning survives a narrow viewport (#489)", () => {
+// FreeTalk: River's members panel, whose row this squeezes, is not shown; the board's members page has its own rows.
+test.describe.skip("Impersonation warning survives a narrow viewport (#489)", () => {
   // 320px — the narrowest width the responsive layout targets
   // (responsive-layout.spec.ts uses the same). The warning was previously
   // clipped off the row entirely by a `truncate` on the button; only the NAME

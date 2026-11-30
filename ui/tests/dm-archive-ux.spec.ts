@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { waitForApp, selectListedRoom, selectRoom } from "./example-room";
+import { openRoomList, waitForApp, selectListedRoom, selectRoom } from "./example-room";
 import { callRiverTest } from "./river-test";
 import { DM_PEER, OTHER_DM_PEER, DmPeer } from "./dm-thread";
 
@@ -22,11 +22,10 @@ function toast(page: Page) {
   return page.getByTestId("toast");
 }
 
-// Phone widths keep the DM rail in the rooms panel, behind the hamburger.
+// FreeTalk: the DM rail is on the room list page (`#/rooms`).
 async function showRail(page: Page, peer: DmPeer) {
   const row = railRow(page, peer);
-  const hamburger = page.getByTestId("hamburger-rooms-button").filter({ visible: true });
-  if (!(await row.isVisible()) && (await hamburger.count()) > 0) await hamburger.click();
+  if (!(await row.isVisible())) await openRoomList(page);
   await expect(row).toBeVisible({ timeout: 5_000 });
 }
 

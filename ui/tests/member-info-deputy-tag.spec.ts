@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { waitForApp, memberRows, selectRoom } from "./example-room";
+import { waitForApp, memberRows, openCurrentMembers, selectRoom } from "./example-room";
 
 // Render coverage for freenet/river#451: the member-info modal legend must
 // show the 🛡 deputy chip for a member who carries the shield in the member
@@ -19,6 +19,7 @@ const DEPUTY_TAG = '[data-testid="member-info-deputy-tag"]';
 
 async function openTeamChatMembers(page: Page) {
   await selectRoom(page, "Team Chat Room");
+  await openCurrentMembers(page);
   await expect(memberRows(page).first()).toBeVisible({ timeout: 5_000 });
 }
 
