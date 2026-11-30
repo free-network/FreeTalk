@@ -56,22 +56,78 @@ pub fn example_category(name: &str, parent: Option<MessageId>) -> CategoryConten
     c
 }
 
+/// Who signs the example index's records.
+pub struct ExampleKeys {
+    pub owner: SigningKey,
+    pub admin: SigningKey,
+    pub revoked_admin: SigningKey,
+    pub moderator: SigningKey,
+    pub helper: SigningKey,
+}
+
+impl ExampleKeys {
+    /// The fixed keys of [`example_index`].
+    pub fn fixed() -> Self {
+        ExampleKeys {
+            owner: SigningKey::from_bytes(&[0xA0; 32]),
+            admin: SigningKey::from_bytes(&[0xA1; 32]),
+            revoked_admin: SigningKey::from_bytes(&[0xA2; 32]),
+            moderator: SigningKey::from_bytes(&[0xA3; 32]),
+            helper: SigningKey::from_bytes(&[0xA4; 32]),
+        }
+    }
+}
+
+/// The room categories the example index names: `general` and
+/// `announcements` are meant to exist in the room as well, `off_topic` only
+/// in the index (a category the room pruned).
+pub struct ExampleCategories {
+    pub general: MessageId,
+    pub announcements: MessageId,
+    pub off_topic: MessageId,
+}
+
+impl ExampleCategories {
+    /// The fixed ids of [`example_index`].
+    pub fn fixed() -> Self {
+        ExampleCategories {
+            general: MessageId(FastHash(1001)),
+            announcements: MessageId(FastHash(1002)),
+            off_topic: MessageId(FastHash(1003)),
+        }
+    }
+}
+
+/// The category of the example's pending owner record (never applied).
+pub fn example_pending_category() -> MessageId {
+    MessageId(FastHash(1004))
+}
+
 /// Builds the example index. Every record kind appears, plus a nested
 /// group, both grant scopes, a frontier revocation with a surviving and an
 /// ignored record, an edited category, a subcategory and a pending record.
 pub fn example_index() -> ExampleIndex {
-    let owner = SigningKey::from_bytes(&[0xA0; 32]);
-    let admin = SigningKey::from_bytes(&[0xA1; 32]);
-    let revoked_admin = SigningKey::from_bytes(&[0xA2; 32]);
-    let moderator = SigningKey::from_bytes(&[0xA3; 32]);
-    let helper = SigningKey::from_bytes(&[0xA4; 32]);
+    example_index_with(ExampleKeys::fixed(), ExampleCategories::fixed())
+}
+
+/// [`example_index`] with other keys and category ids, so a sample board
+/// (`ui/src/sample_board.rs`) can name its own owner, members and room
+/// categories.
+pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> ExampleIndex {
+    let ExampleKeys {
+        owner,
+        admin,
+        revoked_admin,
+        moderator,
+        helper,
+    } = keys;
     let ov = owner.verifying_key();
     let k = |s: &SigningKey| Key(s.verifying_key());
-    let (general, announcements, off_topic) = (
-        MessageId(FastHash(1001)),
-        MessageId(FastHash(1002)),
-        MessageId(FastHash(1003)),
-    );
+    let ExampleCategories {
+        general,
+        announcements,
+        off_topic,
+    } = categories;
 
     let mut state = IndexState::default();
     let write_on =
@@ -205,7 +261,7 @@ pub fn example_index() -> ExampleIndex {
         &ov,
         state.heads(),
         IndexBody::Category {
-            category: MessageId(FastHash(1004)),
+            category: example_pending_category(),
             content: Some(example_category("Never arrived", None)),
         },
         &owner,
@@ -216,7 +272,7 @@ pub fn example_index() -> ExampleIndex {
         [missing.id()].into(),
         &owner,
         IndexBody::Category {
-            category: MessageId(FastHash(1004)),
+            category: example_pending_category(),
             content: None,
         },
     );
