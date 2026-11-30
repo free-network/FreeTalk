@@ -141,18 +141,20 @@ test.describe("Forum moderation", () => {
     const log = page.getByTestId("moderation-log");
     await expect(log).toBeVisible();
     const items = log.locator('[data-testid^="moderation-log-item-"]');
-    await expect(items).toHaveCount(18);
+    // Phase 2's 18 and phase 3's 10 (approvals, warnings, suspensions,
+    // resolutions).
+    await expect(items).toHaveCount(28);
     const ignored = log.locator('[data-ignored="true"]');
-    await expect(ignored).toHaveCount(4);
-    await expect(ignored.filter({ hasText: "Rita Revoked" }).getByTestId("moderation-log-ignored")).toContainText(
-      "Revoked",
-    );
-    await expect(ignored.filter({ hasText: "Trent Trashman" }).getByTestId("moderation-log-ignored")).toContainText(
-      "Revoked",
-    );
-    await expect(ignored.filter({ hasText: "Bob Builder" }).getByTestId("moderation-log-ignored")).toContainText(
-      "manage trash",
-    );
+    await expect(ignored).toHaveCount(8);
+    await expect(
+      ignored.filter({ hasText: "Rita Revoked" }).filter({ hasText: "Hide" }).getByTestId("moderation-log-ignored"),
+    ).toContainText("Revoked");
+    await expect(
+      ignored.filter({ hasText: "Trent Trashman" }).filter({ hasText: "Hide" }).getByTestId("moderation-log-ignored"),
+    ).toContainText("Revoked");
+    await expect(
+      ignored.filter({ hasText: "Bob has no trash power" }).getByTestId("moderation-log-ignored"),
+    ).toContainText("manage trash");
     await expect(ignored.filter({ hasText: "Carol Writer" }).getByTestId("moderation-log-ignored")).toContainText(
       "hide posts",
     );
@@ -197,7 +199,7 @@ test.describe("Forum moderation", () => {
     await go(page, `#/board/${board}/admin`);
     const log = page.getByTestId("moderation-log");
     await expect(log.locator('[data-testid^="moderation-log-item-"]', { hasText: "e2e reopen" })).toHaveCount(1);
-    await expect(log.locator('[data-ignored="true"]')).toHaveCount(4);
+    await expect(log.locator('[data-ignored="true"]')).toHaveCount(8);
     expect(panics).toEqual([]);
   });
 
