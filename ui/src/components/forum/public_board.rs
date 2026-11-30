@@ -133,7 +133,8 @@ pub fn PublicBoard() -> Element {
     };
     let room = visitor_room_data(owner_vk, state);
     let name = room.display_name();
-    let board = board_view(&room);
+    let index = crate::board_index::index_for(&owner_vk);
+    let board = board_view(&room, index.as_deref());
 
     let body = match place() {
         Place::Post(id) => match board.find(&id).cloned() {

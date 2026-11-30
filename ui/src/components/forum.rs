@@ -3,7 +3,9 @@
 //! A board is an ordinary River room. Posts are titled text messages, replies
 //! are reply messages whose target is the post (or reply) they answer, and
 //! categories are `CONTENT_TYPE_CATEGORY` messages that posts and
-//! subcategories name as their reply target / parent. Admins are the room
+//! subcategories name as their reply target / parent. The board index
+//! (`crate::board_index`) also holds every category, so one the room pruned
+//! still shows (`board_view`). Admins are the room
 //! owner's deputies (`member_info.deputies_of(owner)`). Everything is sent
 //! through River's outbox (`conversation::outbox_commit`), so signing, private
 //! sealing and pending rows behave as in the chat view.
@@ -15,6 +17,7 @@ pub mod compose;
 pub mod front_page;
 #[cfg(target_arch = "wasm32")]
 pub mod history;
+pub mod index_panel;
 pub mod members_view;
 pub mod message_card;
 pub mod posts_view;
@@ -265,10 +268,22 @@ pub fn current_board() -> Option<BoardView> {
             return None;
         }
     };
-    rooms.map.get(&key).map(board_view)
+    let index = crate::board_index::index_for(&key);
+    rooms
+        .map
+        .get(&key)
+        .map(|room| board_view(room, index.as_deref()))
 }
 
-pub fn board_view(room: &RoomData) -> BoardView {
+/// The board as the forum shows it: a pure function of the room and its
+/// board index (`None`: no index, the room alone). Categories are the room's
+/// ∪ the index's, by category id: where the index names a category, its
+/// winning record decides the content (name, description, icon, color,
+/// parent) and a retired one is hidden; a category only the index holds
+/// (pruned from the room) is added. The result does not depend on the order
+/// of the room's messages or of the index's records
+/// (`board_view_is_order_independent`).
+pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex>) -> BoardView {
     let state = &room.room_state;
     let config = &state.configuration.configuration;
     let owner_id = MemberId::from(&room.owner_vk);
@@ -288,7 +303,7 @@ pub fn board_view(room: &RoomData) -> BoardView {
             .unwrap_or_else(|| crate::util::display_name::UNKNOWN_MEMBER.to_string())
     };
     let messages_state = &state.recent_messages;
-    let messages: Vec<ForumMessage> = messages_state
+    let mut messages: Vec<ForumMessage> = messages_state
         .display_messages()
         .filter_map(|msg| {
             let content = open_content(&msg.message.content, &room.secrets)?;
@@ -368,6 +383,15 @@ pub fn board_view(room: &RoomData) -> BoardView {
             })
         })
         .collect();
+    if let Some(index) = index {
+        apply_index(&mut messages, index, self_id, &name_of, salt.as_ref());
+    }
+    for m in &mut messages {
+        for who in m.reactions.values_mut() {
+            who.sort();
+        }
+    }
+    messages.sort_by_key(|m| (m.time, m.id.0 .0));
     let reactor_names = messages
         .iter()
         .flat_map(|m| m.reactions.values().flatten())
@@ -387,6 +411,84 @@ pub fn board_view(room: &RoomData) -> BoardView {
         reactor_names,
         awaiting_sync: room.is_awaiting_initial_sync(),
     }
+}
+
+/// Folds the board index's categories into the room's (`board_view`).
+fn apply_index(
+    messages: &mut Vec<ForumMessage>,
+    index: &crate::board_index::BoardIndex,
+    self_id: Option<MemberId>,
+    name_of: &dyn Fn(MemberId) -> String,
+    salt: Option<&[u8; 32]>,
+) {
+    let categories = &index.view.categories;
+    // Overrides and retirements of categories the room holds.
+    messages.retain_mut(|m| {
+        if !m.is_category() {
+            return true;
+        }
+        let Some(v) = categories.get(&m.id) else {
+            return true;
+        };
+        match &v.content {
+            None => false,
+            Some(c) => {
+                if m.category.as_ref() != Some(c) {
+                    m.edited = true;
+                }
+                set_category(m, c);
+                true
+            }
+        }
+    });
+    // Categories only the index holds. Their time (for ordering) is the
+    // oldest message filed under them, else the epoch: the index has no time.
+    let mut oldest_child: HashMap<MessageId, DateTime<Utc>> = HashMap::new();
+    for m in messages.iter() {
+        if let Some(p) = &m.parent {
+            let t = oldest_child.entry(p.clone()).or_insert(m.time);
+            *t = (*t).min(m.time);
+        }
+    }
+    let held: std::collections::HashSet<MessageId> =
+        messages.iter().map(|m| m.id.clone()).collect();
+    for (id, v) in categories {
+        let Some(c) = &v.content else { continue };
+        if held.contains(id) {
+            continue;
+        }
+        let signer = index.signer_of(&v.record).unwrap_or(index.owner);
+        let author = MemberId::from(&signer);
+        let mut m = ForumMessage {
+            id: id.clone(),
+            author_id: author,
+            author_name: name_of(author),
+            author_hue: salt.map(|salt| {
+                crate::components::conversation::avatar::display_hue(salt, signer.as_bytes())
+            }),
+            is_self: Some(author) == self_id,
+            title: String::new(),
+            text: String::new(),
+            time: oldest_child
+                .get(id)
+                .copied()
+                .unwrap_or(DateTime::<Utc>::UNIX_EPOCH),
+            time_clamped: false,
+            edited: false,
+            reactions: HashMap::new(),
+            parent: None,
+            category: None,
+        };
+        set_category(&mut m, c);
+        messages.push(m);
+    }
+}
+
+fn set_category(m: &mut ForumMessage, c: &CategoryContentV1) {
+    m.title = c.name.clone();
+    m.text = c.description.clone().unwrap_or_default();
+    m.parent = c.parent_category_id.clone();
+    m.category = Some(c.clone());
 }
 
 /// The same checks as River's composer (`conversation.rs`, `can_participate`
@@ -592,6 +694,24 @@ pub fn edit_post(target: MessageId, title: String, text: String) -> Result<(), S
 }
 
 pub fn edit_category(target: MessageId, edit: CategoryEditPayload) -> Result<(), String> {
+    // The board index holds the category too, and wins where it does
+    // (`board_view`), so the edit goes there as well (written once this
+    // client may: owner, admin or a ManageCategories grant).
+    if let Some(board) = current_board() {
+        if let Some(c) = board.find(&target).and_then(|m| m.category.clone()) {
+            crate::board_index::sync::queue_category_edit(
+                board.owner_vk,
+                target.clone(),
+                CategoryContentV1 {
+                    name: edit.new_name.clone(),
+                    description: edit.new_description.clone(),
+                    icon: edit.new_icon.clone(),
+                    color: edit.new_color.clone(),
+                    parent_category_id: c.parent_category_id,
+                },
+            );
+        }
+    }
     send_action(
         "edit",
         Vec::new(),
@@ -722,6 +842,108 @@ mod tests {
             ids(b.replies_to(&MessageId(freenet_scaffold::util::FastHash(11)))),
             vec![12]
         );
+    }
+
+    /// A deterministic shuffle (no RNG dependency in the assertion).
+    fn shuffle<T>(v: &mut [T], seed: u64) {
+        let mut x = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        for i in (1..v.len()).rev() {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            v.swap(i, (x >> 33) as usize % (i + 1));
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn board_view_folds_in_the_board_index() {
+        // board_view reads the avatar salt signal: it needs a runtime.
+        let dom = VirtualDom::new(|| rsx! {});
+        dom.in_scope(ScopeId::ROOT, || {
+            use crate::board_index::{BoardIndex, Source};
+            let (room, ex) = crate::sample_board::build_sample_board_and_index();
+            let ix = BoardIndex::new(room.owner_vk, ex.state.clone(), Source::Local);
+            let pruned = crate::board_index::example::pruned_category_id();
+            let titles = |v: Vec<ForumMessage>| v.into_iter().map(|m| m.title).collect::<Vec<_>>();
+
+            // Without the index: no Off-topic, and its post sits at the root.
+            let room_only = board_view(&room, None);
+            assert!(room_only.find(&pruned).is_none());
+            assert!(titles(room_only.posts_in(None)).contains(&"An old thread in Off-topic".into()));
+            assert_eq!(room_only.find(&ex.general).unwrap().title, "General discussion");
+
+            let b = board_view(&room, Some(&ix));
+            // The index-only category, under General, with its post.
+            let off = b.find(&pruned).expect("the index-only category shows");
+            assert!(off.is_category());
+            assert_eq!(off.title, "Off-topic");
+            assert_eq!(off.parent.as_ref(), Some(&ex.general));
+            assert_eq!(titles(b.posts_in(Some(&pruned))), vec!["An old thread in Off-topic"]);
+            assert!(!titles(b.posts_in(None)).contains(&"An old thread in Off-topic".into()));
+            // Index records win over the room's version: the helper's rename
+            // (through the nested group's grant) and the admin's edit.
+            let general = b.find(&ex.general).unwrap();
+            assert_eq!(general.title, "General chat");
+            assert!(general.edited);
+            assert_eq!(b.find(&ex.announcements).unwrap().title, "News");
+            // The backdated record by the revoked admin is ignored, and the
+            // pending record never applies.
+            assert!(!b.messages.iter().any(|m| m.title == "Backdated spam"));
+            assert!(b.find(&freetalk_index_core::fixtures::example_pending_category()).is_none());
+            // Room categories the index does not name are untouched.
+            assert!(b.messages.iter().any(|m| m.title == "Help" && m.is_category()));
+            assert_eq!(b.category_path(&pruned).len(), 2);
+        });
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn board_view_is_order_independent() {
+        // board_view reads the avatar salt signal: it needs a runtime.
+        let dom = VirtualDom::new(|| rsx! {});
+        dom.in_scope(ScopeId::ROOT, || {
+            use crate::board_index::{BoardIndex, Source};
+            use freetalk_index_core::IndexState;
+            let (room, ex) = crate::sample_board::build_sample_board_and_index();
+            let owner = room.owner_vk;
+            let expected = board_view(
+                &room,
+                Some(&BoardIndex::new(owner, ex.state.clone(), Source::Local)),
+            );
+            let records: Vec<_> = ex.state.records().values().cloned().collect();
+            for seed in 0..24u64 {
+                // The room's messages in another order (River's merge then sorts
+                // them; board_view must not care either way).
+                let mut r = room.clone();
+                shuffle(&mut r.room_state.recent_messages.messages, seed);
+                if seed % 2 == 0 {
+                    r.room_state
+                        .recent_messages
+                        .messages
+                        .sort_by_key(|m| m.order_key());
+                }
+                r.room_state.recent_messages.rebuild_actions_state();
+                // The index's records delivered in another order, in two parts.
+                let mut recs = records.clone();
+                shuffle(&mut recs, seed + 1000);
+                let cut = (seed as usize * 7) % (recs.len() + 1);
+                let mut state = IndexState::from_records(&owner, recs[..cut].to_vec()).unwrap();
+                let rest = IndexState::from_records(&owner, recs[cut..].to_vec()).unwrap();
+                state.merge(&owner, &rest).unwrap();
+                state
+                    .merge(
+                        &owner,
+                        &IndexState::from_records(&owner, recs.clone()).unwrap(),
+                    )
+                    .unwrap();
+                assert_eq!(state, ex.state, "seed {seed}: the same records");
+                let got = board_view(&r, Some(&BoardIndex::new(owner, state, Source::Local)));
+                assert!(got == expected, "seed {seed}: a different BoardView");
+            }
+        });
     }
 
     #[test]
