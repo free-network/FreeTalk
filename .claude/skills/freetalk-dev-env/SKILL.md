@@ -18,6 +18,12 @@ description: Building, testing and running FreeTalk on this NixOS machine withou
 - **Never wait with `pgrep -f '<pattern>'` loops** whose own command line contains the
   pattern; they match themselves and never end. Use `run_in_background` and wait for the
   notification instead.
+- **WASM byte-identity checks use the system toolchain, not the flake's.** The flake's rustc
+  (1.100.x) does not reproduce the committed `room_contract.wasm`/`chat_delegate.wasm` even
+  on an untouched tree. The system `cargo` (rustc 1.97.0-nightly 2026-04-16, the one the
+  WASM commit names) does. To prove a change leaves River's WASM alone, co-build with the
+  system cargo (`scripts/sync-wasm.sh`, then `git diff --stat ui/public/contracts/ cli/contracts/`
+  must be empty, restoring with `git checkout HEAD -- ui/public/contracts/ cli/contracts/`).
 - **Watch disk**: `df -h /`. Root filled up once mid-session; stop heavy builds under 20 GB.
 
 ## Web UI
