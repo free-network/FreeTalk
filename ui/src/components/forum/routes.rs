@@ -445,6 +445,32 @@ fn NotFound(route: Vec<String>) -> Element {
 mod tests {
     use super::*;
 
+    /// FreeTalk's routes unmount River's conversation (leaving "Latest
+    /// events"), which River's layout never does. A write River defers from
+    /// it must not touch the conversation's own signals unguarded: one did,
+    /// and leaving the events view right after opening it panicked with
+    /// `ValueDroppedError` (forum-reports.spec.ts, Firefox, 1 run in 10).
+    #[test]
+    fn deferred_history_writes_survive_the_conversation_unmounting() {
+        let src = include_str!("../conversation/history_scroll.rs");
+        let start = src
+            .find("pub(super) fn complete_scroll_request(")
+            .expect("complete_scroll_request");
+        let body = &src[start..];
+        let body = &body[..body.find("\n}\n").expect("its end")];
+        let deferred = &body[body
+            .find("crate::util::defer(")
+            .expect("its deferred write")..];
+        assert!(
+            deferred.contains("opening_snap_done.try_peek()"),
+            "the deferred write must check that the conversation's signal is alive"
+        );
+        assert!(
+            !deferred.contains("opening_snap_done.peek()"),
+            "a bare peek panics once the conversation is gone"
+        );
+    }
+
     #[test]
     fn board_routes_roundtrip() {
         let vk = ed25519_dalek::SigningKey::from_bytes(&[7; 32]).verifying_key();

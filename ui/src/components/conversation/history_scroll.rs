@@ -801,8 +801,12 @@ pub(super) fn complete_scroll_request(
     land_at_end(reader, &container);
     // The strips wait for the view to reach the end once (#501). Deferred:
     // this can run from a raw observer callback, and the signal is rendered.
+    // `try_peek`: the conversation may have unmounted before the deferred
+    // write runs (a route leaving it), and its signal is gone with it.
     crate::util::defer(move || {
-        if CURRENT_ROOM.peek().owner_key == request.room && !*opening_snap_done.peek() {
+        if CURRENT_ROOM.peek().owner_key == request.room
+            && opening_snap_done.try_peek().is_ok_and(|done| !*done)
+        {
             opening_snap_done.set(true);
         }
     });
