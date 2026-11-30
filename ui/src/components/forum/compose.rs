@@ -14,11 +14,24 @@ pub fn open_compose(target: Option<MessageId>) {
     crate::util::defer(move || *COMPOSE.write() = Some(target));
 }
 
+/// The first ~100 characters of a post or reply, on one line.
+fn reply_preview_text(text: &str) -> String {
+    const MAX: usize = 100;
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() > MAX {
+        let cut: String = flat.chars().take(MAX).collect();
+        format!("{}…", cut.trim_end())
+    } else {
+        flat
+    }
+}
+
 #[component]
 pub fn ComposeModal() -> Element {
     let mut title = use_signal(String::new);
     let mut text = use_signal(String::new);
     let mut show_emoji = use_signal(|| false);
+    let route = use_route::<super::routes::Route>();
 
     crate::util::signal_guard::anchor();
     let target = match COMPOSE.try_read() {
@@ -35,6 +48,25 @@ pub fn ComposeModal() -> Element {
         return rsx! {};
     };
     let target_msg = target.as_ref().and_then(|id| board.find(id)).cloned();
+    // Author and preview from live board state (edits applied), never the
+    // reply's quote snapshot, which is sent empty (freenet/river#482).
+    let reply_preview = target_msg
+        .as_ref()
+        .filter(|m| !m.is_category())
+        .map(|m| (m.author_name.clone(), reply_preview_text(&m.text)));
+    // The × turns the reply into a top-level post: into the category being
+    // viewed (or the one the open post lives in), else the board root.
+    let viewed_category = match &route {
+        super::routes::Route::Category { category_id, .. } => super::parse_id(category_id)
+            .filter(|id| board.find(id).is_some_and(|m| m.is_category())),
+        super::routes::Route::Post { post_id, .. } => super::parse_id(post_id)
+            .and_then(|id| board.find(&id))
+            .and_then(|p| p.parent.as_ref())
+            .and_then(|parent| board.find(parent))
+            .filter(|m| m.is_category())
+            .map(|m| m.id.clone()),
+        _ => None,
+    };
     let heading = match &target_msg {
         Some(m) if m.is_category() => format!("New post in {}", m.title),
         Some(m) => format!("Reply to {}", m.author_name),
@@ -82,6 +114,27 @@ pub fn ComposeModal() -> Element {
                     }
                 }
                 div { class: "flex-1 overflow-y-auto px-6 py-4 space-y-4",
+                    if let Some((author, preview)) = reply_preview {
+                        div {
+                            "data-testid": "compose-reply-preview",
+                            class: "flex items-center gap-2 px-3 py-2 bg-surface border-l-2 border-accent rounded text-sm text-text-muted",
+                            span { class: "flex-1 truncate",
+                                span { class: "font-medium", "\u{21a9} Replying to @{author}: " }
+                                "{preview}"
+                            }
+                            button {
+                                "data-testid": "compose-reply-cancel",
+                                r#type: "button",
+                                class: "text-text-muted hover:text-text flex-shrink-0",
+                                title: "Cancel reply",
+                                onclick: move |_| {
+                                    let into = viewed_category.clone();
+                                    crate::util::defer(move || *COMPOSE.write() = Some(into));
+                                },
+                                "\u{00d7}"
+                            }
+                        }
+                    }
                     div { class: "space-y-1",
                         div { class: "flex justify-between text-sm",
                             label { class: "text-text", "Title " span { class: "text-text-muted", "(optional)" } }
@@ -172,5 +225,20 @@ pub fn ComposeModal() -> Element {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reply_preview_text;
+
+    #[test]
+    fn reply_preview_is_one_line_and_capped() {
+        assert_eq!(reply_preview_text("a\n\n b"), "a b");
+        let long = "é".repeat(150);
+        let p = reply_preview_text(&long);
+        assert_eq!(p.chars().count(), 101);
+        assert!(p.ends_with('…'));
+        assert_eq!(reply_preview_text(&"x".repeat(100)), "x".repeat(100));
     }
 }
