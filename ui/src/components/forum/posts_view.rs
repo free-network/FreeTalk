@@ -5,7 +5,7 @@ use super::category::CategoryCard;
 use super::compose::open_compose;
 use super::message_card::{CardStyle, DeleteConfirm, DeleteKind, MessageCard};
 use super::routes::Route;
-use super::{current_board, parse_id, BoardView, PostBlock};
+use super::{current_board, parse_id, BoardView, ForumMessage, PostBlock};
 use crate::components::conversation::not_member_notification::NotMemberNotification;
 use crate::components::loading_dots::SmallDots;
 use dioxus::prelude::*;
@@ -111,6 +111,7 @@ pub fn PostsView(category_id: Option<String>) -> Element {
         .unwrap_or_default();
     let categories = board.categories_in(category.as_ref());
     let posts = board.posts_in(category.as_ref());
+    let has_categories = !categories.is_empty();
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-posts-view",
@@ -152,9 +153,13 @@ pub fn PostsView(category_id: Option<String>) -> Element {
                 } else if categories.is_empty() && posts.is_empty() {
                     Empty { text: "No content yet. Be the first to share something!" }
                 }
+                // Headings as FreeTalk: "Subcategories" only beside posts,
+                // "Posts" only beside categories.
                 if !categories.is_empty() {
-                    h2 { class: "text-lg font-semibold text-text-muted mb-4",
-                        if category.is_some() { "Subcategories" } else { "Categories" }
+                    if category.is_none() || !posts.is_empty() {
+                        h2 { class: "text-lg font-semibold text-text-muted mb-4",
+                            if category.is_some() { "Subcategories" } else { "Categories" }
+                        }
                     }
                     div { class: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8", "data-testid": "category-list",
                         for cat in categories {
@@ -163,7 +168,9 @@ pub fn PostsView(category_id: Option<String>) -> Element {
                     }
                 }
                 if !posts.is_empty() {
-                    h2 { class: "text-lg font-semibold text-text-muted mb-4", "Posts" }
+                    if has_categories {
+                        h2 { class: "text-lg font-semibold text-text-muted mb-4", "Posts" }
+                    }
                     div { class: "space-y-6", "data-testid": "post-list",
                         for post in posts {
                             MessageCard {
@@ -183,34 +190,68 @@ pub fn PostsView(category_id: Option<String>) -> Element {
     }
 }
 
+/// Where a post's back link goes, and its text: the category the post
+/// lives in, else the board's posts.
+fn back_of(board: &BoardView, post: &ForumMessage) -> (Route, String) {
+    let board_id = board.board_id();
+    match post.parent.as_ref().and_then(|p| board.find(p)) {
+        Some(c) if c.is_category() => (
+            Route::Category {
+                board_id,
+                category_id: c.id_string(),
+            },
+            format!("← Back to {}", c.title),
+        ),
+        _ => (Route::Board { board_id }, "← Back to posts".to_string()),
+    }
+}
+
 /// One post, expanded, with its threaded replies.
 #[component]
 pub fn PostView(post_id: String) -> Element {
     let pending_delete = use_signal(|| None::<(MessageId, DeleteKind)>);
     let on_reply = use_callback(move |id: MessageId| open_compose(Some(id)));
+    let nav = navigator();
+    // Deleting the post you're viewing leaves for its category or the board,
+    // rather than "Post not found".
+    let viewed = parse_id(&post_id);
+    let deleting = viewed.clone();
+    let on_deleted = use_callback(move |id: MessageId| {
+        if deleting.as_ref() != Some(&id) {
+            return;
+        }
+        if let Some(board) = current_board() {
+            if let Some(post) = board.find(&id) {
+                nav.push(back_of(&board, post).0);
+            }
+        }
+    });
     let Some(board) = current_board() else {
         return rsx! { Empty { text: "Loading board…" } };
     };
     let board_id = board.board_id();
-    let Some(post) = parse_id(&post_id).and_then(|id| board.find(&id).cloned()) else {
-        return rsx! { Empty { text: "Post not found." } };
+    let Some(post) = viewed.as_ref().and_then(|id| board.find(id).cloned()) else {
+        return rsx! {
+            div { class: "flex-1 overflow-y-auto", "data-testid": "forum-post-not-found",
+                Empty { text: "Post not found." }
+                div { class: "text-center",
+                    Link {
+                        "data-testid": "forum-post-not-found-back",
+                        to: Route::Board { board_id },
+                        class: "text-accent",
+                        "← Back to posts"
+                    }
+                }
+            }
+        };
     };
-    // Back to the category this post lives in, else the board root.
-    let back = match post.parent.as_ref().and_then(|p| board.find(p)) {
-        Some(c) if c.is_category() => Route::Category {
-            board_id: board_id.clone(),
-            category_id: c.id_string(),
-        },
-        _ => Route::Board {
-            board_id: board_id.clone(),
-        },
-    };
+    let (back, back_label) = back_of(&board, &post);
     let replies = board.replies_to(&post.id);
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-post-view",
             div { class: "max-w-4xl mx-auto px-4 py-6 space-y-6",
-                Link { to: back, class: "text-accent", "← Back" }
+                Link { "data-testid": "forum-post-back", to: back, class: "text-accent", "{back_label}" }
                 MessageCard {
                     board: board.clone(),
                     message: post.clone(),
@@ -256,6 +297,6 @@ pub fn PostView(post_id: String) -> Element {
                 }
             }
         }
-        DeleteConfirm { pending: pending_delete }
+        DeleteConfirm { pending: pending_delete, on_deleted }
     }
 }

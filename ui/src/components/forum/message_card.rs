@@ -53,12 +53,27 @@ pub enum DeleteKind {
     Category,
 }
 
+impl DeleteKind {
+    pub fn title(self) -> &'static str {
+        match self {
+            DeleteKind::Post => "Delete post?",
+            DeleteKind::Reply => "Delete reply?",
+            DeleteKind::Category => "Delete category?",
+        }
+    }
+}
+
 /// The message a delete confirmation asks about, and what it is.
 pub type PendingDelete = Signal<Option<(MessageId, DeleteKind)>>;
 
 /// Delete confirmation shared by every forum view: set `pending` to ask.
 #[component]
-pub fn DeleteConfirm(pending: PendingDelete) -> Element {
+pub fn DeleteConfirm(
+    pending: PendingDelete,
+    /// Called with the deleted message's id once its delete is queued
+    #[props(default)]
+    on_deleted: Option<EventHandler<MessageId>>,
+) -> Element {
     let mut error = use_signal(|| None::<String>);
     let Some((id, kind)) = pending.read().clone() else {
         return rsx! {};
@@ -67,14 +82,31 @@ pub fn DeleteConfirm(pending: PendingDelete) -> Element {
         error.set(None);
         pending.set(None);
     };
+    let mut confirm = move || match super::delete_message(id.clone()) {
+        Ok(()) => {
+            close();
+            if let Some(done) = on_deleted {
+                done.call(id.clone());
+            }
+        }
+        Err(e) => error.set(Some(format!("Failed to delete: {e}"))),
+    };
+    let mut confirm2 = confirm.clone();
     rsx! {
         div {
             class: "fixed inset-0 bg-black/50 flex items-center justify-center z-50",
             onclick: move |_| close(),
+            // Escape cancels; Enter deletes (the Delete button has focus).
+            onkeydown: move |e: KeyboardEvent| {
+                if e.key() == Key::Escape {
+                    close();
+                }
+            },
             div {
+                "data-testid": "forum-delete-dialog",
                 class: "bg-panel rounded-lg shadow-xl p-6 max-w-sm mx-4",
                 onclick: move |e| e.stop_propagation(),
-                h3 { class: "text-lg font-semibold text-text mb-2", "Delete?" }
+                h3 { "data-testid": "forum-delete-title", class: "text-lg font-semibold text-text mb-2", "{kind.title()}" }
                 if kind == DeleteKind::Category {
                     p { "data-testid": "forum-delete-category-note", class: "text-text-muted text-sm mb-2",
                         "Posts in this category will move to the board's front page."
@@ -94,9 +126,18 @@ pub fn DeleteConfirm(pending: PendingDelete) -> Element {
                     button {
                         "data-testid": "forum-delete-confirm",
                         class: "px-4 py-2 rounded-lg bg-red-500 hover:bg-red-600 text-white",
-                        onclick: move |_| match super::delete_message(id.clone()) {
-                            Ok(()) => close(),
-                            Err(e) => error.set(Some(format!("Failed to delete: {e}"))),
+                        onmounted: move |cx| {
+                            let element = cx.data();
+                            crate::util::safe_spawn_local(async move {
+                                let _ = element.set_focus(true).await;
+                            });
+                        },
+                        onclick: move |_| confirm(),
+                        onkeydown: move |e: KeyboardEvent| {
+                            if e.key() == Key::Enter {
+                                e.prevent_default();
+                                confirm2();
+                            }
                         },
                         "Delete"
                     }
@@ -182,14 +223,24 @@ pub fn MessageCard(
 
     let time = crate::util::format_utc_as_local_time(msg.time.timestamp_millis());
     let full_time = crate::util::format_utc_as_full_datetime(msg.time.timestamp_millis());
-    // A future-dated message is shown at "now", marked as approximate.
+    // A future-dated message is shown at "now", in italics, marked "~" on
+    // cards (FreeTalk's MessageHeader).
     let (time, full_time) = if msg.time_clamped {
         (
-            format!("~{time}"),
+            if style == CardStyle::Reply {
+                time
+            } else {
+                format!("~{time}")
+            },
             format!("{full_time} (sender's clock may be incorrect)"),
         )
     } else {
         (time, full_time)
+    };
+    let time_class = if msg.time_clamped {
+        "text-xs text-text-muted italic"
+    } else {
+        "text-xs text-text-muted"
     };
     let (shown, cut) = if style == CardStyle::Summary {
         truncate(&msg.text, 8, 512)
@@ -211,7 +262,16 @@ pub fn MessageCard(
         },
         if msg.is_self { " msg-avatar-self" } else { "" },
     );
-    let avatar_style = avatar::avatar_style(msg.author_hue);
+    // Cards get FreeTalk's larger header avatar.
+    let avatar_style = {
+        let size = (style != CardStyle::Reply).then_some("--avatar-size: 48px");
+        let parts: Vec<String> = size
+            .map(str::to_string)
+            .into_iter()
+            .chain(avatar::avatar_style(msg.author_hue))
+            .collect();
+        (!parts.is_empty()).then(|| parts.join("; "))
+    };
     let initials = avatar::initials(&msg.author_name);
     let author_is_admin = author_id
         == river_core::room_state::member::MemberId::from(&board.owner_vk)
@@ -254,10 +314,13 @@ pub fn MessageCard(
                 "{initials}"
             }
             span { class: "font-medium text-text", "{msg.author_name}" }
+            if msg.is_self && style == CardStyle::Reply {
+                span { class: "text-xs text-accent", "(you)" }
+            }
             if author_is_admin {
                 span { class: "text-sm", title: "Owner or admin", "👑" }
             }
-            span { class: "text-xs text-text-muted", title: "{full_time}", "{time}" }
+            span { class: "{time_class}", title: "{full_time}", "{time}" }
             if msg.edited {
                 span { class: "text-xs text-text-muted", "(edited)" }
             }
