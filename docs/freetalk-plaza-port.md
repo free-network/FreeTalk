@@ -814,6 +814,80 @@ Still open after phase 3: an unban in River (suspensions cannot end in the
 room); sealed reasons and moderation on private boards; reports counted by
 River's unread marker; the per-signer width bound and folds from phase 2.
 
+## Phase 4 decisions
+
+Phase 4 (polls) is UI only: nothing under `common/`, `contracts/`,
+`delegates/` or `freetalk/` changed, so River's room contract and chat
+delegate WASM and the board index WASM are unchanged (checked by
+co-building with the WASM commit's toolchain).
+
+- **Three room content types** (`ui/src/components/forum/polls.rs`, golden
+  byte tests): a **poll** (1003) is a thread or a reply of its own type:
+  its parent (category, post, reply or none), a title, the question
+  (Markdown, the post's text), 2 to 10 options of at most 120 bytes,
+  distinct and on one line, single or multiple choice, and "hide results
+  until you vote". A **vote** (1004) names the poll, the version it was
+  cast on and the chosen options; none withdraws it. A **poll change**
+  (1005) is the poll author's `Edit` (a new spec and the votes its author
+  had seen) or `Close` (the votes that count). A poll that breaks the spec
+  rules, and any edit that does, is ignored, not rejected.
+- **A poll is a post.** `board_view` makes a poll message a `ForumMessage`
+  (its current version's title and question) and counts it in
+  `BoardView::polls`, so it is filed, listed, paged, searched, moderated,
+  approved and marked unread like any thread or reply. River's text edits
+  do not apply to it and the forum does not offer them; River's delete
+  does. Thread rows show a poll badge.
+- **Why a poll is not attached to a post.** The composer cannot name the
+  post it sends: a message id is the hash of the signed message, known
+  only after the outbox signs it. A poll of its own type needs one message.
+- **Votes.** Of a member's votes on the poll's current version, the newest
+  by its claimed time, then id, counts (ordering one signer's own records,
+  which affects only that signer). A vote naming an option the version
+  does not have, or several on a single-choice poll, is ignored and
+  supersedes nothing. Non-members' votes never enter the room, and River
+  removes a banned member's.
+- **Versions.** Every vote names the version (the poll's id, or the edit's)
+  it was cast on and counts only on that version. An edit takes effect
+  only if every vote in its frontier is one the room holds and that did not
+  count on the version it replaces; a frontier naming a pruned vote cannot
+  be checked and fails. The UI offers Edit only while no vote counts, with
+  every held vote as the frontier. An author who claims not to have seen a
+  vote can still edit; the votes on the old version then stop counting and
+  their voters are told to vote again. That is the author's own poll, and
+  it shows "edited".
+- **Close.** The earliest close (by its author's claimed time, then id)
+  wins, with at most 4096 votes in its frontier. Only votes in it count,
+  so a vote backdated to before the close stays out. Edits after the close
+  are ignored. A close by anyone else is ignored. The poll's author is the
+  only one who closes it (moderators close threads through the index, which
+  stops replies, not votes).
+- **Hiding results** is a UI courtesy: results show to whoever voted, to
+  the poll's author, and to everyone once closed. Every poll and the
+  composer say that votes are readable by anyone who can read the board.
+- **Pruning.** River's window trims votes and polls like any message, with
+  no exemption. A pruned vote stops counting (results count what the room
+  still holds); a pruned poll takes its votes' meaning with it; a close
+  whose frontier names pruned votes counts the rest.
+- **Example data.** `forum_fixture::add_example_polls` on the sample board
+  (General chat) and the example forum board (Development): single choice
+  with a changed vote, a ten-option reply poll, multiple choice with your
+  vote and a vote for a missing option, closed with a backdated vote
+  outside its frontier, edited before any vote, an edit after a vote, and
+  hidden results. The sample board now starts five days back: with the
+  polls, its newest messages claimed future times, which are shown as
+  "now" and made `board_view_is_order_independent` fail.
+- **River files touched:** `components.rs` (the volatile-binding audit
+  lists the poll fields) and one guard in `conversation/history_scroll.rs`:
+  a write River defers to the conversation's own `opening_snap_done`
+  signal now checks it with `try_peek`. FreeTalk's routes unmount River's
+  conversation (leaving Latest events), and the write could then run on a
+  dropped signal and panic (`forum-reports.spec.ts` on Firefox, about one
+  run in ten). An upstream candidate; `forum/routes.rs` pins the guard.
+
+Still open after phase 4: anonymous or secret ballots (they need the
+key epochs or a blind scheme); polls on private boards are sealed with the
+room secret like any message but not hidden from members.
+
 ## Open questions
 
 - **Freenet retention and size limits** for the index, segments and files.
