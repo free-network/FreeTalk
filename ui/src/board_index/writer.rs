@@ -104,9 +104,16 @@ pub fn plan(
             },
         };
         if let Some(content) = want {
+            // A mirrored edit keeps the place the index gave the category
+            // (phase 1c); a retirement needs none.
+            let layout = content
+                .as_ref()
+                .and_then(|_| view.categories.get(&c.id))
+                .and_then(|v| v.layout.clone());
             out.push(IndexBody::Category {
                 category: c.id.clone(),
                 content,
+                layout,
             });
         }
     }
@@ -268,6 +275,7 @@ mod tests {
             IndexBody::Category {
                 category: c.id.clone(),
                 content: Some(example_category("Chat", None)),
+                layout: None,
             },
             &owner,
         )

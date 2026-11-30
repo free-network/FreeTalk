@@ -9,7 +9,9 @@ use freenet_scaffold::util::FastHash;
 use river_core::room_state::content::CategoryContentV1;
 use river_core::room_state::message::MessageId;
 
-use crate::record::{Frontier, GroupRole, IndexBody, IndexRecord, Key, Power, Principal, RecordId};
+use crate::record::{
+    CategoryLayout, Frontier, GroupRole, IndexBody, IndexRecord, Key, Power, Principal, RecordId,
+};
 use crate::state::{IndexDelta, IndexState};
 
 /// The example board's keys, records and the ids worth pointing at.
@@ -44,6 +46,15 @@ pub struct ExampleIndex {
     pub nested_edit_record: RecordId,
     /// An owner record whose parent never arrived.
     pub pending_record: RecordId,
+    /// Home-page group "Community" (order 1): News, then General chat.
+    pub community_group: MessageId,
+    /// Home-page group "Archive" (order 2): no category names it.
+    pub archive_group: MessageId,
+    /// "Retro computing", under Off-topic under General chat: three deep.
+    pub retro: MessageId,
+    /// "Orphaned", whose parent is a category no record ever applied: shown
+    /// at the top level, in no group.
+    pub orphan: MessageId,
 }
 
 pub fn example_category(name: &str, parent: Option<MessageId>) -> CategoryContentV1 {
@@ -103,9 +114,39 @@ pub fn example_pending_category() -> MessageId {
     MessageId(FastHash(1004))
 }
 
+/// The ids of the example's index-only layout records (phase 1c): the two
+/// home-page groups, the third nesting level and the orphan.
+pub fn example_layout_ids() -> (MessageId, MessageId, MessageId, MessageId) {
+    (
+        MessageId(FastHash(1010)),
+        MessageId(FastHash(1011)),
+        MessageId(FastHash(1005)),
+        MessageId(FastHash(1006)),
+    )
+}
+
+/// A home-page group heading (an index-only record with `is_group`).
+pub fn example_group(
+    name: &str,
+    description: &str,
+    order: i32,
+) -> (CategoryContentV1, CategoryLayout) {
+    (
+        CategoryContentV1::new(name.into(), Some(description.into()), "#64748b".into()),
+        CategoryLayout {
+            order: Some(order),
+            is_group: true,
+            ..Default::default()
+        },
+    )
+}
+
 /// Builds the example index. Every record kind appears, plus a nested
 /// group, both grant scopes, a frontier revocation with a surviving and an
-/// ignored record, an edited category, a subcategory and a pending record.
+/// ignored record, an edited category, a subcategory and a pending record;
+/// and the layout (phase 1c): two home-page groups, one of them empty, two
+/// categories ordered inside a group, a category three levels deep and one
+/// whose parent never existed.
 pub fn example_index() -> ExampleIndex {
     example_index_with(ExampleKeys::fixed(), ExampleCategories::fixed())
 }
@@ -152,6 +193,34 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
             key: k(&revoked_admin),
         },
     );
+    let (community_group, archive_group, retro, orphan) = example_layout_ids();
+    for (id, (content, layout)) in [
+        (
+            community_group.clone(),
+            example_group("Community", "Talk among members", 1),
+        ),
+        (
+            archive_group.clone(),
+            example_group("Archive", "Nothing filed here yet", 2),
+        ),
+    ] {
+        write(
+            &mut state,
+            &owner,
+            IndexBody::Category {
+                category: id,
+                content: Some(content),
+                layout: Some(layout),
+            },
+        );
+    }
+    let in_community = |order: i32| {
+        Some(CategoryLayout {
+            group: Some(community_group.clone()),
+            order: Some(order),
+            ..Default::default()
+        })
+    };
     for (c, name, parent) in [
         (general.clone(), "General", None),
         (announcements.clone(), "Announcements", None),
@@ -162,6 +231,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
             IndexBody::Category {
                 category: c,
                 content: Some(example_category(name, parent)),
+                layout: None,
             },
         );
     }
@@ -216,6 +286,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
         IndexBody::Category {
             category: off_topic.clone(),
             content: Some(example_category("Off-topic", Some(general.clone()))),
+            layout: None,
         },
     );
     let before_revocation = state.heads();
@@ -238,6 +309,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
         IndexBody::Category {
             category: off_topic.clone(),
             content: Some(example_category("Backdated spam", None)),
+            layout: None,
         },
     );
     let edited_category_record = write(
@@ -246,6 +318,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
         IndexBody::Category {
             category: announcements.clone(),
             content: Some(example_category("News", None)),
+            layout: in_community(1),
         },
     );
     let nested_edit_record = write(
@@ -254,7 +327,27 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
         IndexBody::Category {
             category: general.clone(),
             content: Some(example_category("General chat", None)),
+            layout: in_community(2),
         },
+    );
+    write(
+        &mut state,
+        &owner,
+        IndexBody::category(
+            retro.clone(),
+            Some(example_category("Retro computing", Some(off_topic.clone()))),
+        ),
+    );
+    write(
+        &mut state,
+        &owner,
+        IndexBody::category(
+            orphan.clone(),
+            Some(example_category(
+                "Orphaned",
+                Some(example_pending_category()),
+            )),
+        ),
     );
     // Signed on a parent this index never receives.
     let missing = IndexRecord::sign(
@@ -263,6 +356,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
         IndexBody::Category {
             category: example_pending_category(),
             content: Some(example_category("Never arrived", None)),
+            layout: None,
         },
         &owner,
     )
@@ -274,6 +368,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
         IndexBody::Category {
             category: example_pending_category(),
             content: None,
+            layout: None,
         },
     );
 
@@ -297,5 +392,9 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
         edited_category_record,
         nested_edit_record,
         pending_record,
+        community_group,
+        archive_group,
+        retro,
+        orphan,
     }
 }

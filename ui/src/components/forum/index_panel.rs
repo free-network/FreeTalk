@@ -116,11 +116,24 @@ pub fn panel_rows(ix: &BoardIndex, names: &HashMap<[u8; 32], String>) -> PanelRo
         IndexBody::Grant { principal: p, .. } => format!("Grant to {}", principal(p)),
         IndexBody::GrantRevoke { grant, .. } => format!("Revoke grant {}", short(grant)),
         IndexBody::Category {
-            content: Some(c), ..
-        } => format!("Category \u{201C}{}\u{201D}", c.name),
+            content: Some(c),
+            layout: Some(l),
+            ..
+        } if l.is_group => format!("Group \u{201C}{}\u{201D}", c.name),
+        IndexBody::Category {
+            content: Some(c),
+            layout,
+            ..
+        } => match layout {
+            Some(l) if !l.is_empty() => {
+                format!("Category \u{201C}{}\u{201D} with its place", c.name)
+            }
+            _ => format!("Category \u{201C}{}\u{201D}", c.name),
+        },
         IndexBody::Category {
             category,
             content: None,
+            ..
         } => {
             format!("Retire {}", category_name(category))
         }

@@ -121,6 +121,37 @@ pub enum Power {
     ManageCategories,
 }
 
+/// Where a category shows, beside its content (phase 1c). The parent stays
+/// in [`CategoryContentV1::parent_category_id`].
+///
+/// Every field is optional and left out when empty, so later fields can be
+/// appended the same way. Readers ignore what they cannot use (a group that
+/// does not exist, a group on a subcategory) rather than rejecting the
+/// record: authority is all the record needs to be applied.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct CategoryLayout {
+    /// The home-page group a top-level category is listed under: the
+    /// category id of a record whose layout has `is_group`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<MessageId>,
+    /// Its place among its siblings (or a group's among the groups),
+    /// ascending; categories without one keep their natural order after
+    /// those with one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<i32>,
+    /// This record is a home-page group, not a category: an index-only
+    /// heading that lists the top-level categories naming it. Its content's
+    /// name and description are the heading's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_group: bool,
+}
+
+impl CategoryLayout {
+    pub fn is_empty(&self) -> bool {
+        *self == CategoryLayout::default()
+    }
+}
+
 /// The heads of the revoked principal's records the revoker held, inline
 /// and on [`IndexBody::FrontierPage`] records named in `pages`.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -168,12 +199,27 @@ pub enum IndexBody {
     Category {
         category: MessageId,
         content: Option<CategoryContentV1>,
+        /// Where the category shows (phase 1c): its home-page group and its
+        /// place among its siblings, or that it is a group itself. Appended
+        /// last and left out when `None`, so a record without it encodes
+        /// byte-identically to a phase 0 record (and keeps its id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        layout: Option<CategoryLayout>,
     },
     /// One page of a large frontier; carries no authority of its own.
     FrontierPage { entries: BTreeSet<RecordId> },
 }
 
 impl IndexBody {
+    /// A category record without a layout (phase 0's shape).
+    pub fn category(category: MessageId, content: Option<CategoryContentV1>) -> Self {
+        IndexBody::Category {
+            category,
+            content,
+            layout: None,
+        }
+    }
+
     pub fn kind(&self) -> Kind {
         match self {
             IndexBody::AdminAdd { .. } | IndexBody::AdminRemove { .. } => Kind::Admin,

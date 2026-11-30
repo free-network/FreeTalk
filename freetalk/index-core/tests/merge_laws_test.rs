@@ -129,6 +129,7 @@ fn history(ops: &[(u8, u8, u8, u8)]) -> (SigningKey, Vec<IndexRecord>) {
             _ => IndexBody::Category {
                 category: cat((b % 3) as i64),
                 content: (!b.is_multiple_of(7)).then(|| content(&format!("c{b}"))),
+                layout: None,
             },
         };
         let heads = if a % 11 == 10 {
@@ -282,6 +283,7 @@ fn a_delta_never_exceeds_the_work_bound_and_sync_completes() {
             IndexBody::Category {
                 category: cat(i),
                 content: Some(content("x")),
+                layout: None,
             },
         );
     }

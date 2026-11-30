@@ -4,7 +4,7 @@ mod util;
 
 use std::collections::BTreeSet;
 
-use freetalk_index_core::fixtures::example_index;
+use freetalk_index_core::fixtures::{self, example_index};
 use freetalk_index_core::record::Kind;
 use freetalk_index_core::{
     Frontier, GroupRole, IndexBody, IndexDelta, IndexError, IndexRecord, IndexState, Power,
@@ -20,6 +20,7 @@ fn category(n: i64, name: &str) -> IndexBody {
     IndexBody::Category {
         category: cat(n),
         content: Some(content(name)),
+        layout: None,
     }
 }
 
@@ -404,6 +405,7 @@ fn concurrent_category_edits_resolve_by_highest_id_and_later_supersedes() {
         IndexBody::Category {
             category: cat(1),
             content: None,
+            layout: None,
         },
     );
     assert_eq!(p.view().categories[&cat(1)].content, None);
@@ -567,6 +569,39 @@ fn the_example_index_shows_every_case() {
     assert_eq!(v.categories[&ex.general].record, ex.nested_edit_record);
     assert_eq!(v.pending, [ex.pending_record].into());
     assert_eq!(v.ignored.len(), 1);
+    // The layout (phase 1c) follows the winning record.
+    let layout = |c| v.categories[c].layout.clone().unwrap_or_default();
+    assert!(layout(&ex.community_group).is_group && layout(&ex.archive_group).is_group);
+    assert_eq!(
+        layout(&ex.announcements).group,
+        Some(ex.community_group.clone())
+    );
+    assert_eq!(
+        (layout(&ex.announcements).order, layout(&ex.general).order),
+        (Some(1), Some(2))
+    );
+    assert_eq!(layout(&ex.general).group, Some(ex.community_group.clone()));
+    assert!(!v.categories.values().any(|c| c
+        .layout
+        .as_ref()
+        .is_some_and(|l| l.group.as_ref() == Some(&ex.archive_group))));
+    let parent = |c| {
+        v.categories[c]
+            .content
+            .as_ref()
+            .unwrap()
+            .parent_category_id
+            .clone()
+    };
+    assert_eq!(parent(&ex.retro), Some(ex.off_topic.clone()));
+    assert_eq!(parent(&ex.off_topic), Some(ex.general.clone()));
+    assert_eq!(
+        parent(&ex.orphan),
+        Some(fixtures::example_pending_category())
+    );
+    assert!(!v
+        .categories
+        .contains_key(&fixtures::example_pending_category()));
     assert!(
         v.has_power(&key(&ex.helper), Power::HidePosts, Some(&ex.off_topic)),
         "subcategory of General"

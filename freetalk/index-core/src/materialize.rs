@@ -29,7 +29,7 @@ use river_core::room_state::content::CategoryContentV1;
 use river_core::room_state::message::MessageId;
 
 use crate::dag::{Bits, Dag};
-use crate::record::{GroupRole, IndexBody, Key, Power, Principal, RecordId};
+use crate::record::{CategoryLayout, GroupRole, IndexBody, Key, Power, Principal, RecordId};
 use crate::state::IndexState;
 
 /// Why a held record has no effect.
@@ -69,6 +69,9 @@ pub struct CategoryView {
     pub record: RecordId,
     /// `None`: retired.
     pub content: Option<CategoryContentV1>,
+    /// The winning record's layout (phase 1c): group, order, or a group
+    /// heading itself.
+    pub layout: Option<CategoryLayout>,
 }
 
 /// The board's authority state now: what stands after every held record.
@@ -438,7 +441,9 @@ impl<'a> Eval<'a> {
                     || (*role == GroupRole::Member
                         && self.in_group(k, *group, GroupRole::Owner, i, ctx, &mut BTreeSet::new()))
             }
-            IndexBody::Category { category, content } => {
+            IndexBody::Category {
+                category, content, ..
+            } => {
                 let mut cats = vec![category];
                 if let Some(p) = content.as_ref().and_then(|c| c.parent_category_id.as_ref()) {
                     cats.push(p);
@@ -561,7 +566,10 @@ impl<'a> Eval<'a> {
                 .filter(|&i| !live.iter().any(|&j| self.dag.before(i, j)))
                 .max_by_key(|&i| self.dag.ids[i]);
             if let Some(w) = winner {
-                let IndexBody::Category { content, .. } = &self.dag.recs[w].body else {
+                let IndexBody::Category {
+                    content, layout, ..
+                } = &self.dag.recs[w].body
+                else {
                     unreachable!()
                 };
                 v.categories.insert(
@@ -569,6 +577,7 @@ impl<'a> Eval<'a> {
                     CategoryView {
                         record: self.dag.ids[w],
                         content: content.clone(),
+                        layout: layout.clone(),
                     },
                 );
             }

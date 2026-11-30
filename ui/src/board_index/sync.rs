@@ -357,10 +357,22 @@ impl Tracked {
         }
         let mut changed = false;
         let me = freetalk_index_core::Key(sk.verifying_key());
-        for body in std::mem::take(&mut self.queued) {
+        for mut body in std::mem::take(&mut self.queued) {
             let view = self.state.materialize(&self.owner);
+            // An edit without a layout keeps the category's place (phase
+            // 1c); an empty layout clears it.
+            if let IndexBody::Category {
+                category,
+                content: Some(_),
+                layout: layout @ None,
+            } = &mut body
+            {
+                *layout = view.categories.get(category).and_then(|v| v.layout.clone());
+            }
             let allowed = match &body {
-                IndexBody::Category { category, content } => {
+                IndexBody::Category {
+                    category, content, ..
+                } => {
                     view.has_power(&me, Power::ManageCategories, Some(category))
                         || content
                             .as_ref()
@@ -369,8 +381,8 @@ impl Tracked {
                 }
                 _ => false,
             };
-            let effect_present = matches!(&body, IndexBody::Category { category, content }
-                if view.categories.get(category).map(|v| &v.content) == Some(content));
+            let effect_present = matches!(&body, IndexBody::Category { category, content, layout }
+                if view.categories.get(category).map(|v| (&v.content, &v.layout)) == Some((content, layout)));
             if !allowed {
                 self.refused += 1;
                 continue;
@@ -518,10 +530,7 @@ pub fn queue_category_edit(
         let t = m
             .entry(owner.to_bytes())
             .or_insert_with(|| Tracked::new(owner));
-        t.queue(IndexBody::Category {
-            category,
-            content: Some(content),
-        });
+        t.queue(IndexBody::category(category, Some(content)));
         publish_status(t);
     });
 }
@@ -910,6 +919,7 @@ mod tests {
         let edit = IndexBody::Category {
             category: category.clone(),
             content: Some(example_category("Renamed", None)),
+            layout: None,
         };
         let mut t = Tracked::new(owner.verifying_key());
         let mut net = FakeNet::default();
@@ -932,5 +942,39 @@ mod tests {
         let n = t.state.len();
         t.step(2.0, Some((1, &facts_fn, &owner)), &mut net);
         assert_eq!(t.state.len(), n);
+
+        // A layout (phase 1c), then a content-only edit: the place stays.
+        let layout = freetalk_index_core::CategoryLayout {
+            order: Some(3),
+            ..Default::default()
+        };
+        t.queue(IndexBody::Category {
+            category: category.clone(),
+            content: Some(example_category("Renamed", None)),
+            layout: Some(layout.clone()),
+        });
+        t.queue(IndexBody::category(
+            category.clone(),
+            Some(example_category("Renamed again", None)),
+        ));
+        t.step(3.0, Some((1, &facts_fn, &owner)), &mut net);
+        let view = t.state.materialize(&owner.verifying_key());
+        assert_eq!(
+            view.categories[&category].content.as_ref().unwrap().name,
+            "Renamed again"
+        );
+        assert_eq!(view.categories[&category].layout, Some(layout));
+        // An empty layout clears it.
+        t.queue(IndexBody::Category {
+            category: category.clone(),
+            content: Some(example_category("Renamed again", None)),
+            layout: Some(Default::default()),
+        });
+        t.step(4.0, Some((1, &facts_fn, &owner)), &mut net);
+        let view = t.state.materialize(&owner.verifying_key());
+        assert!(view.categories[&category]
+            .layout
+            .as_ref()
+            .is_some_and(|l| l.is_empty()));
     }
 }
