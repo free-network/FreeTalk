@@ -13,7 +13,9 @@
      - --color-accent: the accent itself (rings, borders, the faint
        `bg-accent/N` tints). Lighter in the dark theme. Nothing in the app
        is a solid accent fill carrying white text any more, so it no longer
-       has to stay dark there.
+       has to stay dark there. FreeTalk's solid accent buttons carry
+       `text-text-inverse`, white in the light theme and near-black in the
+       dark one.
      - --color-link (`:root`): accent TEXT and lines — your own name, links,
        mentions, focus rings, your avatar's ring, your rows' tint. Lighter in
        the dark theme, so it clears 4.5:1 on the dark panel.

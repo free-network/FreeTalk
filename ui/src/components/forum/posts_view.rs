@@ -265,7 +265,7 @@ pub fn PostView(post_id: String) -> Element {
                         if board.can_act() {
                             button {
                                 "data-testid": "forum-compose-reply-button",
-                                class: "px-4 py-2 bg-accent hover:bg-accent-hover text-white rounded-xl",
+                                class: "px-4 py-2 bg-accent hover:bg-accent-hover text-text-inverse rounded-xl",
                                 onclick: {
                                     let id = post.id.clone();
                                     move |_| open_compose(Some(id.clone()))

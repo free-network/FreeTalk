@@ -242,7 +242,7 @@ fn BoardGuard(board_id: String, children: Element) -> Element {
             div { class: "flex-1 flex flex-col items-center justify-center p-8 text-center",
                 p { class: "text-xl text-text-muted mb-4", "Board not found or not yet loaded" }
                 p { class: "text-text-muted mb-6", "Select a board above, or wait for it to sync." }
-                Link { to: Route::Home {}, class: "px-4 py-2 bg-accent text-white rounded-lg", "Go to Home" }
+                Link { to: Route::Home {}, class: "px-4 py-2 bg-accent text-text-inverse rounded-lg", "Go to Home" }
             }
         }
     }
@@ -313,7 +313,7 @@ fn NotFound(route: Vec<String>) -> Element {
         div { class: "flex-1 flex flex-col items-center justify-center p-8 text-center",
             h1 { class: "text-6xl font-bold text-text-muted mb-4", "404" }
             p { class: "text-text-muted mb-6", "The path \"{path}\" does not exist." }
-            Link { to: Route::Home {}, class: "px-4 py-2 bg-accent text-white rounded-lg", "Go to Home" }
+            Link { to: Route::Home {}, class: "px-4 py-2 bg-accent text-text-inverse rounded-lg", "Go to Home" }
         }
     }
 }

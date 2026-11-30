@@ -1,5 +1,5 @@
 import { test, expect, Locator, Page } from "@playwright/test";
-import { colourOf, contrast, effectiveBackground, hamburgerBadge, memberRows, openCurrentMembers, openRoomList, openRoomWithComposer, over, selectRoom, waitForApp } from "./example-room";
+import { colourOf, contrast, effectiveBackground, hamburgerBadge, memberRows, openCurrentMembers, openOwnRoomHistory, openRoomList, openRoomWithComposer, over, selectRoom, waitForApp } from "./example-room";
 import { callRiverTest } from "./river-test";
 import { DM_PEER, dm, openThread } from "./dm-thread";
 
@@ -31,7 +31,7 @@ for (const scheme of ["light", "dark"] as const) {
     test.describe("desktop", () => {
       test.use({ viewport: { width: 1280, height: 800 } });
 
-      test("composer, rooms rail and member panel", async ({ page }) => {
+      test("the composer", async ({ page }) => {
         await openRoomWithComposer(page);
         // Composer: the draft text, and the Send icon (enabled by a draft).
         const input = page.getByTestId("message-input");
@@ -39,6 +39,12 @@ for (const scheme of ["light", "dark"] as const) {
         await expectContrast(page, input, 4.5, "the composer draft");
         await expectContrast(page, page.getByTestId("send-message-button"), 3, "the Send icon");
         await expectContrast(page, page.getByTestId("composer-emoji-button"), 3, "the emoji button");
+      });
+
+      // FreeTalk: the board history has no composer (the test above skips),
+      // so the rail and the members page are measured on their own.
+      test("rooms rail and member panel", async ({ page }) => {
+        await openOwnRoomHistory(page);
 
         // Rooms rail: headings, the open room, a closed room, the unread
         // pill (link text on accent-soft), the actions and the footer.

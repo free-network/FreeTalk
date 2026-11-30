@@ -408,7 +408,7 @@ pub fn MessageCard(
                     }
                     button {
                         "data-testid": "forum-edit-save",
-                        class: "px-3 py-1 rounded bg-accent text-white disabled:opacity-50 disabled:cursor-not-allowed",
+                        class: "px-3 py-1 rounded bg-accent text-text-inverse disabled:opacity-50 disabled:cursor-not-allowed",
                         disabled: !edit_can_save(
                             &edit_title.read(),
                             &edit_text.read(),

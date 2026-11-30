@@ -73,7 +73,7 @@ pub fn OpenAsForumBar() -> Element {
             span { class: "text-sm text-text-muted", "This is the board's chat view." }
             button {
                 "data-testid": "public-board-open-as-forum",
-                class: "px-4 py-2 bg-accent hover:bg-accent-hover text-white rounded-xl",
+                class: "px-4 py-2 bg-accent hover:bg-accent-hover text-text-inverse rounded-xl",
                 onclick: move |_| crate::util::defer(|| *PUBLIC_AS_CHAT.write() = false),
                 "📋 Open as forum"
             }
@@ -150,7 +150,7 @@ pub fn PublicBoard() -> Element {
                     span { class: "hidden sm:inline text-sm text-text-muted", "Read-only: you are not a member" }
                     button {
                         "data-testid": "public-board-chat-view",
-                        class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl",
+                        class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-text-inverse rounded-xl",
                         title: "River's chat view of this board, where you can join it",
                         onclick: move |_| crate::util::defer(|| *PUBLIC_AS_CHAT.write() = true),
                         "💬 Chat view & join"

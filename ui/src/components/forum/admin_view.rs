@@ -104,7 +104,7 @@ pub fn AdminView() -> Element {
                         }
                         button {
                             "data-testid": "admin-add-button",
-                            class: "px-4 py-2 bg-accent hover:bg-accent-hover text-white rounded-lg",
+                            class: "px-4 py-2 bg-accent hover:bg-accent-hover text-text-inverse rounded-lg",
                             onclick: move |_| adding.set(!adding()),
                             "+ Add admin"
                         }

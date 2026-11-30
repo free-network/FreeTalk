@@ -94,7 +94,7 @@ pub fn FrontPage() -> Element {
                         }
                         button {
                             "data-testid": "front-page-create-board",
-                            class: "px-4 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white font-medium",
+                            class: "px-4 py-2 rounded-xl bg-accent hover:bg-accent-hover text-text-inverse font-medium",
                             onclick: move |_| crate::util::defer(|| CREATE_ROOM_MODAL.write().show = true),
                             "+ New board"
                         }

@@ -191,7 +191,7 @@ pub fn CategoryCard(
                         div { class: "flex gap-2",
                             button {
                                 "data-testid": "category-edit-save",
-                                class: "px-3 py-1 text-sm bg-accent text-white rounded",
+                                class: "px-3 py-1 text-sm bg-accent text-text-inverse rounded",
                                 onclick: {
                                     let mut save = save.clone();
                                     move |_| save()
@@ -388,7 +388,7 @@ pub fn CreateCategoryModal() -> Element {
                     }
                     button {
                         "data-testid": "create-category-submit",
-                        class: "px-4 py-2 rounded-lg bg-accent text-white disabled:opacity-50",
+                        class: "px-4 py-2 rounded-lg bg-accent text-text-inverse disabled:opacity-50",
                         disabled: !board.is_admin,
                         onclick: {
                             let mut create = create.clone();

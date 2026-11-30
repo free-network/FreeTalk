@@ -253,7 +253,7 @@ pub fn ComposeModal() -> Element {
                         button {
                             "data-testid": "compose-send-button",
                             r#type: "submit",
-                            class: "px-5 py-2 bg-accent hover:bg-accent-hover text-white rounded-lg disabled:opacity-50",
+                            class: "px-5 py-2 bg-accent hover:bg-accent-hover text-text-inverse rounded-lg disabled:opacity-50",
                             disabled: invalid,
                             "Send Post"
                         }

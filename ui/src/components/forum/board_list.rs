@@ -324,7 +324,7 @@ pub fn BoardList() -> Element {
                 button {
                     "data-testid": "create-board-button",
                     // Square, as tall as the board toggle beside it (py-2 + text-lg).
-                    class: "w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-xl bg-accent hover:bg-accent-hover text-white text-2xl leading-none",
+                    class: "w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-xl bg-accent hover:bg-accent-hover text-text-inverse text-2xl leading-none",
                     title: "Create board",
                     onclick: move |_| crate::util::defer(|| CREATE_ROOM_MODAL.write().show = true),
                     "+"

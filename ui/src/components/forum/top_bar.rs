@@ -86,7 +86,7 @@ pub fn TopBar() -> Element {
             if !board.awaiting_sync {
             button {
                 "data-testid": "new-category-button",
-                class: "flex items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-white font-medium rounded-xl",
+                class: "flex items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-text-inverse font-medium rounded-xl",
                 onclick: {
                     let category = category.clone();
                     move |_| {
@@ -158,7 +158,7 @@ pub fn TopBar() -> Element {
                 } else if post_block.is_none() {
                     button {
                         "data-testid": "compose-post-button",
-                        class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl",
+                        class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-text-inverse rounded-xl",
                         title: "Compose post",
                         onclick: move |_| open_compose(category.clone()),
                         "✎ Post"

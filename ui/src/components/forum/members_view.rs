@@ -139,7 +139,7 @@ pub fn MembersView() -> Element {
                     }
                     button {
                         "data-testid": "invite-member-button",
-                        class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-white font-medium rounded-xl",
+                        class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-text-inverse font-medium rounded-xl",
                         onclick: move |_| { let mut i = invite; i.set(true) },
                         span { class: "inline-flex items-center gap-2",
                             {line_icon(INVITE_ICON_PATH, 18)}
