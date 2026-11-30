@@ -312,6 +312,9 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
             .unwrap_or_else(|| crate::util::display_name::UNKNOWN_MEMBER.to_string())
     };
     let messages_state = &state.recent_messages;
+    // Edited posts' versions, replayed in the room's (time, id) order, so the
+    // shown version does not depend on the order of the message list.
+    let revisions = edit_history::revisions(room);
     let mut messages: Vec<ForumMessage> = messages_state
         .display_messages()
         .filter_map(|msg| {
@@ -345,20 +348,28 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
                 }
                 _ => return None,
             };
-            let text = messages_state
-                .actions_state
-                .edited_content
-                .get(&id)
-                .cloned()
-                .unwrap_or(text);
-            // The contract checks titles on posts, not on edits (actions are
-            // applied by readers), so an edited title is held to the same rule here.
-            let max_title = config.effective_max_title_size();
-            let title = messages_state
-                .edited_title(&id)
-                .filter(|t| title_is_valid(t, max_title))
-                .map(str::to_string)
-                .unwrap_or(title);
+            let (title, text) = match revisions.get(&id).and_then(|v| v.last()) {
+                // The newest version (titles already held to the contract's rule).
+                Some(latest) => (latest.title.clone(), latest.text.clone()),
+                None => {
+                    let text = messages_state
+                        .actions_state
+                        .edited_content
+                        .get(&id)
+                        .cloned()
+                        .unwrap_or(text);
+                    // The contract checks titles on posts, not on edits
+                    // (actions are applied by readers), so an edited title is
+                    // held to the same rule here.
+                    let max_title = config.effective_max_title_size();
+                    let title = messages_state
+                        .edited_title(&id)
+                        .filter(|t| title_is_valid(t, max_title))
+                        .map(str::to_string)
+                        .unwrap_or(title);
+                    (title, text)
+                }
+            };
             let author_hue = salt.and_then(|salt| {
                 crate::components::conversation::avatar::member_vk_bytes(
                     state,
@@ -420,7 +431,7 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
         reactor_names,
         awaiting_sync: room.is_awaiting_initial_sync(),
         is_public: config.privacy_mode == river_core::room_state::privacy::PrivacyMode::Public,
-        revisions: edit_history::revisions(room),
+        revisions,
     }
 }
 
