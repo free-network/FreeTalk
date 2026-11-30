@@ -1,7 +1,7 @@
 # Porting FreeTalk Plaza onto FreeTalk (River base, memvault patterns)
 
-Status: plan for discussion. Phases 0, 1 and 2 are implemented; see their
-"decisions" sections.
+Status: plan for discussion. Phases 0, 1, 2 and 3 are implemented; see
+their "decisions" sections.
 
 FreeTalk Plaza (github.com/HostFat/FreeTalk-Plaza) is a fork of the
 pre-port FreeTalk. It has about 480 commits and 114k lines, with its own board
@@ -700,6 +700,119 @@ standing can still fill the index; revoking them does not remove what they
 wrote); folds (an index with more than 64 heads stops writes); paged close
 frontiers; and moderation on private boards (it needs the reasons sealed,
 for example with a moderators' key epoch, phase 3).
+
+## Phase 3 decisions
+
+Phase 3 (reports, the approval queue, warnings, suspensions, thread
+authors' moderation, and the moderators' key epochs) changed the board
+index contract (a new generation, `I3` in `freetalk/index_contracts.toml`);
+River's room contract and chat delegate WASM did not change (checked by
+co-building with the WASM commit's toolchain), and nothing under `common/`
+changed.
+
+- **Index records, appended last.** `IndexBody::KeyEpoch`, `Member`
+  (warn, suspend, lift) and `Resolve`; `ModAction::Approve` and `Reject`;
+  `CategoryLayout::moderated` (left out when false). Every earlier record
+  encodes, signs and hashes as before (the existing golden vectors are
+  unchanged; new ones pin a warning and an approval). Caps: key epochs 256
+  in a record's causal past; member notes and resolutions share
+  moderation's 2048. Limits a record decides alone: 256 recipients and 64
+  chained epochs per epoch, 48-byte wraps, 16 links per resolution, member
+  notes 2048 bytes.
+- **Key epochs** (memvault §6). An epoch is a fresh 32-byte key for a
+  scope: the board's moderators (owner, admins, every key holding
+  `HidePosts` anywhere) or a group's members. Each recipient gets it
+  wrapped with River's ECIES (`river_core::ecies::encrypt_secret_for_member`,
+  unchanged, deterministic; its plaintext is the key itself, the condition
+  its zero nonce needs). It chains backwards: each earlier epoch the writer
+  can open is sealed under the new key, so whoever holds the current epoch
+  opens every earlier one, and a key left out of an epoch opens nothing
+  after it. Owner or admin; for a group also its owners.
+- **The basis is the record's position.** The wraps must name members of
+  the scope in the epoch's causal past (removals counted there), the chain
+  only earlier epochs of the scope, and the number must be one past the
+  highest chained one; otherwise the epoch is ignored (`Reason::BadEpoch`),
+  even the owner's. An epoch written concurrently with a removal takes
+  effect, but it reaches a removed key: `AuthorityView::needs_rotation`
+  then holds, `sealable_epoch` refuses it, and the next owner's or admin's
+  client rotates (the writer runs `writer::rotation` after the mirror rules,
+  with a key from the browser's CSPRNG). A joiner also triggers a rotation,
+  and reads every earlier report through the chain.
+- **Reports are sealed to a public key.** A reporter holds no epoch, so
+  each epoch publishes the X25519 public key derived from its key, and a
+  report is sealed to it (`seal::seal_to`: the ephemeral secret derives
+  from the sender's key, the epoch and the plaintext, so it needs no
+  randomness and never repeats; AES-256-GCM with a nonce derived from the
+  key and the plaintext). A keyring counts a key only if it matches its
+  epoch's public key. The crypto is the index core's `seal` feature, which
+  only the UI and tests enable: the contract carries none of it.
+- **Reports live in the room** as a FreeTalk content type (1001; FreeTalk's
+  types start at 1000, clear of River's planned 6 and 7): the reported
+  post, a reason code and text, all sealed. Non-moderators see nothing, not
+  even a count. They are River messages, so they are pruned with the
+  room's window and removed with their author's ban: **a report by a banned
+  member cannot exist** in a room (the example shows a report about a
+  banned member's purged post instead). On a private board River seals the
+  whole message again. River's conversation view and notifications skip
+  FreeTalk's types (one guard each); River's unread marker still counts
+  them, so a report can mark a board unread. Reporting is offered on public
+  boards, like moderation, and only while an epoch reaches exactly the
+  moderators or a subset (a joiner who cannot read yet leaks nothing).
+- **Resolution** is an index record by a moderator: resolved or reopened,
+  the action taken, and links to the moderation records about the post that
+  took effect (at most 16). Records on one report supersede those in their
+  causal past; concurrent ones resolve by the highest id. It names the
+  report's message id, so the index shows *that* a report was resolved and
+  its note, not what it said.
+- **Approval queue.** A category whose index layout has `moderated`: a
+  thread filed directly in it shows once an `Approve` record names it
+  (`ManageTrash` for its category at the record's position), unless its
+  author holds `ManageTrash` there now (the owner, admins, approvers: their
+  threads skip the queue, judged now, since room posts have no index
+  position). `Reject` keeps it hidden and supersedes an approval (and vice
+  versa). Replies inside a waiting thread wait with it. The author sees
+  their own waiting or rejected thread, marked; moderators see both lists
+  in the admin view. Set with the category editor's Approval switch, on
+  public boards only (the index is public).
+- **Warnings** are `Member::Warn` by a moderator: shown to the warned member
+  as a banner under every list's header, listed in the admin view and the
+  moderation log. A warning stands after its signer loses power (judged at
+  its position).
+- **Suspensions** are `Member::Suspend { until }` beside River's ban (owner
+  or admin; the admin view's Suspend writes the note, then opens River's
+  member modal for the ban). `until` is the signer's claimed intent and
+  authorizes nothing: an owner's or admin's client shows the suspension as
+  "due for lift" once its own clock passes it. **River has no unban**
+  (bans leave only when their issuer is removed, or at the cap), so Lift
+  records the end in the index and the ban stays in the room; an unban is an
+  upstream candidate.
+- **Thread authors' moderation** is a second room content type (1002): the
+  thread's author opts the thread in, then hides or unhides replies in it.
+  Readers honour only the thread author's own records, and order one
+  author's records by its claimed time (it affects nobody but that author,
+  as the plan says for poll votes). A hidden reply leaves with its own
+  replies; the thread shows how many, and its author can show them again.
+- **Sealed moderation reasons on private boards are not done.** The
+  epochs make it cheap in the core (seal a reason to the moderators'
+  epoch), but moderation is still public-boards-only in the UI, and
+  sealing reasons alone would not hide what the records do. Left for when
+  private boards get moderation.
+- **Example data.** The sample board: Introductions (moderated) with a
+  waiting, an approved and a rejected thread; epochs before and after the
+  helper leaves the moderators; four reports (sealed to the old epoch, which
+  the helper still opens; resolved with a link to the purge notice; open;
+  sealed to an ignored epoch, so nobody opens it); a warning; a suspension
+  due for lift and one not yet; a thread whose author hid a reply, and an
+  ignored hide by someone else; an ignored record of each new kind (an
+  epoch by a non-admin, one wrapped to a non-moderator, an approval without
+  `ManageTrash`, a warning by the revoked admin, a suspension by a
+  moderator, a resolution by the revoked trash moderator). The example
+  data's forum board (you are a member): your own waiting, approved and
+  rejected threads, and a warning to you.
+
+Still open after phase 3: an unban in River (suspensions cannot end in the
+room); sealed reasons and moderation on private boards; reports counted by
+River's unread marker; the per-signer width bound and folds from phase 2.
 
 ## Open questions
 
