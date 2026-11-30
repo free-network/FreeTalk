@@ -48,7 +48,9 @@ pub fn ComposeModal() -> Element {
         let target = target.clone();
         move || {
             let body = text.peek().clone();
-            if body.is_empty() {
+            // The same limits that disable Send: Ctrl+Enter skips the button,
+            // and `maxlength` counts UTF-16 units, not the bytes checked here.
+            if body.is_empty() || body.len() > max_text || title.peek().len() > max_title {
                 return;
             }
             if super::send_post(title.peek().clone(), body, target.clone()) {
