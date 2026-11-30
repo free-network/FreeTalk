@@ -46,6 +46,7 @@ impl QueryKeepingHashHistory {
         // Read before `HashHistory::new`, which rewrites the URL without it.
         let prefix = page_prefix();
         let inner = HashHistory::new(false);
+        // The fragment as it was, so River's slice of it survives the start.
         let route = inner.current_route();
         if let Some(history) = web_sys::window().and_then(|w| w.history().ok()) {
             let _ = history.replace_state_with_url(
@@ -66,7 +67,15 @@ impl Default for QueryKeepingHashHistory {
 
 impl History for QueryKeepingHashHistory {
     fn current_route(&self) -> String {
-        self.inner.current_route()
+        // A fragment that is not a route (River's `#river-processed=...`,
+        // receive_invitation_modal.rs) is the home page: the router cannot
+        // parse a path without its leading `/`, and fails the whole app.
+        let route = self.inner.current_route();
+        if route.starts_with('/') {
+            route
+        } else {
+            "/".to_string()
+        }
     }
 
     fn current_prefix(&self) -> Option<String> {
