@@ -8,6 +8,7 @@ use super::category::CreateCategoryModal;
 use super::compose::ComposeModal;
 use super::posts_view::{PostView, PostsView};
 use super::top_bar::TopBar;
+use crate::components::app::document_title::{DOCUMENT_VISIBLE, NEWEST_SEEN};
 use crate::components::app::{CURRENT_ROOM, ROOMS};
 use crate::room_data::CurrentRoom;
 use dioxus::prelude::*;
@@ -70,6 +71,7 @@ fn ForumLayout() -> Element {
 
     // URL -> CURRENT_ROOM for board routes.
     let url_seen = url_now.clone();
+    let seen_guard = url_now.clone();
     use_effect(use_reactive!(|url_board| {
         if let Some(vk) = url_board {
             let url_seen = url_seen.clone();
@@ -111,6 +113,57 @@ fn ForumLayout() -> Element {
             });
         }
     });
+
+    // Viewing a board's posts, a category or a post marks the board read up
+    // to its newest message, as FreeTalk did on selecting a board. River marks
+    // a room read only through `NEWEST_SEEN` (the newest message the reader
+    // has had on screen), which the title effect in `document_title.rs` then
+    // applies to the open room. The forum shows the whole board on those
+    // routes, so its newest message counts as seen there, but only while the
+    // tab is visible: an arrival into a hidden tab stays unread until the
+    // reader comes back. "Latest events" is left to the history's own read
+    // rule, which is what it shows.
+    let viewed_board = match route {
+        Route::Board { .. } | Route::Category { .. } | Route::Post { .. } => url_board,
+        _ => None,
+    };
+    use_effect(use_reactive!(|viewed_board| {
+        crate::util::signal_guard::anchor();
+        let Some(vk) = viewed_board else { return };
+        let visible = match DOCUMENT_VISIBLE.try_read() {
+            Ok(visible) => *visible,
+            Err(_) => {
+                crate::util::signal_guard::schedule_nudge();
+                return;
+            }
+        };
+        if !visible {
+            return;
+        }
+        let newest = match ROOMS.try_read() {
+            Ok(rooms) => rooms.map.get(&vk).and_then(|room| {
+                room.room_state
+                    .recent_messages
+                    .messages
+                    .last()
+                    .map(|m| (vk, m.id()))
+            }),
+            Err(_) => {
+                crate::util::signal_guard::schedule_nudge();
+                return;
+            }
+        };
+        if newest.is_none() || *NEWEST_SEEN.peek() == newest {
+            return;
+        }
+        let seen_guard = seen_guard.clone();
+        crate::util::defer(move || {
+            // Left the board before this ran: its newest message was not seen.
+            if seen_guard.get() == Some(vk) {
+                *NEWEST_SEEN.write() = newest;
+            }
+        });
+    }));
 
     let on_board = url_board.is_some();
     rsx! {
