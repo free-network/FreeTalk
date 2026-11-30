@@ -132,6 +132,7 @@ mod volatile_value_binding_audit {
         r#"components/forum/category.rs <textarea> "{description}""#,
         r#"components/forum/compose.rs <input> "{title}""#,
         r#"components/forum/compose.rs <textarea> "{text}""#,
+        r#"components/forum/members_view.rs <input> "{query}""#,
         r#"components/forum/message_card.rs <input> "{edit_title}""#,
         r#"components/forum/message_card.rs <textarea> "{edit_text}""#,
     ];

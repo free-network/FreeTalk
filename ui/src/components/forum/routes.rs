@@ -191,11 +191,7 @@ fn Post(board_id: String, post_id: String) -> Element {
 #[component]
 fn Members(board_id: String) -> Element {
     rsx! {
-        BoardGuard { board_id,
-            div { class: "flex-1 flex min-h-0 max-w-xl w-full mx-auto",
-                crate::components::members::MemberList {}
-            }
-        }
+        BoardGuard { board_id, super::members_view::MembersView {} }
     }
 }
 

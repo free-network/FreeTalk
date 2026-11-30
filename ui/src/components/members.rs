@@ -44,6 +44,7 @@ fn focus_member_search_toggle() {
     }
 }
 
+pub(crate) mod board_roster;
 pub(crate) mod invitation_builder;
 pub mod invite_member_modal;
 pub mod member_info_modal;

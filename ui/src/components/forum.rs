@@ -12,6 +12,7 @@ pub mod admin_view;
 pub mod board_list;
 pub mod category;
 pub mod compose;
+pub mod members_view;
 pub mod message_card;
 pub mod posts_view;
 pub mod routes;
