@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { panicsOf, waitForApp } from "./example-room";
+import { panicsOf } from "./example-room";
 import { callRiverTest } from "./river-test";
 
 // FreeTalk's forum on the example data's "Team Chat Room": root categories
@@ -11,9 +11,9 @@ const QUESTION = "Why does a comment change my contract key?";
 
 async function openBoard(page: Page): Promise<string> {
   await page.goto("/");
-  await waitForApp(page);
-  await page.getByTestId("board-list-toggle").click();
-  const item = page.getByTestId("board-list").locator('[data-testid^="board-item-"]', { hasText: BOARD });
+  // Not waitForApp, which leaves the front page for River's room list.
+  await expect(page.getByTestId("forum-home")).toBeVisible({ timeout: 30_000 });
+  const item = page.getByTestId("front-page-board-list").locator('[data-testid^="board-item-"]', { hasText: BOARD });
   await expect(item).toHaveCount(1);
   const testid = (await item.getAttribute("data-testid"))!;
   await item.click();
