@@ -7,7 +7,6 @@ pub mod receive_times;
 pub mod sync_info;
 pub mod update_banner;
 
-use super::{conversation::Conversation, members::MemberList, room_list::RoomList};
 use crate::components::app::document_title::DocumentTitleUpdater;
 use crate::components::app::freenet_api::connection_manager::control::{
     self as connection_control, AttemptId, ConnectionControl,
@@ -727,56 +726,22 @@ pub fn App() -> Element {
         Stylesheet { href: asset!("/assets/main.css") }
         crate::fonts::LatoFontFaces {}
 
-        // Main chat layout - grid with fixed sidebars and flexible center
+        // FreeTalk: the forum, routed by the URL fragment (`forum::routes`).
+        // River's read-only public-room view (`?room=`) and Discover keep
+        // their full-screen panes.
         div { class: "flex bg-bg overflow-hidden app-root",
-            // On desktop (md+): all three panels always visible
-            // On mobile (<md): only the active panel is shown
-            div {
-                class: {
-                    let is_rooms = *MOBILE_VIEW.read() == MobileView::Rooms;
-                    if is_rooms { "w-full md:w-64 md:flex-shrink-0 flex" } else { "hidden md:w-64 md:flex-shrink-0 md:flex" }
-                },
-                RoomList {}
-            }
-            div {
-                class: {
-                    let is_chat = *MOBILE_VIEW.read() == MobileView::Chat;
-                    if is_chat { "flex-1 flex min-w-0" } else { "hidden md:flex md:flex-1 md:min-w-0" }
-                },
-                if viewing_room {
+            if viewing_room {
+                div { class: "flex flex-1 min-w-0",
                     crate::components::viewed_room::ViewedRoomPane {}
-                } else {
-                    if discover_open {
-                        crate::components::discover::DiscoverPane {}
-                    }
-                    // Stays mounted (hidden) under Discover, so an unsent
-                    // draft survives opening and closing it.
-                    div {
-                        class: if discover_open { "hidden" } else { "flex flex-1 min-w-0" },
-                        Conversation {}
-                    }
                 }
-            }
-            div {
-                // From 768px it follows `MEMBERS_PANEL_OPEN` (automatic: `lg:`
-                // only, so the CSS follows the width); a phone shows it as the
-                // Members view, whatever that setting.
-                class: {
-                    let is_members = *MOBILE_VIEW.read() == MobileView::Members;
-                    let open = *MEMBERS_PANEL_OPEN.read();
-                    match (is_members, open) {
-                        (true, Some(true)) => "w-full md:w-62 md:flex-shrink-0 flex",
-                        (true, None) => "w-full md:w-62 md:flex-shrink-0 flex md:hidden lg:flex",
-                        (true, Some(false)) => "w-full md:w-62 md:flex-shrink-0 flex md:hidden",
-                        (false, Some(true)) => "hidden md:w-62 md:flex-shrink-0 md:flex",
-                        (false, None) => "hidden md:w-62 md:flex-shrink-0 lg:flex",
-                        (false, Some(false)) => "hidden",
-                    }
-                },
-                if viewing_room {
+                div { class: "hidden lg:flex md:w-62 md:flex-shrink-0",
                     crate::components::viewed_room::ViewedMemberList {}
-                } else {
-                    MemberList {}
+                }
+            } else if discover_open {
+                crate::components::discover::DiscoverPane {}
+            } else {
+                div { class: "flex flex-1 min-w-0 flex-col",
+                    Router::<crate::components::forum::routes::Route> {}
                 }
             }
         }

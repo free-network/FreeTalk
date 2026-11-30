@@ -144,5 +144,15 @@ fn main() {
         }
     }
 
+    // FreeTalk routes live in the URL fragment (`#/board/...`): the gateway
+    // serves the app from one path inside a sandboxed iframe.
+    #[cfg(target_arch = "wasm32")]
+    LaunchBuilder::new()
+        .with_cfg(
+            dioxus::web::Config::new()
+                .history(std::rc::Rc::new(dioxus::web::HashHistory::new(false))),
+        )
+        .launch(App);
+    #[cfg(not(target_arch = "wasm32"))]
     launch(App);
 }
