@@ -1,7 +1,7 @@
 //! A Windows `river.exe` that installs itself, the way Freenet's `freenet.exe` does.
 //!
 //! The download is one signed `river.exe`. Run from anywhere but the install folder
-//! (`%LOCALAPPDATA%\Programs\River`), it shows an install screen ([`river_app::self_install`]):
+//! (`%LOCALAPPDATA%\Programs\FreeTalk`), it shows an install screen ([`river_app::self_install`]):
 //! Install copies the program there, adds a Start menu shortcut and an Apps & features entry,
 //! and starts the installed copy; "Run without installing" starts this copy as it is. Nothing
 //! needs administrator rights: every place written is the user's own.
@@ -23,12 +23,12 @@ use river_app::self_install::Kind;
 
 use crate::release::Version;
 
-/// The folder under `%LOCALAPPDATA%` River installs into: `Programs\River`, where Windows puts
+/// The folder under `%LOCALAPPDATA%` River installs into: `Programs\FreeTalk`, where Windows puts
 /// per-user programs.
-pub const INSTALL_SUBDIR: [&str; 2] = ["Programs", "River"];
+pub const INSTALL_SUBDIR: [&str; 2] = ["Programs", "FreeTalk"];
 pub const EXE_NAME: &str = "river.exe";
 /// The registry key Apps & features lists, under `HKEY_CURRENT_USER`.
-pub const UNINSTALL_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\River";
+pub const UNINSTALL_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeTalk";
 pub const PUBLISHER: &str = "Freenet Project Inc";
 pub const INSTALL_FLAG: &str = "--install";
 pub const UNINSTALL_FLAG: &str = "--uninstall";
@@ -40,7 +40,7 @@ pub const FINISH_FLAG: &str = "--uninstall-finish";
 /// runs it on the signed `river.exe`, so the Rust signature check is exercised on a real file.
 pub const CHECK_SIGNER_FLAG: &str = "--check-install-signer";
 /// Set to anything to never show the install screen (scripts, test runs).
-pub const NO_OFFER_ENV: &str = "RIVER_NO_INSTALL_OFFER";
+pub const NO_OFFER_ENV: &str = "FREETALK_NO_INSTALL_OFFER";
 /// A file in River's config folder: the person chose "Run without installing", so the screen is
 /// not shown again until `--install` is given.
 pub const DECLINED_FILE: &str = "install-offer-declined";
@@ -107,7 +107,7 @@ pub fn shortcut_path(app_data: &Path) -> PathBuf {
         "Windows",
         "Start Menu",
         "Programs",
-        "River.lnk",
+        "FreeTalk.lnk",
     ]);
     p
 }
@@ -275,7 +275,7 @@ pub fn uninstall_entry(
         .map_or("", |(dir, _)| dir)
         .to_owned();
     vec![
-        ("DisplayName", text("River")),
+        ("DisplayName", text("FreeTalk")),
         ("DisplayVersion", text(version)),
         ("Publisher", text(PUBLISHER)),
         ("InstallLocation", text(&dir)),
@@ -322,9 +322,9 @@ mod tests {
     }
 
     #[test]
-    fn the_install_folder_is_programs_river_under_local_app_data() {
+    fn the_install_folder_is_programs_freetalk_under_local_app_data() {
         let dir = folded(&install_dir(Path::new(LOCAL)));
-        assert_eq!(dir, r"c:\users\ana\appdata\local\programs\river");
+        assert_eq!(dir, r"c:\users\ana\appdata\local\programs\freetalk");
     }
 
     #[test]
@@ -332,7 +332,7 @@ mod tests {
         let p = folded(&shortcut_path(Path::new(r"C:\Users\Ana\AppData\Roaming")));
         assert_eq!(
             p,
-            r"c:\users\ana\appdata\roaming\microsoft\windows\start menu\programs\river.lnk"
+            r"c:\users\ana\appdata\roaming\microsoft\windows\start menu\programs\freetalk.lnk"
         );
     }
 
@@ -340,12 +340,12 @@ mod tests {
     fn the_install_location_is_recognised_however_the_path_is_spelled() {
         let local = Path::new(LOCAL);
         for exe in [
-            r"C:\Users\Ana\AppData\Local\Programs\River\river.exe",
-            r"c:\users\ana\appdata\local\programs\river\RIVER.EXE",
-            r"C:/Users/Ana/AppData/Local/Programs/River/river.exe",
-            r"\\?\C:\Users\Ana\AppData\Local\Programs\River\river.exe",
+            r"C:\Users\Ana\AppData\Local\Programs\FreeTalk\river.exe",
+            r"c:\users\ana\appdata\local\programs\freetalk\RIVER.EXE",
+            r"C:/Users/Ana/AppData/Local/Programs/FreeTalk/river.exe",
+            r"\\?\C:\Users\Ana\AppData\Local\Programs\FreeTalk\river.exe",
             // A copy the updater renamed aside is still in the folder.
-            r"C:\Users\Ana\AppData\Local\Programs\River\.river-old-1-0.exe",
+            r"C:\Users\Ana\AppData\Local\Programs\FreeTalk\.river-old-1-0.exe",
         ] {
             assert!(is_install_location(Path::new(exe), local), "{exe}");
         }
@@ -356,10 +356,12 @@ mod tests {
         let local = Path::new(LOCAL);
         for exe in [
             r"C:\Users\Ana\Downloads\river.exe",
-            r"C:\Users\Ana\AppData\Local\Programs\River2\river.exe",
-            r"C:\Users\Ana\AppData\Local\Programs\River\sub\river.exe",
+            // River desktop's own install folder is not FreeTalk's.
+            r"C:\Users\Ana\AppData\Local\Programs\River\river.exe",
+            r"C:\Users\Ana\AppData\Local\Programs\FreeTalk2\river.exe",
+            r"C:\Users\Ana\AppData\Local\Programs\FreeTalk\sub\river.exe",
             r"C:\Users\Ana\AppData\Local\Programs\river.exe",
-            r"C:\Users\Bob\AppData\Local\Programs\River\river.exe",
+            r"C:\Users\Bob\AppData\Local\Programs\FreeTalk\river.exe",
             r"C:\Program Files\River\river.exe",
             "river.exe",
             "",
@@ -408,7 +410,7 @@ mod tests {
     #[test]
     fn the_installed_copy_and_cargo_builds_are_not_offered_the_install() {
         assert!(!wanted(
-            r"C:\Users\Ana\AppData\Local\Programs\River\river.exe",
+            r"C:\Users\Ana\AppData\Local\Programs\FreeTalk\river.exe",
             &[],
             false
         ));
@@ -477,8 +479,8 @@ mod tests {
     }
 
     #[test]
-    fn the_apps_and_features_entry_names_river_and_how_to_remove_it() {
-        let exe = Path::new(r"C:\Users\Ana\AppData\Local\Programs\River\river.exe");
+    fn the_apps_and_features_entry_names_freetalk_and_how_to_remove_it() {
+        let exe = Path::new(r"C:\Users\Ana\AppData\Local\Programs\FreeTalk\river.exe");
         let entry = uninstall_entry(exe, "0.1.4", 5_000_001, "20261129");
         let get = |name: &str| {
             entry
@@ -488,24 +490,24 @@ mod tests {
                 .unwrap_or_else(|| panic!("no {name}"))
         };
         let text = |s: &str| Value::Text(s.to_owned());
-        assert_eq!(get("DisplayName"), text("River"));
+        assert_eq!(get("DisplayName"), text("FreeTalk"));
         assert_eq!(get("DisplayVersion"), text("0.1.4"));
         assert_eq!(get("Publisher"), text("Freenet Project Inc"));
         assert_eq!(
             get("InstallLocation"),
-            text(r"C:\Users\Ana\AppData\Local\Programs\River")
+            text(r"C:\Users\Ana\AppData\Local\Programs\FreeTalk")
         );
         assert_eq!(get("DisplayIcon"), text(&exe.to_string_lossy()));
         assert_eq!(
             get("UninstallString"),
-            text(r#""C:\Users\Ana\AppData\Local\Programs\River\river.exe" --uninstall"#)
+            text(r#""C:\Users\Ana\AppData\Local\Programs\FreeTalk\river.exe" --uninstall"#)
         );
         assert_eq!(get("InstallDate"), text("20261129"));
         assert_eq!(get("EstimatedSize"), Value::Number(4883));
         assert_eq!(get("NoModify"), Value::Number(1));
         assert_eq!(get("NoRepair"), Value::Number(1));
         assert!(
-            UNINSTALL_SUBKEY.ends_with(r"CurrentVersion\Uninstall\River"),
+            UNINSTALL_SUBKEY.ends_with(r"CurrentVersion\Uninstall\FreeTalk"),
             "Apps & features reads this key"
         );
     }

@@ -1,5 +1,5 @@
 //! macOS: `UNUserNotificationCenter`, which needs River's signed `.app` bundle (its bundle
-//! identifier is `org.freenet.River`, see `packaging/macos/Info.plist`). Run outside the
+//! identifier is `org.freenet.FreeTalk`, see `packaging/macos/Info.plist`). Run outside the
 //! bundle (`cargo run`) there is no bundle identifier and nothing is shown.
 
 use std::sync::atomic::Ordering;

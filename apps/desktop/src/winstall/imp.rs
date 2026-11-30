@@ -887,7 +887,7 @@ fn start_finisher(me: &Path, dir: &Path, quiet: bool) -> std::io::Result<()> {
     started
 }
 
-const HELPER_PREFIX: &str = "river-uninstall-";
+const HELPER_PREFIX: &str = "freetalk-uninstall-";
 
 /// Delete the uninstall helpers earlier runs left in `temp`. One that is still running cannot
 /// be deleted and stays.
@@ -970,14 +970,14 @@ mod tests {
     fn layout(dir: &Path, name: &str) -> Layout {
         Layout {
             exe: install_dir(dir).join(EXE_NAME),
-            shortcut: dir.join("Start Menu").join("River.lnk"),
-            uninstall_key: format!(r"Software\Freenet\RiverTests\{name}\Uninstall\River"),
+            shortcut: dir.join("Start Menu").join("FreeTalk.lnk"),
+            uninstall_key: format!(r"Software\Freenet\RiverTests\{name}\Uninstall\FreeTalk"),
         }
     }
 
     fn cleanup_key(l: &Layout) {
         let _ = delete_key(&l.uninstall_key);
-        let root = l.uninstall_key.trim_end_matches(r"\Uninstall\River");
+        let root = l.uninstall_key.trim_end_matches(r"\Uninstall\FreeTalk");
         let _ = delete_key(&format!(r"{root}\Uninstall"));
         let _ = delete_key(root);
     }
@@ -994,7 +994,7 @@ mod tests {
         assert_eq!(std::fs::read(&l.exe).unwrap(), b"the program");
         assert_eq!(
             read_text(&l.uninstall_key, "DisplayName").as_deref(),
-            Some("River")
+            Some("FreeTalk")
         );
         assert_eq!(
             read_text(&l.uninstall_key, "DisplayVersion").as_deref(),
@@ -1162,7 +1162,7 @@ mod tests {
         );
         assert_eq!(
             read_text(&l.uninstall_key, "DisplayName").as_deref(),
-            Some("River")
+            Some("FreeTalk")
         );
         remove_install(&l, None).unwrap();
         cleanup_key(&l);
@@ -1210,13 +1210,13 @@ mod tests {
     #[test]
     fn old_uninstall_helpers_are_swept_and_a_running_one_is_left() {
         let tmp = tempfile::tempdir().unwrap();
-        let old = tmp.path().join("river-uninstall-111.exe");
+        let old = tmp.path().join("freetalk-uninstall-111.exe");
         let other = tmp.path().join("something-else.exe");
         std::fs::write(&old, b"x").unwrap();
         std::fs::write(&other, b"x").unwrap();
         // A real running program standing in for a helper that is still going.
         let ping = Path::new(&std::env::var_os("SystemRoot").unwrap()).join(r"System32\PING.EXE");
-        let running = tmp.path().join("river-uninstall-222.exe");
+        let running = tmp.path().join("freetalk-uninstall-222.exe");
         std::fs::copy(&ping, &running).unwrap();
         let mut child = Command::new(&running)
             .args(["-n", "30", "127.0.0.1"])

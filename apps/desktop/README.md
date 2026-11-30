@@ -94,7 +94,7 @@ a VPN, and point River at the local end of the tunnel.
 4. **Join a room.** Choose **Enter invite code**, paste an invite code or link, and press Join room.
    You can also create a room with the plus button.
 
-River saves a few small files in your per-user config directory (on Linux, `~/.config/river`, or `river` under `$XDG_CONFIG_HOME`): the
+River saves a few small files in your per-user config directory (on Linux, `~/.config/freetalk`, or `freetalk` under `$XDG_CONFIG_HOME`): the
 node address you chose, the permission your node granted, and the background settings. Rooms,
 messages and identity are not stored there.
 

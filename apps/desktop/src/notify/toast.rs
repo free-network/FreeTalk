@@ -20,7 +20,7 @@ use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use super::{ACTION_MARK_READ, ACTION_REPLY, Waiters};
 
 /// River's AppUserModelID.
-const APP_ID: &str = "org.freenet.River";
+const APP_ID: &str = "org.freenet.FreeTalk";
 const LOGO: &[u8] = include_bytes!("../../packaging/icons/river.png");
 
 fn wide(s: &str) -> Vec<u16> {
@@ -51,7 +51,9 @@ fn set_string(key: HKEY, name: &str, value: &str) -> Result<(), u32> {
 /// The logo as a file, which a toast's identity can point at, kept in the user's local app
 /// data.
 fn logo_file() -> Option<PathBuf> {
-    let dir = directories::BaseDirs::new()?.data_local_dir().join("River");
+    let dir = directories::BaseDirs::new()?
+        .data_local_dir()
+        .join("FreeTalk");
     let path = dir.join("river-toast.png");
     let current = std::fs::metadata(&path).is_ok_and(|m| m.len() == LOGO.len() as u64);
     if !current {

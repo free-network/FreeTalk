@@ -3,7 +3,7 @@
 #
 #   package-linux.sh <river binary> <version> <output dir>
 #
-# The tarball holds one directory with the binary, org.freenet.River.desktop, a 512 px icon,
+# The tarball holds one directory with the binary, org.freenet.FreeTalk.desktop, a 512 px icon,
 # the licence and a README that says where to copy them. It does not install anything.
 # Run by .github/workflows/release-desktop.yml; also fine to run locally.
 
@@ -38,7 +38,7 @@ DIR="$STAGE/$NAME"
 mkdir -p "$DIR"
 
 install -m 0755 "$BIN" "$DIR/river"
-install -m 0644 "$HERE/linux/org.freenet.River.desktop" "$DIR/org.freenet.River.desktop"
+install -m 0644 "$HERE/linux/org.freenet.FreeTalk.desktop" "$DIR/org.freenet.FreeTalk.desktop"
 install -m 0644 "$HERE/icons/river.png" "$DIR/river.png"
 install -m 0644 "$REPO_ROOT/LICENSE" "$DIR/LICENSE"
 cat > "$DIR/README.txt" <<EOF
@@ -58,7 +58,7 @@ To add River to your applications menu:
 
   mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/512x512/apps
   cp river ~/.local/bin/
-  cp org.freenet.River.desktop ~/.local/share/applications/
+  cp org.freenet.FreeTalk.desktop ~/.local/share/applications/
   cp river.png ~/.local/share/icons/hicolor/512x512/apps/
 
 ~/.local/bin must be on your PATH for the menu entry to start it.

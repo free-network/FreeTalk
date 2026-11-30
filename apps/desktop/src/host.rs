@@ -133,7 +133,8 @@ fn classify_at(answer: Answer) -> NodeProbe {
 /// roaming) config directory: on Windows a roaming profile would copy the grant token to other
 /// machines, where it means nothing.
 pub fn config_local_dir() -> Option<std::path::PathBuf> {
-    directories::ProjectDirs::from("", "Freenet", "River").map(|d| d.config_local_dir().to_owned())
+    directories::ProjectDirs::from("", "Freenet", "FreeTalk")
+        .map(|d| d.config_local_dir().to_owned())
 }
 
 impl NodeHost for DesktopHost {

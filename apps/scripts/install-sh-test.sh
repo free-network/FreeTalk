@@ -44,7 +44,7 @@ make_release() {
     rm -rf "$stage"; mkdir -p "$stage/$name"
     printf '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "river %s"; fi\n' "$v" > "$stage/$name/river"
     chmod 755 "$stage/$name/river"
-    cp "$packaging/linux/org.freenet.River.desktop" "$stage/$name/"
+    cp "$packaging/linux/org.freenet.FreeTalk.desktop" "$stage/$name/"
     cp "$packaging/icons/river.png" "$stage/$name/"
     mkdir -p "$work/www/river-desktop-v$v"
     tar -C "$stage" -czf "$work/www/river-desktop-v$v/$name.tar.gz" "$name"
@@ -76,7 +76,7 @@ home="$work/home1"; mkdir -p "$home"
 run_install "$home" || { cat "$work/out"; fail "install failed"; }
 [[ -x "$home/.local/bin/river" ]] || fail "binary not installed executable"
 [[ "$("$home/.local/bin/river" --version)" == "river 1.2.3" ]] || fail "wrong binary installed"
-desktop="$home/.local/share/applications/org.freenet.River.desktop"
+desktop="$home/.local/share/applications/org.freenet.FreeTalk.desktop"
 [[ -f "$desktop" ]] || fail "desktop entry missing"
 grep -qxF "Exec=\"$home/.local/bin/river\"" "$desktop" || fail "Exec not rewritten to the full path"
 grep -qxF "Icon=river" "$desktop" || fail "Icon line changed"
@@ -151,7 +151,7 @@ grep -q "desktop entry cannot hold" "$work/out" || { cat "$work/out"; fail "unsa
 make_release 2.3.5
 xhome="$work/home-xdg"; mkdir -p "$xhome"
 XDG_DATA_HOME="$work/xdg-data" run_install "$xhome" || { cat "$work/out"; fail "install with XDG_DATA_HOME failed"; }
-[[ -f "$work/xdg-data/applications/org.freenet.River.desktop" ]] || fail "desktop entry not under XDG_DATA_HOME"
+[[ -f "$work/xdg-data/applications/org.freenet.FreeTalk.desktop" ]] || fail "desktop entry not under XDG_DATA_HOME"
 [[ -f "$work/xdg-data/icons/hicolor/512x512/apps/river.png" ]] || fail "icon not under XDG_DATA_HOME"
 [[ ! -e "$xhome/.local/share" ]] || fail "files written under ~/.local/share despite XDG_DATA_HOME"
 if XDG_DATA_HOME="rel/data" run_install "$xhome"; then fail "relative XDG_DATA_HOME accepted"; fi

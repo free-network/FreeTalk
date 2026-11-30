@@ -78,7 +78,7 @@ fn keyrecord_authority() -> Option<keyrecord::Authority> {
 impl DesktopUpdate {
     /// The updater for the running app, or `None` when there is nowhere to keep its state.
     pub fn new() -> Option<Arc<DesktopUpdate>> {
-        let data_dir = directories::ProjectDirs::from("", "Freenet", "River")?
+        let data_dir = directories::ProjectDirs::from("", "Freenet", "FreeTalk")?
             .data_local_dir()
             .to_owned();
         let running = parse_version(env!("CARGO_PKG_VERSION")).ok()?;

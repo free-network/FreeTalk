@@ -155,7 +155,7 @@ fn load_logo(s: &mut RiverApp, waker: rune::Waker) {
 /// corrupt file is not met here.) There is no lock against another River process writing at
 /// the same moment. The crate has no `tracing`, so failures go to stderr as elsewhere in it.
 fn save_pref<T: serde::Serialize + ?Sized>(key: &str, value: &T) {
-    let Some(path) = rune::prefs::Prefs::open("org.freenet.River")
+    let Some(path) = rune::prefs::Prefs::open("org.freenet.FreeTalk")
         .path()
         .map(std::path::Path::to_path_buf)
     else {
@@ -254,7 +254,7 @@ impl RiverApp {
         link: rooms::Link,
         startup: address::Startup,
     ) -> Self {
-        let prefs = rune::prefs::Prefs::open("org.freenet.River");
+        let prefs = rune::prefs::Prefs::open("org.freenet.FreeTalk");
         let node = startup.choice;
         address::set_current(&node.address);
         let waiting = startup.problem.is_some();
@@ -332,7 +332,7 @@ impl RiverApp {
     /// Keep River itself up to date through `updates`. "Update River automatically" is on
     /// unless the person turned it off.
     pub fn with_updates(mut self, updates: UpdateController) -> Self {
-        self.update_prefs = rune::prefs::Prefs::open("org.freenet.River");
+        self.update_prefs = rune::prefs::Prefs::open("org.freenet.FreeTalk");
         let auto = self.update_prefs.get(UPDATE_AUTO_PREF).unwrap_or(true);
         let host = updates.host().clone();
         self.chat.update.version = host.version();
@@ -1446,7 +1446,7 @@ struct PreviewLog;
 impl chat::LogHost for PreviewLog {
     fn log_state(&self) -> chat::LogState {
         chat::LogState::File(std::path::PathBuf::from(
-            r"C:\Users\Ada\AppData\Local\Freenet\River\config\logs\river.log",
+            r"C:\Users\Ada\AppData\Local\Freenet\FreeTalk\config\logs\river.log",
         ))
     }
     fn open_log_folder(&self) -> Result<(), String> {
@@ -1702,7 +1702,7 @@ pub const SCENES: &[Scene] = &[
             self_install::Kind::Fresh,
             "0.1.4",
             self_install::Stage::Failed(
-                "couldn't copy River to C:\\Users\\Ana\\AppData\\Local\\Programs\\River: access is denied".into(),
+                "couldn't copy River to C:\\Users\\Ana\\AppData\\Local\\Programs\\FreeTalk: access is denied".into(),
             ),
         ))
     }),

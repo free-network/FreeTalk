@@ -146,12 +146,16 @@ use state::{Probation, Staged};
 
 use river_app::KeyRecord;
 
-/// Where the manifest lives (the signature is at the same address plus `.sig`). The freenet/web
-/// repository serves `hugo-site/static/river/update/stable/` there through GitHub Pages: HTTPS,
-/// no redirect, cached for about ten minutes, and a deploy publishes the manifest and its
-/// signature together. Overridden by `RIVER_UPDATE_MANIFEST_URL` in debug and `test-hooks`
-/// builds only.
-pub const MANIFEST_URL: &str = "https://freenet.org/river/update/stable/manifest.json";
+/// Where the manifest lives (the signature is at the same address plus `.sig`). Overridden by
+/// `RIVER_UPDATE_MANIFEST_URL` in debug and `test-hooks` builds only.
+///
+/// FreeTalk has no update channel yet, so this names one that cannot exist (`.invalid` never
+/// resolves, RFC 6761) and every update check fails to connect: the updater is inert. River's
+/// channel (`https://freenet.org/river/update/stable/manifest.json`) must not be used, as its
+/// releases would replace FreeTalk with River. Set up FreeTalk's own channel (a manifest host,
+/// its own update key and `update-authority.toml`) and put its address here before releasing
+/// the desktop app.
+pub const MANIFEST_URL: &str = "https://freetalk.invalid/update/stable/manifest.json";
 pub const CHANNEL: &str = "stable";
 
 /// The key this build trusts: `RIVER_UPDATE_PUBKEY_HEX` at build time (64 hex digits, checked

@@ -81,8 +81,8 @@ impl Backend {
             // The icon theme's name for it, which the .desktop file's `Icon=river` installs.
             .icon("river")
             // Lets the shell attribute the notification to River's launcher entry
-            // (org.freenet.River.desktop: name, icon, per-app mute).
-            .hint(Hint::DesktopEntry("org.freenet.River".into()))
+            // (org.freenet.FreeTalk.desktop: name, icon, per-app mute).
+            .hint(Hint::DesktopEntry("org.freenet.FreeTalk".into()))
             .hint(Hint::Category("im.received".into()))
             // The click on the notification itself.
             .action("default", "Open")

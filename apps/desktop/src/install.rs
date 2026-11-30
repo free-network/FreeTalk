@@ -23,7 +23,7 @@ const MAX_BINARY: u64 = 512 * 1024 * 1024;
 /// for. River registers a service only for that copy: a binary at the same path put there by
 /// freenet-core's own installer, or by hand, belongs to whoever put it there.
 fn marker_path() -> Option<PathBuf> {
-    directories::ProjectDirs::from("", "Freenet", "River")
+    directories::ProjectDirs::from("", "Freenet", "FreeTalk")
         .map(|dirs| dirs.data_local_dir().join("installed-freenet"))
 }
 

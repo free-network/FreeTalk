@@ -4,7 +4,7 @@
 #
 # Installs River for the current user, with no root needed:
 #   ~/.local/bin/river                                       the app
-#   ~/.local/share/applications/org.freenet.River.desktop    the menu entry
+#   ~/.local/share/applications/org.freenet.FreeTalk.desktop    the menu entry
 #   ~/.local/share/icons/hicolor/512x512/apps/river.png      its icon
 # ~/.local/bin/river is where the app's self-updater expects to find and replace
 # the binary, so River keeps itself current after this. Running the script again
@@ -247,7 +247,7 @@ main() {
     tar -xzf "$TMP/$TARBALL_NAME" -C "$TMP/unpacked" || die "Could not unpack the tarball."
 
     SRC="$TMP/unpacked/River-$VERSION-linux-x86_64"
-    for f in river org.freenet.River.desktop river.png; do
+    for f in river org.freenet.FreeTalk.desktop river.png; do
         if [ ! -f "$SRC/$f" ] || [ -L "$SRC/$f" ]; then
             die "The tarball is missing $f."
         fi
@@ -277,15 +277,15 @@ main() {
 
     # The menu launcher may not have ~/.local/bin on its PATH, so name the binary
     # by its full path.
-    DESKTOP_TMP="$APP_DIR/.org.freenet.River.desktop.$$"
+    DESKTOP_TMP="$APP_DIR/.org.freenet.FreeTalk.desktop.$$"
     while IFS= read -r line || [ -n "$line" ]; do
         case "$line" in
             Exec=river) printf 'Exec="%s"\n' "$BIN_DIR/river" ;;
             *) printf '%s\n' "$line" ;;
         esac
-    done < "$SRC/org.freenet.River.desktop" > "$DESKTOP_TMP"
+    done < "$SRC/org.freenet.FreeTalk.desktop" > "$DESKTOP_TMP"
     chmod 644 "$DESKTOP_TMP"
-    mv -f "$DESKTOP_TMP" "$APP_DIR/org.freenet.River.desktop"
+    mv -f "$DESKTOP_TMP" "$APP_DIR/org.freenet.FreeTalk.desktop"
 
     ICON_TMP="$ICON_DIR/.river.png.$$"
     cp "$SRC/river.png" "$ICON_TMP"

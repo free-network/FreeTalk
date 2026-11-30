@@ -208,7 +208,7 @@ pub fn plan(saved: &Saved, screens: &[Screen]) -> Plan {
 
 /// The saved place, if there is one.
 pub fn load() -> Option<Saved> {
-    rune::prefs::Prefs::open("org.freenet.River").get::<Saved>(PREF)
+    rune::prefs::Prefs::open("org.freenet.FreeTalk").get::<Saved>(PREF)
 }
 
 /// Keep `saved` for the next start.

@@ -608,7 +608,7 @@ mod linux {
 
     impl ksni::Tray for RiverTray {
         fn id(&self) -> String {
-            "org.freenet.River".into()
+            "org.freenet.FreeTalk".into()
         }
 
         fn title(&self) -> String {
@@ -986,17 +986,17 @@ mod tests {
     /// same id as `StartupWMClass` and the icon the packaging installs.
     #[test]
     fn the_desktop_entry_matches_the_window_app_id() {
-        let entry = include_str!("../packaging/linux/org.freenet.River.desktop");
+        let entry = include_str!("../packaging/linux/org.freenet.FreeTalk.desktop");
         let has = |line: &str| entry.lines().any(|l| l == line);
         assert!(has("Name=River"));
         assert!(has("Icon=river"));
         assert!(has("Exec=river"));
-        assert!(has("StartupWMClass=org.freenet.River"));
+        assert!(has("StartupWMClass=org.freenet.FreeTalk"));
         // Notifications name the same entry, or the shell cannot attribute them to it.
         let xdg = include_str!("notify/xdg.rs");
-        assert!(xdg.contains("Hint::DesktopEntry(\"org.freenet.River\".into())"));
+        assert!(xdg.contains("Hint::DesktopEntry(\"org.freenet.FreeTalk\".into())"));
         let main = include_str!("main.rs");
-        assert!(main.contains("rune::set_app_id(\"org.freenet.River\")"));
+        assert!(main.contains("rune::set_app_id(\"org.freenet.FreeTalk\")"));
     }
 
     fn plain() -> Vec<u8> {

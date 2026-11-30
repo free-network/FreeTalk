@@ -19,11 +19,11 @@ use std::path::{Path, PathBuf};
 pub const BACKGROUND_FLAG: &str = "--background";
 
 /// The name of the autostart entry (the file's stem, the registry value). Intentionally
-/// separate from the app id (org.freenet.River) that the menu entry and the window use: this
+/// separate from the app id (org.freenet.FreeTalk) that the menu entry and the window use: this
 /// file only launches River at login.
-const NAME: &str = "river";
+const NAME: &str = "freetalk";
 /// The LaunchAgent's label, River's bundle identifier.
-const LABEL: &str = "org.freenet.River";
+const LABEL: &str = "org.freenet.FreeTalk";
 
 /// Where and how River's login item is kept on this system.
 pub struct LoginItem {
@@ -387,7 +387,7 @@ mod registry {
     };
 
     const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-    pub const VALUE: &str = "River";
+    pub const VALUE: &str = "FreeTalk";
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -604,7 +604,7 @@ mod tests {
     #[test]
     fn the_launch_agent_runs_at_load_and_escapes_the_path() {
         let text = launch_agent(Path::new("/Applications/R&D <x>/River"));
-        assert!(text.contains("<string>org.freenet.River</string>"));
+        assert!(text.contains("<string>org.freenet.FreeTalk</string>"));
         assert!(text.contains("<string>/Applications/R&amp;D &lt;x&gt;/River</string>"));
         assert!(text.contains("<string>--background</string>"));
         assert!(text.contains("<key>RunAtLoad</key>\n\t<true/>"));
@@ -647,7 +647,7 @@ mod tests {
         item.set(true).unwrap();
         item.exe = here.clone();
         item.refresh();
-        let path = dir.path().join("config/autostart/river.desktop");
+        let path = dir.path().join("config/autostart/freetalk.desktop");
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(entry_target(&text), Some(here.clone()), "{text}");
         // The program exists: the user's edits stay, and another copy does not rewrite it.
@@ -710,16 +710,16 @@ mod tests {
         };
         assert_eq!(
             path("linux"),
-            Some(PathBuf::from("/c/autostart/river.desktop"))
+            Some(PathBuf::from("/c/autostart/freetalk.desktop"))
         );
         assert_eq!(
             path("freebsd"),
-            Some(PathBuf::from("/c/autostart/river.desktop"))
+            Some(PathBuf::from("/c/autostart/freetalk.desktop"))
         );
         assert_eq!(
             path("macos"),
             Some(PathBuf::from(
-                "/h/Library/LaunchAgents/org.freenet.River.plist"
+                "/h/Library/LaunchAgents/org.freenet.FreeTalk.plist"
             ))
         );
         assert_eq!(path("windows"), None);

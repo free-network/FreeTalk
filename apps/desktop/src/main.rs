@@ -271,9 +271,9 @@ fn main() {
         app = app.windowless();
     }
     // The id panels match the window to its .desktop entry by (Wayland app_id, X11 WM_CLASS).
-    // The same id the notifications use; the entry is packaging/linux/org.freenet.River.desktop.
+    // The same id the notifications use; the entry is packaging/linux/org.freenet.FreeTalk.desktop.
     #[cfg(target_os = "linux")]
-    rune::set_app_id("org.freenet.River");
+    rune::set_app_id("org.freenet.FreeTalk");
     // The window opens where it was last, on a display that is still there. Rune lists the
     // displays only to a window factory, so the app is started through one.
     let saved = river_app::window_state::load();
@@ -304,7 +304,7 @@ fn main() {
 /// window. 0 for a usable address, 2 for one that isn't. For scripts, and so the address rules
 /// can be tested through the real binary.
 fn node_check() -> ! {
-    let dirs = directories::ProjectDirs::from("", "Freenet", "River");
+    let dirs = directories::ProjectDirs::from("", "Freenet", "FreeTalk");
     let dir = dirs.as_ref().map(|d| d.config_local_dir().to_owned());
     let startup = NodeChoice::startup(std::env::args_os(), dir.as_deref());
     use std::io::Write;
@@ -329,7 +329,7 @@ fn tell_user(line: &str) {
         let mut note = notify_rust::Notification::new();
         note.appname("River").summary("River").body(line);
         #[cfg(windows)]
-        note.app_id("org.freenet.River");
+        note.app_id("org.freenet.FreeTalk");
         let _ = note.show();
     }
 }

@@ -17,7 +17,7 @@ fn bad_options_do_not_count_as_failed_starts() {
     let dir = std::env::temp_dir().join(format!("river-start-count-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let data = dir.join("data");
-    let state_dir = data.join("river");
+    let state_dir = data.join("freetalk");
     std::fs::create_dir_all(&state_dir).unwrap();
     let version = env!("CARGO_PKG_VERSION");
     let install = dir.join("river-installed");

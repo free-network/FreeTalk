@@ -85,3 +85,21 @@ Routes are hash routes (`ui/src/components/forum/routes.rs`):
   so they rebase cleanly. Prefer new files over edits to River's files.
 - Never `git add -A`, `.` or `-u`: they pick up rebuilt WASM, which re-keys
   the contract and delegate. Add files by name (`.claude/rules/wasm-safety.md`).
+
+## Desktop app
+
+The desktop app (`apps/`) has an install identity of its own, so it can sit
+beside River desktop: app id `org.freenet.FreeTalk` (Wayland app_id, desktop
+entry, notifications, macOS bundle identifier, LaunchAgent), config and data
+folder `Freenet/FreeTalk` (logs, settings, grant, single-instance lock), and on
+Windows `%LOCALAPPDATA%\Programs\FreeTalk`, `FreeTalk.lnk`, the `FreeTalk`
+Uninstall and start-at-login entries and `FREETALK_NO_INSTALL_OFFER`. The crate
+and binary names (`river-desktop`, `river`, `river.exe`) stay River's.
+
+**It has no update channel yet.** `MANIFEST_URL` in
+`apps/desktop/src/update/mod.rs` points at `freetalk.invalid`, so every update
+check fails and the updater is inert. Before releasing the desktop app, set up
+FreeTalk's own channel (manifest host, update key, `update-authority.toml`),
+point `MANIFEST_URL` at it, and redo `apps/desktop/packaging/install.sh`, which
+still installs River's releases. River's channel must never be used: its
+releases would replace FreeTalk with River.
