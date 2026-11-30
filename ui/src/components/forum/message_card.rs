@@ -90,6 +90,32 @@ pub fn DeleteConfirm(pending: Signal<Option<MessageId>>) -> Element {
     }
 }
 
+/// Whether an edit can be saved: it changed something, has content, and
+/// fits the board's limits (FreeTalk's `MessageEditForm`).
+pub fn edit_can_save(
+    title: &str,
+    text: &str,
+    orig_title: &str,
+    orig_text: &str,
+    max_title: usize,
+    max_text: usize,
+) -> bool {
+    !text.is_empty()
+        && title.len() <= max_title
+        && text.len() <= max_text
+        && (title != orig_title || text != orig_text)
+}
+
+/// The key that saves an edit: Ctrl+Enter (or Cmd+Enter) on posts, Enter on
+/// replies, where Shift+Enter makes a newline.
+fn saves_on_enter(style: CardStyle, modifiers: &Modifiers) -> bool {
+    if style == CardStyle::Reply {
+        !modifiers.shift()
+    } else {
+        modifiers.ctrl() || modifiers.meta()
+    }
+}
+
 #[component]
 pub fn MessageCard(
     board: BoardView,
@@ -151,6 +177,24 @@ pub fn MessageCard(
         || board.admins.contains(&author_id);
     let border = thread_line_style(msg.author_hue, &author_id);
     let can_act = board.can_act();
+    let (max_title, max_text) = (board.max_title_size, board.max_message_size);
+    let save = {
+        let id = id.clone();
+        move || {
+            let sent = super::edit_post(
+                id.clone(),
+                edit_title.peek().clone(),
+                edit_text.peek().clone(),
+            );
+            match sent {
+                Ok(()) => {
+                    action_error.set(None);
+                    editing.set(false);
+                }
+                Err(err) => action_error.set(Some(format!("Failed to save: {err}"))),
+            }
+        }
+    };
 
     let mut sorted_reactions: Vec<_> = msg.reactions.iter().collect();
     sorted_reactions.sort_by_key(|(e, _)| e.as_str());
@@ -178,51 +222,95 @@ pub fn MessageCard(
             }
         }
         if *editing.read() {
-            div { class: "space-y-2",
-                input {
-                    "data-testid": "forum-edit-title",
-                    class: "w-full px-3 py-2 rounded-lg bg-surface border border-border text-text",
-                    placeholder: "Title (optional)",
-                    maxlength: board.max_title_size as i64,
-                    value: "{edit_title}",
-                    onclick: move |e| e.stop_propagation(),
-                    oninput: move |e| edit_title.set(e.value().replace(['\n', '\r'], "")),
+            div {
+                "data-testid": "forum-edit-form",
+                class: "space-y-3",
+                // A click inside the form must not open the post (list cards).
+                onclick: move |e| e.stop_propagation(),
+                div { class: "space-y-1",
+                    div { class: "flex items-center justify-between",
+                        span { class: "text-xs text-text-muted", "Title (optional)" }
+                        span {
+                            "data-testid": "forum-edit-title-count",
+                            class: if edit_title.read().len() > max_title { "text-xs text-red-400" } else { "text-xs text-text-muted" },
+                            "{edit_title.read().len()}/{max_title}"
+                        }
+                    }
+                    input {
+                        "data-testid": "forum-edit-title",
+                        r#type: "text",
+                        class: "w-full px-3 py-2 rounded-lg bg-surface border border-border text-text",
+                        placeholder: "Title (optional)",
+                        maxlength: max_title as i64,
+                        value: "{edit_title}",
+                        oninput: move |e| edit_title.set(e.value().replace(['\n', '\r'], "")),
+                        onkeydown: move |e: KeyboardEvent| {
+                            if e.key() == Key::Escape {
+                                editing.set(false);
+                            }
+                        },
+                    }
                 }
-                textarea {
-                    "data-testid": "forum-edit-text",
-                    class: "w-full px-3 py-2 rounded-lg bg-surface border border-border text-text min-h-[100px]",
-                    value: "{edit_text}",
-                    onclick: move |e| e.stop_propagation(),
-                    oninput: move |e| edit_text.set(e.value()),
+                div { class: "space-y-1",
+                    div { class: "flex items-center justify-between",
+                        span { class: "text-xs text-text-muted", "Content" }
+                        span {
+                            "data-testid": "forum-edit-text-count",
+                            class: if edit_text.read().len() > max_text { "text-xs text-red-400" } else { "text-xs text-text-muted" },
+                            "{edit_text.read().len()}/{max_text}"
+                        }
+                    }
+                    textarea {
+                        "data-testid": "forum-edit-text",
+                        class: "w-full px-3 py-2 rounded-lg bg-surface border border-border text-text resize-y min-h-[100px]",
+                        value: "{edit_text}",
+                        onmounted: move |cx| {
+                            let element = cx.data();
+                            crate::util::safe_spawn_local(async move {
+                                let _ = element.set_focus(true).await;
+                            });
+                        },
+                        oninput: move |e| edit_text.set(e.value()),
+                        onkeydown: {
+                            let mut save = save.clone();
+                            let (orig_title, orig_text) = (msg.title.clone(), msg.text.clone());
+                            move |e: KeyboardEvent| {
+                                if e.key() == Key::Escape {
+                                    editing.set(false);
+                                } else if e.key() == Key::Enter && saves_on_enter(style, &e.modifiers()) {
+                                    e.prevent_default();
+                                    let (t, x) = (edit_title.peek().clone(), edit_text.peek().clone());
+                                    if edit_can_save(&t, &x, &orig_title, &orig_text, max_title, max_text) {
+                                        save();
+                                    } else if t == orig_title && x == orig_text {
+                                        editing.set(false);
+                                    }
+                                }
+                            }
+                        },
+                    }
                 }
                 div { class: "flex gap-2",
                     button {
                         "data-testid": "forum-edit-cancel",
                         class: "px-3 py-1 rounded bg-surface hover:bg-surface-hover text-text",
-                        onclick: move |e| {
-                            e.stop_propagation();
-                            editing.set(false);
-                        },
+                        onclick: move |_| editing.set(false),
                         "Cancel"
                     }
                     button {
                         "data-testid": "forum-edit-save",
-                        class: "px-3 py-1 rounded bg-accent text-white disabled:opacity-50",
-                        disabled: edit_text.read().is_empty()
-                            || edit_title.read().len() > board.max_title_size
-                            || edit_text.read().len() > board.max_message_size,
+                        class: "px-3 py-1 rounded bg-accent text-white disabled:opacity-50 disabled:cursor-not-allowed",
+                        disabled: !edit_can_save(
+                            &edit_title.read(),
+                            &edit_text.read(),
+                            &msg.title,
+                            &msg.text,
+                            max_title,
+                            max_text,
+                        ),
                         onclick: {
-                            let id = id.clone();
-                            move |e: MouseEvent| {
-                                e.stop_propagation();
-                                match super::edit_post(id.clone(), edit_title(), edit_text()) {
-                                    Ok(()) => {
-                                        action_error.set(None);
-                                        editing.set(false);
-                                    }
-                                    Err(err) => action_error.set(Some(format!("Failed to save: {err}"))),
-                                }
-                            }
+                            let mut save = save.clone();
+                            move |_| save()
                         },
                         "Save"
                     }
@@ -430,6 +518,23 @@ mod tests {
         assert_eq!(
             super::thread_line_style(None, &b),
             "border-color: hsl(15, 65%, 55%);"
+        );
+    }
+
+    #[test]
+    fn edits_save_only_when_changed_and_within_limits() {
+        use super::edit_can_save;
+        assert!(!edit_can_save("t", "x", "t", "x", 10, 10), "unchanged");
+        assert!(edit_can_save("t2", "x", "t", "x", 10, 10), "title changed");
+        assert!(edit_can_save("t", "y", "t", "x", 10, 10), "text changed");
+        assert!(!edit_can_save("t", "", "t", "x", 10, 10), "empty");
+        assert!(
+            !edit_can_save("t", "toolong", "t", "x", 10, 3),
+            "over text limit"
+        );
+        assert!(
+            !edit_can_save("toolong", "x", "t", "x", 3, 10),
+            "over title limit"
         );
     }
 
