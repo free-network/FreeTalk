@@ -520,12 +520,17 @@ fn build_content_body(
     guard_message_size(state, content)
 }
 
-/// Refuse a post title longer than the room's `max_title_size` (in bytes).
+/// Refuse a post title longer than the room's `max_title_size` (in bytes),
+/// or holding a line break.
 ///
-/// The limit is client-enforced (the contract only bounds the whole body by
-/// `max_message_size`), so riverctl checks it the way the UI's composer does
-/// rather than publishing a title other clients would consider oversized.
+/// The room contract skips a public post that breaks either rule, so
+/// riverctl refuses it here rather than publishing a post no peer keeps.
+/// Private posts are checked too: the contract cannot read their titles,
+/// but clients hold them to the same rule.
 pub fn guard_title_size(state: &ChatRoomStateV1, title: &str) -> Result<(), String> {
+    if title.contains(['\n', '\r']) {
+        return Err("title must not contain a line break".to_string());
+    }
     let max = state.configuration.configuration.effective_max_title_size();
     if title.len() > max {
         return Err(format!(

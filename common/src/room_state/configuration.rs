@@ -320,7 +320,9 @@ pub struct Configuration {
     /// FreeTalk: owner-tunable limit on post titles, in bytes. `None` reads as
     /// [`DEFAULT_MAX_TITLE_SIZE`]; same byte-neutral `Option` +
     /// `skip_serializing_if`, appended-last pattern as `max_direct_messages`.
-    /// Enforced by clients (titles already count toward `max_message_size`).
+    /// Enforced by the contract (`MessagesV1::apply_delta` skips and drops a
+    /// public text or reply message whose title is longer, or holds `\n` or
+    /// `\r`) and by clients before sending. `Some(0)` fails the value check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_title_size: Option<usize>,
 }
@@ -464,6 +466,7 @@ impl Configuration {
             ("max_room_name", c.max_room_name),
             ("max_room_description", c.max_room_description),
             ("max_direct_messages", c.max_direct_messages.unwrap_or(1)),
+            ("max_title_size", c.max_title_size.unwrap_or(1)),
         ] {
             if value == 0 {
                 return Err(format!("Invalid configuration values: {name} is 0"));

@@ -235,6 +235,10 @@ impl ComposableState for MessagesV1 {
     ) -> Result<(), String> {
         let max_recent_messages = parent_state.configuration.configuration.max_recent_messages;
         let max_message_size = parent_state.configuration.configuration.max_message_size;
+        let max_title_size = parent_state
+            .configuration
+            .configuration
+            .effective_max_title_size();
 
         // A new message is kept only if its signature verifies against its
         // author's key: the owner's for the owner, otherwise the member's in
@@ -318,6 +322,7 @@ impl ComposableState for MessagesV1 {
                 .iter()
                 .filter(|msg| !held_ids.contains(&msg.id()))
                 .filter(|msg| in_delta.insert(crate::util::record_digest(*msg)))
+                .filter(|msg| within_content_limits(msg, max_message_size, max_title_size))
                 .filter(|msg| signed_by_author(msg))
                 .filter(|msg| admissible_in_room(msg, parent_state))
                 .collect();
@@ -331,10 +336,10 @@ impl ComposableState for MessagesV1 {
         self.messages
             .retain(|m| seen.insert(crate::util::record_digest(m)));
 
-        // Always enforce message constraints
-        // Ensure there are no messages over the size limit
+        // Always enforce message constraints: the size and title limits,
+        // by the same rule as for arrivals above.
         self.messages
-            .retain(|m| m.message.content.content_len() <= max_message_size);
+            .retain(|m| within_content_limits(m, max_message_size, max_title_size));
 
         // Ensure all messages are signed by a valid member or the room owner, remove if not
         self.messages.retain(|m| has_author_key(&m.message.author));
@@ -385,6 +390,46 @@ impl ComposableState for MessagesV1 {
 /// post-rotation messages is enforced at the SENDER, which encrypts with the
 /// newest secret it has. The version check stops a message citing a version
 /// that has no owner-signed record.
+/// The content limits a message must meet to be admitted: at most
+/// `max_message_size` bytes of content and, for a PUBLIC text or reply
+/// message, a title of at most `max_title_size` bytes with no `\n` or `\r`
+/// (FreeTalk's title rule). A message that fails is skipped on arrival and
+/// dropped where held, never an `Err` (merge-laws.md).
+///
+/// The size check runs first, so the title decode only ever reads content
+/// the room admits by size; ciborium decodes from the slice without
+/// preallocating declared lengths, so hostile CBOR costs at most a pass over
+/// those bytes. Content that does not decode counts as untitled: the title
+/// rule is not a content-validity rule, and an undecodable body was admitted
+/// before it. A private message's title is encrypted and cannot be checked.
+fn within_content_limits(
+    msg: &AuthorizedMessageV1,
+    max_message_size: usize,
+    max_title_size: usize,
+) -> bool {
+    use crate::room_state::content::{
+        ReplyContentV1, TextContentV1, CONTENT_TYPE_REPLY, CONTENT_TYPE_TEXT,
+    };
+    if msg.message.content.content_len() > max_message_size {
+        return false;
+    }
+    let RoomMessageBody::Public {
+        content_type, data, ..
+    } = &msg.message.content
+    else {
+        return true;
+    };
+    let title = match *content_type {
+        CONTENT_TYPE_TEXT => TextContentV1::decode(data).map(|c| c.title),
+        CONTENT_TYPE_REPLY => ReplyContentV1::decode(data).map(|c| c.title),
+        _ => return true,
+    };
+    match title {
+        Ok(title) => title.len() <= max_title_size && !title.contains(['\n', '\r']),
+        Err(_) => true,
+    }
+}
+
 fn admissible_in_room(msg: &AuthorizedMessageV1, room: &ChatRoomStateV1) -> bool {
     if room.configuration.configuration.privacy_mode != PrivacyMode::Private {
         return true;
