@@ -22,7 +22,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TOML_PATH="pointer-records.toml"
-WEB_CONTAINER_KEY="raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv"
+WEB_CONTAINER_KEY="Dr6q4B1SQYXSzMNdf8Z9pjqZayagAVQuBwNeDcCYF243"
 
 cd "$REPO_ROOT"
 

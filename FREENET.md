@@ -14,7 +14,7 @@ This file enumerates the Freenet contracts and delegates published from this rep
 ### web-container-contract
 - **Purpose:** Serves the compiled River UI (the Dioxus web app) as a Freenet contract asset — this is what a browser loads when it opens River.
 - **Source:** [`contracts/web-container-contract/`](contracts/web-container-contract/)
-- **Deployed key:** `raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv` (fixed — one instance, republished in place on every UI release via a monotonically-versioned author-signed update, never re-keyed for a UI-only change).
+- **Deployed key:** `Dr6q4B1SQYXSzMNdf8Z9pjqZayagAVQuBwNeDcCYF243`, FreeTalk's web app (fixed — one instance, republished in place by `deploy-tool deploy` with a monotonically-versioned update signed by deploy-tool's key in `~/.config/freetalk/`). River's own is `raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv`.
 - Not vendored elsewhere as source — other Freenet apps that need a web-container contract reuse the compiled `web_container_contract.wasm` artifact directly rather than depending on this crate (see ghostkeys and Atlas, which both do this).
 
 ## Delegates

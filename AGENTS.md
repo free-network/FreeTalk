@@ -107,7 +107,7 @@ Freenet share links in message text render as links to the reader's own node. `u
 
 | Surface | Goes to | How |
 |---|---|---|
-| River UI | Freenet, contract `raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv` | Run the Playwright suite, then `cargo make publish-river` (`river-publish.md`) |
+| FreeTalk UI | Freenet, contract `Dr6q4B1SQYXSzMNdf8Z9pjqZayagAVQuBwNeDcCYF243` | Run the Playwright suite, then `deploy-tool deploy` (`FREETALK.md`) |
 | riverctl | crates.io and a GitHub release | Bump `cli/Cargo.toml`, merge, push a `riverctl-v<version>` tag; `release-riverctl.yml` publishes. Never wire UI publishing into that workflow |
 | Desktop app | GitHub release (draft) | Push a `river-desktop-v<version>` tag (`desktop-release.md`) |
 
@@ -116,7 +116,7 @@ Freenet share links in message text render as links to the reader's own node. `u
 Check what is live:
 
 ```bash
-curl -s http://127.0.0.1:7509/v1/contract/web/raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv/ | grep -o 'Built: [^<]*' | head -1
+curl -s http://127.0.0.1:7509/v1/contract/web/Dr6q4B1SQYXSzMNdf8Z9pjqZayagAVQuBwNeDcCYF243/ | grep -o 'Built: [^<]*' | head -1
 ```
 
 ## PRs

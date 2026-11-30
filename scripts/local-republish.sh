@@ -69,7 +69,7 @@ if [ "$SKIP_BUILD" = false ]; then
 
     # Set base_path for test contract so assets resolve correctly
     DIOXUS_TOML="ui/Dioxus.toml"
-    PROD_ID="raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv"
+    PROD_ID="Dr6q4B1SQYXSzMNdf8Z9pjqZayagAVQuBwNeDcCYF243"
 
     if [ -n "$CONTRACT_ID" ]; then
         BASE_PATH="v1/contract/web/${CONTRACT_ID}"

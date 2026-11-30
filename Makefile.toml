@@ -568,7 +568,7 @@ dependencies = [
 ]
 script = '''
 set -e
-PROD_ID="raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv"
+PROD_ID="Dr6q4B1SQYXSzMNdf8Z9pjqZayagAVQuBwNeDcCYF243"
 TOOL="target/native/x86_64-unknown-linux-gnu/${BUILD_PROFILE}/web-container-tool"
 DIOXUS_TOML="ui/Dioxus.toml"
 

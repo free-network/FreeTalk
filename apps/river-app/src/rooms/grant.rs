@@ -20,8 +20,8 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// The web container contract id of the River web app whose identity River asks for.
-pub const RIVER_WEB_APP: &str = "raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv";
+/// The web container contract id of the FreeTalk web app whose identity the desktop app asks for.
+pub const RIVER_WEB_APP: &str = "Dr6q4B1SQYXSzMNdf8Z9pjqZayagAVQuBwNeDcCYF243";
 
 /// The name the approval page shows (labelled there as unverified).
 pub const CLIENT_NAME: &str = "River desktop app";
