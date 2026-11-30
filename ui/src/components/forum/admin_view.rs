@@ -174,6 +174,7 @@ pub fn AdminView() -> Element {
                         "Only the board owner can add or remove admins."
                     }
                 }
+                super::index_panel::IndexPanel {}
             }
         }
     }
