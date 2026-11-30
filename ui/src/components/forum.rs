@@ -22,6 +22,7 @@ pub mod members_view;
 pub mod message_card;
 pub mod posts_view;
 pub mod public_board;
+pub mod render;
 pub mod routes;
 pub mod top_bar;
 

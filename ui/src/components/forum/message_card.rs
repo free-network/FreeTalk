@@ -4,7 +4,6 @@ use super::{BoardView, ForumMessage};
 use crate::components::app::MEMBER_INFO_MODAL;
 use crate::components::conversation::avatar;
 use crate::components::conversation::emoji_picker::FREQUENT_EMOJIS;
-use crate::components::conversation::markdown::message_to_html;
 use dioxus::prelude::*;
 use river_core::room_state::message::MessageId;
 
@@ -250,7 +249,7 @@ pub fn MessageCard(
     } else {
         (msg.text.clone(), false)
     };
-    let html = message_to_html(&shown);
+    let html = super::render::post_to_html(&shown);
     let title = if style == CardStyle::Summary {
         truncate(&msg.title, 1, 48).0
     } else {
