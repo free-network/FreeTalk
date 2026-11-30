@@ -77,6 +77,35 @@ Routes are hash routes (`ui/src/components/forum/routes.rs`):
 | `#/board/<id>/events` | Latest events: the board's message history as River shows it, read-only |
 | `#/board/<id>/admin` | Board administration |
 
+More routes, for what this device holds:
+
+| Route | View |
+|---|---|
+| `#/search`, `#/board/<id>/search` | Search posts, replies and categories on this device, with filters |
+| `#/drafts` | Saved composer drafts, to resume or discard |
+| `#/notifications` | What is new for you, per-board notification modes and followed categories |
+
+## Local storage
+
+FreeTalk keeps a few records in the browser (`ui/src/components/forum/store.rs`).
+Each key is `freetalk:<name>:v<n>` and holds one JSON value of at most 512 KiB;
+each record bounds itself well below that. In the Freenet gateway's sandboxed
+iframe `localStorage` throws (an opaque origin), so there they live in memory
+for the page's lifetime and do not survive a reload.
+
+| Key | Holds | Bound | Code |
+|---|---|---|---|
+| `freetalk:drafts:v1` | Composer drafts, one per board and target (board root, category, post or reply answered): title, text, time | 50 drafts, 32 KiB of title and of text each | `forum/drafts.rs` |
+| `freetalk:read:v1` | Read marks per board: a floor (read up to here) and per-thread read times | 32 boards, 300 threads each | `forum/unread.rs` |
+| `freetalk:notify:v1` | Followed categories per board | 256 in all | `forum/notify.rs` |
+
+Not stored: the feedback layer's action outcomes (`forum/feedback.rs`) live in
+memory, like River's outbox. The per-board notification mode is River's
+(`rooms_meta` in the chat delegate, synced across your devices).
+
+Example data seeds each record (`forum/local_examples.rs`) for the example
+board and the sample board; seeding never overwrites what is stored.
+
 ## Patchset workflow
 
 - Branch `freetalk` sits on top of River `main`. To update, fetch River and

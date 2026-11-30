@@ -497,6 +497,41 @@ the UI sends a room action for a message the room does not hold (the index
 edit applies, the delete does nothing); an index whose heads exceed 64
 stops this client's writes until folds exist.
 
+## Phase 1b decisions
+
+Phase 1b (drafts, search, unread, notifications, the feedback layer and the
+build identity) is UI-only and browser-local; nothing under `common/`,
+`contracts/`, `delegates/` or `freetalk/` changed, so no WASM moved. The
+records and their storage keys are in FREETALK.md, "Local storage".
+
+- **Storage.** `localStorage` under `freetalk:*`, JSON, each record bounded.
+  The gateway's sandboxed iframe has no `localStorage`, so there drafts,
+  read marks and follows last only for the page's lifetime. Persisting them
+  through the chat delegate (its generic key store, which needs no delegate
+  change) is the follow-up.
+- **Unread** keeps River's one marker per room for what River counts (board
+  list badges, the tab title, River's notifications) and adds FreeTalk's own
+  marks beside it: a floor per board, started at River's marker the first
+  time the forum shows the board, plus a read time per thread. Messages are
+  compared by their senders' claimed (clamped) times: a display hint only.
+- **Notifications** reuse River's per-board mode (All, Mentions & replies,
+  Muted, stored and synced by River) and River's browser notifications.
+  FreeTalk adds followed categories, which notify in Mentions & replies mode
+  too (one guarded call in River's gate), and a list (`#/notifications`)
+  whose items are the unread messages the mode lets through, so reading a
+  thread clears them. Nothing logs message text.
+- **Feedback layer.** Every forum action is a record that follows River's
+  outbox entry (signing, failed), then the board (sent), then the node:
+  confirmed when an `UpdateResponse` summary, a GET state or an update
+  notification lists the message ids (three non-consuming calls in River's
+  response handlers). Board index writes follow the index's anti-entropy
+  (`IndexSync`). Failures toast with Retry; a failed post stays visible where
+  it will land. Boards that never sync (local boards, `no-sync` builds) end
+  in "kept on this device only". Records are memory only, like the outbox.
+- **Build identity** is the commit, build time, web app contract and the
+  code hashes of the embedded room contract, chat delegate and board index
+  (with its protocol), in About from the status bar.
+
 ## Open questions
 
 - **Freenet retention and size limits** for the index, segments and files.
