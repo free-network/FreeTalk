@@ -158,6 +158,7 @@ pub fn TopBar() -> Element {
                         div { class: "fixed inset-0 z-10", onclick: move |_| menu_open.set(false) }
                         div { class: "absolute right-0 top-full mt-2 bg-panel shadow-lg rounded-xl z-20 min-w-48 flex flex-col gap-1 p-2",
                             {links}
+                            Link { to: Route::Drafts {}, class: nav_link, "data-testid": "forum-menu-drafts-link", onclick: move |_| menu_open.set(false), "📝 " DraftsLabel {} }
                         }
                     }
                 }
@@ -239,6 +240,17 @@ fn DmInbox() -> Element {
                     }
                 }
             }
+        }
+    }
+}
+
+/// "Drafts (N)" (forum::drafts).
+#[component]
+pub fn DraftsLabel() -> Element {
+    let n = super::drafts::drafts_snapshot().len();
+    rsx! {
+        span { "data-testid": "drafts-count", "data-count": "{n}",
+            if n == 0 { "Drafts" } else { "Drafts ({n})" }
         }
     }
 }

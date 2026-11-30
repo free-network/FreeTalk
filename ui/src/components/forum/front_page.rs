@@ -246,6 +246,10 @@ pub fn FrontPage() -> Element {
                         {line_icon(SEARCH_ICON_PATH, 16)}
                         span { "Search" }
                     }
+                    Link { to: super::routes::Route::Drafts {}, class: ACTION, "data-testid": "front-page-drafts",
+                        span { "📝" }
+                        super::top_bar::DraftsLabel {}
+                    }
                 }
             }
         }

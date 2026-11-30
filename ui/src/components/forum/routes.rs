@@ -44,6 +44,9 @@ pub enum Route {
         BoardSearch { board_id: String },
         #[route("/search")]
         Search {},
+        // Saved drafts (forum::drafts).
+        #[route("/drafts")]
+        Drafts {},
         #[route("/:..route")]
         NotFound { route: Vec<String> },
 }
@@ -359,6 +362,11 @@ fn BoardSearch(board_id: String) -> Element {
 #[component]
 fn Search() -> Element {
     rsx! { super::search::SearchView {} }
+}
+
+#[component]
+fn Drafts() -> Element {
+    rsx! { super::drafts::DraftsView {} }
 }
 
 #[component]

@@ -39,10 +39,31 @@ pub fn ComposeModal() -> Element {
     let mut preview = use_signal(|| false);
     let route = use_route::<super::routes::Route>();
 
-    // Quotes (forum::quote) arrive through COMPOSE_INSERT: appended to the
-    // draft, then cleared here, synchronously (dioxus-signal-safety.md).
+    // The slot (board, target) whose draft the fields hold (forum::drafts).
+    let mut loaded = use_signal(|| None::<(String, Option<String>)>);
+
+    // Opening the composer for a target loads that target's saved draft;
+    // then quotes (forum::quote) arriving through COMPOSE_INSERT are
+    // appended to it and cleared here, synchronously
+    // (dioxus-signal-safety.md). One effect, so the load always comes first.
     use_effect(move || {
         crate::util::signal_guard::anchor();
+        let open = match COMPOSE.try_read() {
+            Ok(c) => c.clone(),
+            Err(_) => {
+                crate::util::signal_guard::schedule_nudge();
+                return;
+            }
+        };
+        let board = match crate::components::app::CURRENT_ROOM.try_read() {
+            Ok(c) => c
+                .owner_key
+                .map(|k| bs58::encode(k.as_bytes()).into_string()),
+            Err(_) => {
+                crate::util::signal_guard::schedule_nudge();
+                return;
+            }
+        };
         let insert = match super::quote::COMPOSE_INSERT.try_read() {
             Ok(i) => i.clone(),
             Err(_) => {
@@ -50,11 +71,35 @@ pub fn ComposeModal() -> Element {
                 return;
             }
         };
+        let slot = match (open, board) {
+            (Some(target), Some(board)) => Some((board, target.as_ref().map(super::id_string))),
+            _ => None,
+        };
+        if slot.is_some() && *loaded.peek() != slot {
+            let saved = slot.as_ref().and_then(|(b, t)| {
+                super::drafts::find(&super::drafts::DRAFTS.peek(), b, t.as_deref()).cloned()
+            });
+            title.set(saved.as_ref().map(|d| d.title.clone()).unwrap_or_default());
+            text.set(saved.map(|d| d.text).unwrap_or_default());
+            preview.set(false);
+            loaded.set(slot);
+        }
         let Some(insert) = insert else { return };
         *super::quote::COMPOSE_INSERT.write() = None;
         let draft = text.peek().clone();
         text.set(super::quote::append_to_draft(&draft, &insert));
         preview.set(false);
+    });
+
+    // Whatever changes the fields (typing, the toolbar, an emoji, a quote)
+    // keeps the loaded slot's draft; emptied fields drop it.
+    use_effect(move || {
+        let (t, x) = (title.read().clone(), text.read().clone());
+        let Some((board, target)) = loaded.peek().clone() else {
+            return;
+        };
+        let target = target.as_deref().and_then(super::parse_id);
+        super::drafts::save_draft(board, target, t, x, String::new());
     });
 
     crate::util::signal_guard::anchor();
@@ -114,12 +159,15 @@ pub fn ComposeModal() -> Element {
         None => "New post".to_string(),
     };
     let (max_title, max_text) = (board.max_title_size, board.max_message_size);
+    let board_id = board.board_id();
+    let has_draft = !title.read().trim().is_empty() || !text.read().trim().is_empty();
     let mut close = move || {
         error.set(None);
         crate::util::defer(|| *COMPOSE.write() = None);
     };
     let mut send = {
         let target = target.clone();
+        let board_id = board_id.clone();
         move || {
             let body = text.peek().clone();
             // The same limits that disable Send: Ctrl+Enter skips the button,
@@ -133,6 +181,10 @@ pub fn ComposeModal() -> Element {
                     title.set(String::new());
                     text.set(String::new());
                     error.set(None);
+                    super::drafts::discard_draft(
+                        board_id.clone(),
+                        target.as_ref().map(super::id_string),
+                    );
                     close();
                 }
                 Err(e) => error.set(Some(format!("Failed to send: {e}"))),
@@ -177,9 +229,20 @@ pub fn ComposeModal() -> Element {
                                 r#type: "button",
                                 class: "text-text-muted hover:text-text flex-shrink-0",
                                 title: "Cancel reply",
-                                onclick: move |_| {
-                                    let into = viewed_category.clone();
-                                    crate::util::defer(move || *COMPOSE.write() = Some(into));
+                                onclick: {
+                                    let (board_id, from) = (board_id.clone(), target.as_ref().map(super::id_string));
+                                    move |_| {
+                                        let into = viewed_category.clone();
+                                        let (board_id, from) = (board_id.clone(), from.clone());
+                                        crate::util::defer(move || {
+                                            super::drafts::move_draft_now(
+                                                &board_id,
+                                                from,
+                                                into.as_ref().map(super::id_string),
+                                            );
+                                            *COMPOSE.write() = Some(into);
+                                        });
+                                    }
                                 },
                                 "\u{00d7}"
                             }
@@ -325,7 +388,26 @@ pub fn ComposeModal() -> Element {
                         e.prevent_default();
                         send2();
                     },
-                    span { class: "text-xs text-text-muted", "Press Ctrl+Enter to send" }
+                    div { class: "flex items-center gap-3",
+                        span { class: "text-xs text-text-muted hidden sm:inline", "Press Ctrl+Enter to send" }
+                        if has_draft {
+                            span { "data-testid": "compose-draft-status", class: "text-xs text-text-muted", "Draft saved" }
+                            button {
+                                "data-testid": "compose-discard-draft",
+                                r#type: "button",
+                                class: "text-xs text-text-muted hover:text-red-500 underline",
+                                onclick: {
+                                    let (board_id, slot) = (board_id.clone(), target.as_ref().map(super::id_string));
+                                    move |_| {
+                                        title.set(String::new());
+                                        text.set(String::new());
+                                        super::drafts::discard_draft(board_id.clone(), slot.clone());
+                                    }
+                                },
+                                "Discard draft"
+                            }
+                        }
+                    }
                     div { class: "flex gap-3",
                         button {
                             "data-testid": "compose-cancel-button",

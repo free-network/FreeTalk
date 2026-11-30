@@ -14,6 +14,7 @@ pub mod admin_view;
 pub mod board_list;
 pub mod category;
 pub mod compose;
+pub mod drafts;
 pub mod edit_history;
 pub mod front_page;
 #[cfg(target_arch = "wasm32")]
@@ -29,6 +30,7 @@ pub mod quote;
 pub mod render;
 pub mod routes;
 pub mod search;
+pub mod store;
 pub mod top_bar;
 
 use crate::components::app::{CURRENT_ROOM, ROOMS};
