@@ -191,7 +191,10 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
             ));
     }
 
-    let start = now_ms() - 3 * 24 * 60 * 60 * 1000;
+    // Five days back at 37 minutes a message: room for ~190 messages before
+    // the newest would claim a future time (and be clamped to "now", which
+    // differs between two reads; `board_view_is_order_independent`).
+    let start = now_ms() - 5 * 24 * 60 * 60 * 1000;
     let mut w = ForumWriter::new(owner_id, &mut state.recent_messages, start, 37 * 60 * 1000);
 
     // Categories, nested two deep, with icons and colors.
@@ -504,6 +507,18 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
         &question,
         &spam,
         &posts.outside_scope,
+    );
+    // Phase 4: a poll in every state, in General.
+    crate::forum_fixture::add_example_polls(
+        &mut w,
+        &crate::forum_fixture::PollVoters {
+            you: &owner_sk,
+            a: &alice,
+            b: &bob,
+            c: &carol,
+            d: &dave,
+        },
+        &general,
     );
     let banned_at = w.next_time_ms();
     w.finish();
@@ -944,6 +959,81 @@ mod tests {
         let hostile = crate::components::forum::render::post_to_html(HOSTILE_SAMPLE);
         assert!(!hostile.contains("<img") && !hostile.contains("<script"));
         assert!(!hostile.contains("javascript:window"), "{hostile}");
+    }
+
+    /// No message claims a future time: its shown time would be "now".
+    #[test]
+    fn the_sample_board_has_no_future_message() {
+        let room = build_sample_board();
+        let now = now_ms();
+        for m in &room.room_state.recent_messages.messages {
+            let t = crate::util::utc_datetime(m.message.time).timestamp_millis() as u64;
+            assert!(t <= now, "a message in the future");
+        }
+    }
+
+    /// Phase 4: a poll in every state, counted as `polls.rs` says.
+    #[test]
+    fn the_sample_board_shows_a_poll_in_every_state() {
+        use crate::forum_fixture as f;
+        let (room, ex) = build_sample_board_and_index();
+        let ix = crate::board_index::BoardIndex::new(
+            room.owner_vk,
+            ex.state.clone(),
+            crate::board_index::Source::Local,
+        );
+        use dioxus::prelude::*;
+        let dom = VirtualDom::new(|| rsx! {});
+        let b = dom.in_scope(ScopeId::ROOT, || {
+            crate::components::forum::board_view(&room, Some(&ix))
+        });
+        let poll = |title: &str| {
+            let m = b
+                .messages
+                .iter()
+                .find(|m| m.title == title || m.text == title)
+                .unwrap_or_else(|| panic!("{title} is on the board"));
+            (m.clone(), b.polls[&m.id].clone())
+        };
+        // Single choice: B's newer vote supersedes their first.
+        let (m, p) = poll(f::POLL_SINGLE);
+        assert_eq!((p.counts.clone(), p.total_voters), (vec![0, 0, 2, 1], 3));
+        assert!(b.posts_in(Some(&ex.general)).iter().any(|t| t.id == m.id));
+        // The ten-option poll is a reply in its thread.
+        let (reply, p10) = poll(f::POLL_MAX_QUESTION);
+        assert_eq!(reply.parent, Some(m.id.clone()));
+        assert_eq!(
+            p10.spec.options.len(),
+            crate::components::forum::polls::MAX_POLL_OPTIONS
+        );
+        assert_eq!(p10.counts[9], 1);
+        // Multiple choice, with your vote, and one ignored vote.
+        let (_, p) = poll(f::POLL_MULTI);
+        assert_eq!(p.counts, vec![1, 2, 1, 1]);
+        assert_eq!((p.mine.clone(), p.ignored_votes), (Some(vec![0, 1]), 1));
+        // Closed: the backdated vote is outside the frontier.
+        let (_, p) = poll(f::POLL_CLOSED);
+        assert!(p.closed && !p.editable());
+        assert_eq!((p.counts.clone(), p.late), (vec![2, 1], 1));
+        // Edited before any vote; the vote on the new version counts.
+        let (m, p) = poll(f::POLL_EDITED);
+        assert!(p.edited && m.edited);
+        assert_eq!(p.spec.options, ["Friday", "Saturday", "Sunday"]);
+        assert_eq!(p.counts, vec![0, 1, 0]);
+        // An edit after a vote it had seen: ignored.
+        let (_, p) = poll(f::POLL_IGNORED_EDIT);
+        assert!(!p.edited);
+        assert_eq!(
+            (p.ignored_edits, p.spec.options.clone()),
+            (1, vec!["Blue".to_string(), "Green".to_string()])
+        );
+        // Hidden until you vote: you have not.
+        let (_, p) = poll(f::POLL_HIDDEN);
+        assert!(p.spec.hide_results && !p.results_visible(b.self_id));
+        assert_eq!(p.total_voters, 2);
+        // River's views skip every poll record.
+        let records = crate::components::forum::room_records::collect(&room);
+        assert!(records.votes.len() >= 15 && records.poll_changes.len() == 3);
     }
 
     #[test]

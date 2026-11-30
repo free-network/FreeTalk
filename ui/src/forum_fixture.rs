@@ -490,3 +490,294 @@ pub fn epoch_of(
         _ => panic!("not a key epoch"),
     }
 }
+
+/// A poll (phase 4) by `author`, filed under `parent`.
+pub fn add_poll(
+    w: &mut ForumWriter<'_>,
+    author: &SigningKey,
+    parent: Option<&MessageId>,
+    poll: crate::components::forum::polls::PollSpec,
+) -> MessageId {
+    use crate::components::forum::polls::{PollContentV1, CONTENT_TYPE_POLL};
+    use crate::components::forum::room_records::RECORD_VERSION;
+    let content = PollContentV1 {
+        parent: parent.cloned(),
+        poll,
+    };
+    w.add(
+        author,
+        RoomMessageBody::public_raw(CONTENT_TYPE_POLL, RECORD_VERSION, content.encode()),
+    )
+}
+
+fn vote_body(poll: &MessageId, version: &MessageId, choices: &[u32]) -> RoomMessageBody {
+    use crate::components::forum::polls::{VoteContentV1, CONTENT_TYPE_VOTE};
+    use crate::components::forum::room_records::RECORD_VERSION;
+    let content = VoteContentV1 {
+        poll: poll.clone(),
+        version: version.clone(),
+        choices: choices.to_vec(),
+    };
+    RoomMessageBody::public_raw(CONTENT_TYPE_VOTE, RECORD_VERSION, content.encode())
+}
+
+/// `voter`'s vote on `poll`'s version `version`.
+pub fn add_vote(
+    w: &mut ForumWriter<'_>,
+    voter: &SigningKey,
+    poll: &MessageId,
+    version: &MessageId,
+    choices: &[u32],
+) -> MessageId {
+    w.add(voter, vote_body(poll, version, choices))
+}
+
+/// A vote whose claimed time is `time_ms` (backdated).
+pub fn add_vote_at(
+    w: &mut ForumWriter<'_>,
+    voter: &SigningKey,
+    poll: &MessageId,
+    choices: &[u32],
+    time_ms: u64,
+) -> MessageId {
+    w.add_at(voter, vote_body(poll, poll, choices), time_ms)
+}
+
+/// A poll's edit or close (by its author, or by someone else: ignored).
+pub fn add_poll_change(
+    w: &mut ForumWriter<'_>,
+    author: &SigningKey,
+    poll: &MessageId,
+    change: crate::components::forum::polls::PollChange,
+) -> MessageId {
+    use crate::components::forum::polls::{PollChangeContentV1, CONTENT_TYPE_POLL_CHANGE};
+    use crate::components::forum::room_records::RECORD_VERSION;
+    let content = PollChangeContentV1 {
+        poll: poll.clone(),
+        change,
+    };
+    w.add(
+        author,
+        RoomMessageBody::public_raw(CONTENT_TYPE_POLL_CHANGE, RECORD_VERSION, content.encode()),
+    )
+}
+
+/// Titles of the example polls (`add_example_polls`).
+pub const POLL_SINGLE: &str = "Poll: which editor do you use?";
+pub const POLL_MULTI: &str = "Poll: where do you run a node?";
+pub const POLL_CLOSED: &str = "Poll: name the next release (closed)";
+pub const POLL_EDITED: &str = "Poll: meetup day (edited before any vote)";
+pub const POLL_IGNORED_EDIT: &str = "Poll: logo colour (edit after a vote ignored)";
+pub const POLL_HIDDEN: &str = "Poll: favourite feature (results after voting)";
+/// The ten-option poll is a reply in the single-choice poll's thread.
+pub const POLL_MAX_QUESTION: &str = "Pick a number: a reply poll with ten options.";
+
+/// Who votes in the example polls: `you` (the viewer, who authors the
+/// closed and the edited poll) and four other members.
+pub struct PollVoters<'a> {
+    pub you: &'a SigningKey,
+    pub a: &'a SigningKey,
+    pub b: &'a SigningKey,
+    pub c: &'a SigningKey,
+    pub d: &'a SigningKey,
+}
+
+/// The example polls' ids.
+pub struct ExamplePolls {
+    pub single: MessageId,
+    pub multi: MessageId,
+    pub closed: MessageId,
+    pub edited: MessageId,
+    pub ignored_edit: MessageId,
+    pub hidden: MessageId,
+    pub max_options: MessageId,
+    /// The vote backdated into the closed poll, outside its frontier
+    pub backdated_vote: MessageId,
+}
+
+/// Every poll state, filed under `under`:
+/// - single choice, open, with a changed vote, and a reply poll with ten options in its thread;
+/// - multiple choice, open, with your vote and a vote for an option it does
+///   not have (ignored);
+/// - closed by you, with a vote backdated to before the close but outside
+///   its frontier;
+/// - edited by you before any vote, then voted on;
+/// - an edit by its author after a vote (in its frontier): ignored;
+/// - hidden results, which you have not voted on.
+pub fn add_example_polls(
+    w: &mut ForumWriter<'_>,
+    k: &PollVoters<'_>,
+    under: &MessageId,
+) -> ExamplePolls {
+    use crate::components::forum::polls::{PollChange, PollSpec};
+    let spec = |title: &str, question: &str, options: &[&str], multi: bool, hide: bool| PollSpec {
+        title: title.to_string(),
+        question: question.to_string(),
+        options: options.iter().map(|o| o.to_string()).collect(),
+        multi,
+        hide_results: hide,
+    };
+
+    let single = add_poll(
+        w,
+        k.a,
+        Some(under),
+        spec(
+            POLL_SINGLE,
+            "One choice. You can change your vote.",
+            &["Vim", "Emacs", "VS Code", "Helix"],
+            false,
+            false,
+        ),
+    );
+    add_vote(w, k.a, &single, &single, &[2]);
+    add_vote(w, k.b, &single, &single, &[0]);
+    add_vote(w, k.c, &single, &single, &[2]);
+    // B changes their vote.
+    add_vote(w, k.b, &single, &single, &[3]);
+    let numbers: Vec<String> = (1..=crate::components::forum::polls::MAX_POLL_OPTIONS)
+        .map(|n| n.to_string())
+        .collect();
+    let max_options = add_poll(
+        w,
+        k.b,
+        Some(&single),
+        PollSpec {
+            title: String::new(),
+            question: POLL_MAX_QUESTION.to_string(),
+            options: numbers,
+            multi: false,
+            hide_results: false,
+        },
+    );
+    add_vote(w, k.d, &max_options, &max_options, &[9]);
+
+    let multi = add_poll(
+        w,
+        k.c,
+        Some(under),
+        spec(
+            POLL_MULTI,
+            "Choose all that apply.",
+            &["Laptop", "Home server", "Raspberry Pi", "Cloud VM"],
+            true,
+            false,
+        ),
+    );
+    add_vote(w, k.you, &multi, &multi, &[0, 1]);
+    add_vote(w, k.a, &multi, &multi, &[1, 2, 3]);
+    // An option the poll does not have: ignored.
+    add_vote(w, k.d, &multi, &multi, &[7]);
+
+    let closed = add_poll(
+        w,
+        k.you,
+        Some(under),
+        spec(
+            POLL_CLOSED,
+            "Closed: only the votes in the close's frontier count.",
+            &["Aurora", "Borealis"],
+            false,
+            false,
+        ),
+    );
+    // The time of the first vote: the backdated vote claims it too.
+    let early_ms = w.next_time_ms();
+    let v1 = add_vote(w, k.a, &closed, &closed, &[0]);
+    let v2 = add_vote(w, k.b, &closed, &closed, &[1]);
+    let v3 = add_vote(w, k.c, &closed, &closed, &[0]);
+    add_poll_change(
+        w,
+        k.you,
+        &closed,
+        PollChange::Close {
+            counted: vec![v1, v2, v3],
+        },
+    );
+    // Claims a time before the close, but the close did not count it.
+    let backdated_vote = add_vote_at(w, k.d, &closed, &[1], early_ms);
+
+    let edited = add_poll(
+        w,
+        k.you,
+        Some(under),
+        spec(
+            POLL_EDITED,
+            "Which day?",
+            &["Monday", "Tuesday"],
+            false,
+            false,
+        ),
+    );
+    let edit = add_poll_change(
+        w,
+        k.you,
+        &edited,
+        PollChange::Edit {
+            poll: spec(
+                POLL_EDITED,
+                "Which day suits you? (edited before any vote)",
+                &["Friday", "Saturday", "Sunday"],
+                false,
+                false,
+            ),
+            seen: Vec::new(),
+        },
+    );
+    add_vote(w, k.a, &edited, &edit, &[1]);
+
+    let ignored_edit = add_poll(
+        w,
+        k.a,
+        Some(under),
+        spec(
+            POLL_IGNORED_EDIT,
+            "Which colour for the logo?",
+            &["Blue", "Green"],
+            false,
+            false,
+        ),
+    );
+    let seen = add_vote(w, k.b, &ignored_edit, &ignored_edit, &[0]);
+    add_poll_change(
+        w,
+        k.a,
+        &ignored_edit,
+        PollChange::Edit {
+            poll: spec(
+                POLL_IGNORED_EDIT,
+                "Ignored: this edit had seen a vote.",
+                &["Red", "Orange"],
+                false,
+                false,
+            ),
+            seen: vec![seen],
+        },
+    );
+
+    let hidden = add_poll(
+        w,
+        k.d,
+        Some(under),
+        spec(
+            POLL_HIDDEN,
+            "Results show once you vote.",
+            &["Categories", "Polls", "Reports"],
+            false,
+            true,
+        ),
+    );
+    add_vote(w, k.a, &hidden, &hidden, &[1]);
+    add_vote(w, k.b, &hidden, &hidden, &[1]);
+
+    ExamplePolls {
+        single,
+        multi,
+        closed,
+        edited,
+        ignored_edit,
+        hidden,
+        max_options,
+        backdated_vote,
+    }
+}

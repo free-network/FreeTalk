@@ -1310,6 +1310,19 @@ fn add_forum_content(room: &mut CreatedRoom) {
     let moderated = crate::forum_fixture::add_moderated_threads(
         &mut w, &owner_sk, &self_sk, &self_sk, &self_sk,
     );
+    // Phase 4: a poll in every state in Development; you author the
+    // closed and the edited one, so their author controls show.
+    crate::forum_fixture::add_example_polls(
+        &mut w,
+        &crate::forum_fixture::PollVoters {
+            you: &self_sk,
+            a: &owner_sk,
+            b: &deputy_sk,
+            c: &owner_sk,
+            d: &deputy_sk,
+        },
+        &development,
+    );
 
     w.finish();
 
@@ -2015,6 +2028,42 @@ mod tests {
         assert_eq!(state("Hello, I build things (approved)"), None);
         assert!(!b.queue.is_moderator && b.queue.report_epoch.is_some());
         assert_eq!(b.queue.warnings_for(b.self_id).len(), 1);
+    }
+
+    /// Phase 4: the example forum board shows the example polls, counted.
+    #[test]
+    fn the_example_forum_board_has_polls() {
+        let rooms = create_example_rooms();
+        let room = rooms
+            .map
+            .values()
+            .find(|r| {
+                !crate::components::forum::room_records::collect(r)
+                    .votes
+                    .is_empty()
+            })
+            .expect("a board with polls");
+        let records = crate::components::forum::room_records::collect(room);
+        let polls = crate::components::forum::polls::board_polls(
+            room,
+            &records,
+            room.self_member_id(),
+            room.room_state
+                .configuration
+                .configuration
+                .effective_max_title_size(),
+        );
+        assert_eq!(polls.len(), 7);
+        assert_eq!(polls.values().filter(|p| p.closed).count(), 1);
+        assert!(polls.values().any(|p| p.mine.is_some()), "your vote");
+        // None of its messages claims a future time (it would show as "now").
+        let now = chrono::Utc::now().timestamp_millis();
+        assert!(room
+            .room_state
+            .recent_messages
+            .messages
+            .iter()
+            .all(|m| { crate::util::utc_datetime(m.message.time).timestamp_millis() <= now }));
     }
 
     #[test]
