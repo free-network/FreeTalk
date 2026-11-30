@@ -1,14 +1,14 @@
 # FreeTalk's CI, the successor of FreeTalk's own `rust.yml`. River's
-# workflows run on main and on PRs to main; this one runs on the `freetalk`
+# workflows run on main and on PRs to main; this one runs on `trunk` (free-network/FreeTalk) and the `freetalk`
 # patchset branch. It is a separate file so the patchset rebases onto River
 # without touching River's workflows.
 name: FreeTalk
 
 on:
   push:
-    branches: [ "freetalk" ]
+    branches: [ "trunk", "freetalk" ]
   pull_request:
-    branches: [ "freetalk" ]
+    branches: [ "trunk", "freetalk" ]
 
 permissions:
   contents: read
