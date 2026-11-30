@@ -88,10 +88,12 @@ This implements the convention in [freenet-core#5194](https://github.com/freenet
 ### The author verifying key — your trust anchor
 
 ```
-river:v1:vk:9Ebskq4y7NvJpTQTrF1FAxU8g6bR4Rhe4TRikXba55EJ
+river:v1:vk:3Ah7CwjNFpMCwtKGGGBArjK63kzoz8N8uWVrnY1hgy4B
 ```
 
-Pin **this 32-byte value** as a constant in your build. It is the entire trust anchor: take it from anywhere else and you may resolve a validly-signed pointer belonging to somebody else. It is the same key that signs River's web container, which is why `raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv` derives from it.
+This is **FreeTalk's** author key (this fork signs its own pointer records and web container; upstream River's is `river:v1:vk:9Ebskq4y7NvJpTQTrF1FAxU8g6bR4Rhe4TRikXba55EJ`, which resolves River's pointers, not this fork's).
+
+Pin **this 32-byte value** as a constant in your build. It is the entire trust anchor: take it from anywhere else and you may resolve a validly-signed pointer belonging to somebody else. Upstream River signs its web container with the same key as its pointers, which is why `raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv` derives from River's key; FreeTalk's web container is signed by a separate deploy-tool key (`~/.config/freetalk/`), so the two notes below describe upstream River.
 
 Two things we would rather you learned here than discovered later:
 
@@ -102,8 +104,8 @@ Two things we would rather you learned here than discovered later:
 
 | `app_id` | Points at | Pointer key (fixed, GET this) |
 |---|---|---|
-| `river.room-contract` | [`contracts/room-contract/`](contracts/room-contract/) | `Ai4VLoC2jGdhpcB2UU8VPo3efUoxjm1Ju9VKXqRC63Az` |
-| `river.chat-delegate` | [`delegates/chat-delegate/`](delegates/chat-delegate/) | `6qF2H5JRPBxbKC45UtPnzdDzyfsejYFW1UwDLGDU66mu` |
+| `river.room-contract` | [`contracts/room-contract/`](contracts/room-contract/) | `2CzSDt8AK2Y6Z42UJYLbBC66v2a4iA5sNGkMPsdK6mGo` |
+| `river.chat-delegate` | [`delegates/chat-delegate/`](delegates/chat-delegate/) | `CZztWZN9wzaf1Q2Vn1GSshRZPDwYwfLDbGWrekAky6aW` |
 
 Both addresses are derivable offline from the pointer contract's frozen code hash `8wnAPaSRY1oYZCz723fdwK6BgzL6q8ozP3buVovXnt6v` and `(author_vk ‖ app_id)` — you do not have to trust the table.
 

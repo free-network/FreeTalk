@@ -38,15 +38,17 @@ use std::collections::BTreeMap;
 /// The `app_id` River publishes the room-contract pointer under.
 pub const ROOM_CONTRACT_APP_ID: &[u8] = b"river.room-contract";
 
-/// River's author verifying key, as published in this repository's
-/// `FREENET.md`, in the same `river:v1:vk:` presentation form.
+/// The pointer author verifying key, as published in this repository's
+/// `FREENET.md`, in the same `river:v1:vk:` presentation form. In FreeTalk
+/// this is the fork's own key, so riverctl resolves the fork's room-contract
+/// pointer (whose WASM it embeds), not upstream River's.
 ///
 /// This constant is the entire trust anchor for pointer resolution: a pointer
 /// record is only ever accepted if it verifies against this key. It is
 /// deliberately spelled exactly as `FREENET.md` spells it so the two can be
 /// compared by eye, and pinned by
 /// [`tests::author_key_matches_the_documented_pointer_address`].
-pub const RIVER_AUTHOR_VK: &str = "river:v1:vk:9Ebskq4y7NvJpTQTrF1FAxU8g6bR4Rhe4TRikXba55EJ";
+pub const RIVER_AUTHOR_VK: &str = "river:v1:vk:3Ah7CwjNFpMCwtKGGGBArjK63kzoz8N8uWVrnY1hgy4B";
 
 /// The prefix `FREENET.md` wraps the base58 author key in. Not part of the key.
 const AUTHOR_VK_PREFIX: &str = "river:v1:vk:";
@@ -57,7 +59,7 @@ const AUTHOR_VK_PREFIX: &str = "river:v1:vk:";
 /// `(author_vk, app_id)`. It exists so a test can prove the derivation lands on
 /// the documented address, which is what makes the documented address checkable
 /// rather than merely asserted.
-pub const ROOM_CONTRACT_POINTER_KEY: &str = "Ai4VLoC2jGdhpcB2UU8VPo3efUoxjm1Ju9VKXqRC63Az";
+pub const ROOM_CONTRACT_POINTER_KEY: &str = "2CzSDt8AK2Y6Z42UJYLbBC66v2a4iA5sNGkMPsdK6mGo";
 
 /// Decode [`RIVER_AUTHOR_VK`] into the 32-byte verifying key.
 ///

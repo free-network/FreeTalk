@@ -855,12 +855,13 @@ fn forged_and_tampered_records_are_no_signal_against_the_shipped_build() {
     }
 }
 
-/// The trust anchor, as a literal: changing River's author key must be a deliberate edit here.
+/// The trust anchor, as a literal: changing the author key must be a deliberate edit here.
+/// FreeTalk signs its own pointer records, so this is the fork's key, not River's.
 #[test]
-fn the_author_key_is_rivers() {
+fn the_author_key_is_pinned() {
     assert_eq!(
         Records::shipped().unwrap().author,
-        "river:v1:vk:9Ebskq4y7NvJpTQTrF1FAxU8g6bR4Rhe4TRikXba55EJ"
+        "river:v1:vk:3Ah7CwjNFpMCwtKGGGBArjK63kzoz8N8uWVrnY1hgy4B"
     );
 }
 
