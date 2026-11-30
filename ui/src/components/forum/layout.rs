@@ -343,6 +343,7 @@ pub fn ThreadRow(
                         span { "data-testid": "forum-thread-closed-badge", title: "Closed", "🔒" }
                     }
                     span { "data-testid": "forum-thread-title", class: "font-medium text-text truncate", "{title}" }
+                    super::poll_view::PollBadge { board: board.clone(), id: id.clone() }
                     if post.edited {
                         span { class: "text-xs text-text-muted", "(edited)" }
                     }

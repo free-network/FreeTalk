@@ -330,6 +330,7 @@ pub fn MessageCard(
         || board.admins.contains(&author_id);
     let border = thread_line_style(msg.author_hue, &author_id);
     let can_act = board.can_act();
+    let is_poll = board.polls.contains_key(&id);
     let (max_title, max_text) = (board.max_title_size, board.max_message_size);
     let save = {
         let id = id.clone();
@@ -560,6 +561,9 @@ pub fn MessageCard(
             if cut {
                 span { class: "text-accent text-sm", "Read more →" }
             }
+            if is_poll {
+                super::poll_view::PollBlock { board: board.clone(), id: id.clone(), summary: style == CardStyle::Summary }
+            }
         }
         if let Some(err) = action_error() {
             p { "data-testid": "forum-action-error", class: "text-sm text-red-500 mt-2", "{err}" }
@@ -762,7 +766,8 @@ pub fn MessageCard(
                         if collected { "−quote" } else { "+quote" }
                     }
                 }
-                if msg.is_self && can_act {
+                // A poll is edited through its own records (`poll_view`).
+                if msg.is_self && can_act && !is_poll {
                     button {
                         "data-testid": "forum-edit-button",
                         class: "text-sm text-text-muted hover:text-text px-1",
@@ -778,6 +783,8 @@ pub fn MessageCard(
                         },
                         "edit"
                     }
+                }
+                if msg.is_self && can_act {
                     button {
                         "data-testid": "forum-delete-button",
                         class: "text-sm text-text-muted hover:text-red-500 px-1",

@@ -37,6 +37,11 @@ pub fn ComposeModal() -> Element {
     let mut body_el = use_signal(|| None::<std::rc::Rc<MountedData>>);
     // The Preview tab: the body rendered as the post will show.
     let mut preview = use_signal(|| false);
+    // A poll (phase 4): the body is its question.
+    let mut poll_on = use_signal(|| false);
+    let mut poll_options = use_signal(|| vec![String::new(), String::new()]);
+    let mut poll_multi = use_signal(|| false);
+    let mut poll_hide = use_signal(|| false);
     let route = use_route::<super::routes::Route>();
 
     // The slot (board, target) whose draft the fields hold (forum::drafts).
@@ -177,12 +182,29 @@ pub fn ComposeModal() -> Element {
             if body.is_empty() || body.len() > max_text || title.peek().len() > max_title {
                 return;
             }
-            let sent = super::send_post(title.peek().clone(), body, target.clone());
+            let sent = if *poll_on.peek() {
+                let spec = super::polls::PollSpec {
+                    title: title.peek().clone(),
+                    question: body,
+                    options: super::poll_view::clean_options(&poll_options.peek()),
+                    multi: *poll_multi.peek(),
+                    hide_results: *poll_hide.peek(),
+                };
+                if let Err(e) = spec.check(max_title) {
+                    error.set(Some(e.text().to_string()));
+                    return;
+                }
+                super::send_poll(target.clone(), spec)
+            } else {
+                super::send_post(title.peek().clone(), body, target.clone())
+            };
             match sent {
                 Ok(()) => {
                     title.set(String::new());
                     text.set(String::new());
                     error.set(None);
+                    poll_on.set(false);
+                    poll_options.set(vec![String::new(), String::new()]);
                     super::drafts::discard_draft(
                         board_id.clone(),
                         target.as_ref().map(super::id_string),
@@ -194,8 +216,20 @@ pub fn ComposeModal() -> Element {
         }
     };
     let mut send2 = send.clone();
-    let invalid =
-        text.read().is_empty() || text.read().len() > max_text || title.read().len() > max_title;
+    let poll_check = poll_on().then(|| {
+        super::polls::PollSpec {
+            title: title.read().clone(),
+            question: text.read().clone(),
+            options: super::poll_view::clean_options(&poll_options.read()),
+            multi: poll_multi(),
+            hide_results: poll_hide(),
+        }
+        .check(max_title)
+    });
+    let invalid = text.read().is_empty()
+        || text.read().len() > max_text
+        || title.read().len() > max_title
+        || poll_check.is_some_and(|c| c.is_err());
 
     rsx! {
         div {
@@ -282,7 +316,7 @@ pub fn ComposeModal() -> Element {
                     }
                     div { class: "space-y-1",
                         div { class: "flex justify-between text-sm",
-                            label { class: "text-text", "Post" }
+                            label { class: "text-text", if poll_on() { "Question" } else { "Post" } }
                             span { class: if text.read().len() > max_text { "text-xs text-red-400" } else { "text-xs text-text-muted" },
                                 "{text.read().len()}/{max_text}"
                             }
@@ -384,6 +418,48 @@ pub fn ComposeModal() -> Element {
                         }
                     }
                 }
+                div { class: "px-6 pb-4 space-y-2 max-h-[40vh] overflow-y-auto",
+                    button {
+                        "data-testid": "compose-poll-toggle",
+                        r#type: "button",
+                        "aria-pressed": "{poll_on()}",
+                        class: if poll_on() { "px-3 py-1 rounded-lg text-sm bg-accent text-text-inverse" } else { "px-3 py-1 rounded-lg text-sm bg-surface hover:bg-surface-hover text-text" },
+                        onclick: move |_| poll_on.set(!poll_on()),
+                        if poll_on() { "📊 Remove poll" } else { "📊 Add a poll" }
+                    }
+                    if poll_on() {
+                        div { "data-testid": "compose-poll", class: "space-y-2 rounded-lg border border-border p-3",
+                            p { class: "text-xs text-text-muted",
+                                "Your post's text is the poll's question. Two to ten options."
+                            }
+                            super::poll_view::PollOptionsInput { options: poll_options, testid: "compose-poll" }
+                            label { class: "flex items-center gap-2 text-sm text-text",
+                                input {
+                                    "data-testid": "compose-poll-multi",
+                                    r#type: "checkbox",
+                                    checked: poll_multi(),
+                                    onchange: move |e| poll_multi.set(e.checked()),
+                                }
+                                "Allow several choices"
+                            }
+                            label { class: "flex items-center gap-2 text-sm text-text",
+                                input {
+                                    "data-testid": "compose-poll-hide-results",
+                                    r#type: "checkbox",
+                                    checked: poll_hide(),
+                                    onchange: move |e| poll_hide.set(e.checked()),
+                                }
+                                "Hide results until you vote"
+                            }
+                            p { "data-testid": "compose-poll-public-note", class: "text-xs text-text-muted",
+                                "Hiding results is a courtesy only. {super::poll_view::VOTES_ARE_PUBLIC}"
+                            }
+                            if let Some(Err(e)) = poll_check {
+                                p { "data-testid": "compose-poll-invalid", class: "text-xs text-text-muted", "{e.text()}" }
+                            }
+                        }
+                    }
+                }
                 form {
                     class: "flex items-center justify-between px-6 py-4 border-t border-border",
                     onsubmit: move |e| {
@@ -423,7 +499,7 @@ pub fn ComposeModal() -> Element {
                             r#type: "submit",
                             class: "px-5 py-2 bg-accent hover:bg-accent-hover text-text-inverse rounded-lg disabled:opacity-50",
                             disabled: invalid,
-                            "Send Post"
+                            if poll_on() { "Send Poll" } else { "Send Post" }
                         }
                     }
                 }

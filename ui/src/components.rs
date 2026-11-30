@@ -141,6 +141,11 @@ mod volatile_value_binding_audit {
         r#"components/forum/compose.rs <textarea> "{text}""#,
         r#"components/forum/members_view.rs <input> "{query}""#,
         r#"components/forum/message_card.rs <input> "{edit_title}""#,
+        // Phase 4 polls: each option's `oninput` writes its slot of the
+        // local `options` signal; the editor's title and question theirs.
+        r#"components/forum/poll_view.rs <input> "{opt}""#,
+        r#"components/forum/poll_view.rs <input> "{title}""#,
+        r#"components/forum/poll_view.rs <textarea> "{question}""#,
         r#"components/forum/moderate.rs <input> "{f.confirm}""#,
         r#"components/forum/moderate.rs <input> "{f.notice}""#,
         r#"components/forum/moderate.rs <input> "{f.reason}""#,
