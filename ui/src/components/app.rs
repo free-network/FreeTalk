@@ -589,6 +589,19 @@ pub fn App() -> Element {
         }
     };
 
+    // FreeTalk: a public board's link opens as a forum, unless the visitor
+    // switched to River's chat view (forum::public_board). The anchor above
+    // covers these reads too.
+    let viewed_public = viewing_room && crate::components::forum::public_board::viewed_is_public();
+    let as_chat = match crate::components::forum::public_board::PUBLIC_AS_CHAT.try_read() {
+        Ok(v) => *v,
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            false
+        }
+    };
+    let public_forum = viewed_public && !as_chat;
+
     // The Discover Rooms view (freenet/river#975) fills the main pane. The
     // anchor above covers this read too.
     let discover_open = match crate::discover_view::DISCOVER_OPEN.try_read() {
@@ -733,18 +746,36 @@ pub fn App() -> Element {
         // full-screen pane.
         div { class: "flex bg-bg overflow-hidden app-root",
             if viewing_room {
+                // FreeTalk: a public board opens as a read-only forum. River's
+                // viewer panels stay mounted (hidden) beside it: the pane
+                // fetches and subscribes, and its chat view is where a visitor
+                // joins (forum::public_board).
+                if public_forum {
+                    crate::components::forum::public_board::PublicBoard {}
+                }
                 div {
                     class: {
                         let is_rooms = *MOBILE_VIEW.read() == MobileView::Rooms;
-                        if is_rooms { "w-full md:w-64 md:flex-shrink-0 flex" } else { "hidden md:w-64 md:flex-shrink-0 md:flex" }
+                        if public_forum {
+                            "hidden"
+                        } else if is_rooms { "w-full md:w-64 md:flex-shrink-0 flex" } else { "hidden md:w-64 md:flex-shrink-0 md:flex" }
                     },
                     crate::components::room_list::RoomList {}
                 }
                 div {
                     class: {
                         let is_chat = *MOBILE_VIEW.read() == MobileView::Chat;
-                        if is_chat { "flex-1 flex min-w-0" } else { "hidden md:flex md:flex-1 md:min-w-0" }
+                        if public_forum {
+                            "hidden"
+                        } else if is_chat {
+                            "flex-1 flex flex-col min-w-0"
+                        } else {
+                            "hidden md:flex md:flex-col md:flex-1 md:min-w-0"
+                        }
                     },
+                    if viewed_public {
+                        crate::components::forum::public_board::OpenAsForumBar {}
+                    }
                     crate::components::viewed_room::ViewedRoomPane {}
                 }
                 div {
@@ -752,6 +783,7 @@ pub fn App() -> Element {
                         let is_members = *MOBILE_VIEW.read() == MobileView::Members;
                         let open = *MEMBERS_PANEL_OPEN.read();
                         match (is_members, open) {
+                            _ if public_forum => "hidden",
                             (true, Some(true)) => "w-full md:w-62 md:flex-shrink-0 flex",
                             (true, None) => "w-full md:w-62 md:flex-shrink-0 flex md:hidden lg:flex",
                             (true, Some(false)) => "w-full md:w-62 md:flex-shrink-0 flex md:hidden",

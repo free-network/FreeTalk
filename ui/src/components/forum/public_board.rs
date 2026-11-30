@@ -1,0 +1,339 @@
+//! A public board opened by its link (`?room=<owner key>`), shown as a
+//! forum, read-only.
+//!
+//! The link opens River's viewer ([`crate::public_room::VIEWED_ROOM`]), which
+//! fetches and subscribes to the board without membership and keeps it out of
+//! `ROOMS`. The forum views read `ROOMS` through `current_board()` and route
+//! by URL, so this view builds its own [`BoardView`] from the viewer's state
+//! and keeps its place (root, a category, a post) in a local signal.
+//! River's viewer pane stays mounted beside it (app.rs), because it drives the
+//! fetch and the subscription; "Chat view & join" switches back to it, which is
+//! also where a visitor joins.
+
+use super::message_card::{CardStyle, MessageCard, PendingDelete};
+use super::{board_view, BoardView, ForumMessage};
+use crate::public_room::{ViewedRoomStatus, VIEWED_ROOM};
+use crate::room_data::RoomData;
+use dioxus::prelude::*;
+use ed25519_dalek::VerifyingKey;
+use river_core::room_state::message::MessageId;
+use river_core::room_state::ChatRoomStateV1;
+
+/// Show the viewed board as River's chat (with its join flow) rather than as
+/// a forum. Session only.
+pub static PUBLIC_AS_CHAT: GlobalSignal<bool> = Global::new(|| false);
+
+/// Where in the board the visitor is.
+#[derive(Clone, PartialEq)]
+enum Place {
+    Root,
+    Category(MessageId),
+    Post(MessageId),
+}
+
+/// The viewed board's state, when it is a public board's.
+pub fn viewed_public_state() -> Option<(VerifyingKey, ChatRoomStateV1)> {
+    crate::util::signal_guard::anchor();
+    let Ok(viewed) = VIEWED_ROOM.try_read() else {
+        crate::util::signal_guard::schedule_nudge();
+        return None;
+    };
+    let viewed = viewed.as_ref()?;
+    match (&viewed.status, viewed.owner_vk) {
+        (ViewedRoomStatus::Public(state), Some(vk)) => Some((vk, (**state).clone())),
+        _ => None,
+    }
+}
+
+/// Whether the viewed board's public state has arrived (cheap: no clone).
+pub fn viewed_is_public() -> bool {
+    crate::util::signal_guard::anchor();
+    match VIEWED_ROOM.try_read() {
+        Ok(v) => v
+            .as_ref()
+            .is_some_and(|v| matches!(v.status, ViewedRoomStatus::Public(_))),
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            false
+        }
+    }
+}
+
+/// Above River's chat view of a viewed board: back to the forum view.
+#[component]
+pub fn OpenAsForumBar() -> Element {
+    rsx! {
+        div { class: "flex items-center justify-between gap-3 px-4 py-2 border-b border-border bg-panel",
+            span { class: "text-sm text-text-muted", "This is the board's chat view." }
+            button {
+                "data-testid": "public-board-open-as-forum",
+                class: "px-4 py-2 bg-accent hover:bg-accent-hover text-white rounded-xl",
+                onclick: move |_| crate::util::defer(|| *PUBLIC_AS_CHAT.write() = false),
+                "📋 Open as forum"
+            }
+        }
+    }
+}
+
+/// A `RoomData` for a board this device is not a member of: no identity, no
+/// secrets. Only for building a read-only [`BoardView`]; never put in `ROOMS`.
+fn visitor_room_data(owner_vk: VerifyingKey, room_state: ChatRoomStateV1) -> RoomData {
+    RoomData {
+        owner_vk,
+        room_state,
+        self_sk: None,
+        self_vk: None,
+        contract_key: crate::util::owner_vk_to_contract_key(&owner_vk),
+        last_read_message_id: None,
+        secrets: Default::default(),
+        current_secret_version: None,
+        last_secret_rotation: None,
+        key_migrated_to_delegate: false,
+        self_authorized_member: None,
+        invite_chain: vec![],
+        self_member_info: None,
+        self_nickname: None,
+        previous_contract_key: None,
+        rekey_merge: Default::default(),
+        own_purges: Default::default(),
+        invitation_secrets: Default::default(),
+    }
+}
+
+#[component]
+pub fn PublicBoard() -> Element {
+    let mut place = use_signal(|| Place::Root);
+    // Nothing here is deletable (a visitor can act on nothing); MessageCard
+    // wants the handle.
+    let pending_delete: PendingDelete = use_signal(|| None);
+    let on_open = use_callback(move |id: MessageId| place.set(Place::Post(id)));
+    let Some((owner_vk, state)) = viewed_public_state() else {
+        return rsx! { div { class: "flex-1" } };
+    };
+    let room = visitor_room_data(owner_vk, state);
+    let name = room.display_name();
+    let board = board_view(&room);
+
+    let body = match place() {
+        Place::Post(id) => match board.find(&id).cloned() {
+            Some(post) => rsx! { PublicPost { board: board.clone(), post, pending_delete, place } },
+            None => rsx! { Empty { text: "Post not found." } },
+        },
+        Place::Category(id) => match board.find(&id).filter(|m| m.is_category()).cloned() {
+            Some(cat) => rsx! {
+                PublicList { board: board.clone(), category: Some(cat), pending_delete, place, on_open }
+            },
+            None => rsx! { Empty { text: "Category not found." } },
+        },
+        Place::Root => rsx! {
+            PublicList { board: board.clone(), category: None, pending_delete, place, on_open }
+        },
+    };
+
+    rsx! {
+        div { class: "flex-1 flex flex-col min-h-0", "data-testid": "public-board",
+            div { class: "flex items-center justify-between gap-3 px-4 py-3 border-b border-border",
+                button {
+                    "data-testid": "public-board-home",
+                    class: "text-2xl font-medium text-text truncate min-w-0 text-left",
+                    onclick: move |_| place.set(Place::Root),
+                    "{name}"
+                }
+                div { class: "flex items-center gap-3 flex-shrink-0",
+                    span { class: "hidden sm:inline text-sm text-text-muted", "Read-only: you are not a member" }
+                    button {
+                        "data-testid": "public-board-chat-view",
+                        class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl",
+                        title: "River's chat view of this board, where you can join it",
+                        onclick: move |_| crate::util::defer(|| *PUBLIC_AS_CHAT.write() = true),
+                        "💬 Chat view & join"
+                    }
+                    button {
+                        "data-testid": "public-board-close",
+                        class: "px-4 py-2.5 bg-surface hover:bg-surface-hover text-text rounded-xl",
+                        onclick: move |_| crate::public_room::close(),
+                        "Close"
+                    }
+                }
+            }
+            div { class: "flex-1 overflow-y-auto",
+                div { class: "max-w-4xl mx-auto px-4 py-6", {body} }
+            }
+        }
+    }
+}
+
+#[component]
+fn Empty(text: String) -> Element {
+    rsx! {
+        div { class: "flex flex-col items-center justify-center h-64 text-text-muted",
+            p { class: "text-xl", "{text}" }
+        }
+    }
+}
+
+/// The categories and posts at the root or in `category`.
+#[component]
+fn PublicList(
+    board: BoardView,
+    category: Option<ForumMessage>,
+    pending_delete: PendingDelete,
+    place: Signal<Place>,
+    on_open: EventHandler<MessageId>,
+) -> Element {
+    let id = category.as_ref().map(|c| c.id.clone());
+    let path = id
+        .as_ref()
+        .map(|c| board.category_path(c))
+        .unwrap_or_default();
+    let categories = board.categories_in(id.as_ref());
+    let posts = board.posts_in(id.as_ref());
+    rsx! {
+        if !path.is_empty() {
+            nav { class: "flex items-center gap-2 mb-6 text-sm flex-wrap", "data-testid": "public-board-breadcrumbs",
+                button { class: "text-accent", "data-testid": "public-board-crumb-home", onclick: move |_| place.set(Place::Root), "🏠 Home" }
+                for crumb in path {
+                    span { class: "text-text-muted", "/" }
+                    button {
+                        key: "{crumb.id_string()}",
+                        "data-testid": "public-board-crumb-{crumb.id_string()}",
+                        class: "text-accent",
+                        onclick: {
+                            let id = crumb.id.clone();
+                            move |_| place.set(Place::Category(id.clone()))
+                        },
+                        "{category_icon(&crumb)} {crumb.title}"
+                    }
+                }
+            }
+        }
+        if categories.is_empty() && posts.is_empty() {
+            Empty { text: "No content yet." }
+        }
+        if !categories.is_empty() {
+            h2 { class: "text-lg font-semibold text-text-muted mb-4",
+                if id.is_some() { "Subcategories" } else { "Categories" }
+            }
+            div { class: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8", "data-testid": "public-category-list",
+                for cat in categories {
+                    button {
+                        key: "{cat.id_string()}",
+                        "data-testid": "public-category-item-{cat.id_string()}",
+                        class: "text-left bg-panel rounded-xl border border-border shadow-sm overflow-hidden hover:border-accent/50 transition-all",
+                        onclick: {
+                            let id = cat.id.clone();
+                            move |_| place.set(Place::Category(id.clone()))
+                        },
+                        div { class: "h-2", style: "background-color: {category_color(&cat)};" }
+                        div { class: "p-4 flex items-center gap-3",
+                            span { class: "text-3xl", "{category_icon(&cat)}" }
+                            div { class: "min-w-0",
+                                h3 { class: "font-semibold text-text truncate", "{cat.title}" }
+                                if !cat.text.is_empty() {
+                                    p { class: "text-sm text-text-muted truncate", "{cat.text}" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !posts.is_empty() {
+            h2 { class: "text-lg font-semibold text-text-muted mb-4", "Posts" }
+            div { class: "space-y-6", "data-testid": "public-post-list",
+                for post in posts {
+                    MessageCard {
+                        key: "{post.id_string()}",
+                        board: board.clone(),
+                        message: post.clone(),
+                        style: CardStyle::Summary,
+                        pending_delete,
+                        on_open,
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One post and its replies.
+#[component]
+fn PublicPost(
+    board: BoardView,
+    post: ForumMessage,
+    pending_delete: PendingDelete,
+    place: Signal<Place>,
+) -> Element {
+    let back = match post.parent.as_ref().and_then(|p| board.find(p)) {
+        Some(c) if c.is_category() => Place::Category(c.id.clone()),
+        _ => Place::Root,
+    };
+    let replies = board.replies_to(&post.id);
+    rsx! {
+        div { class: "space-y-6",
+            button {
+                "data-testid": "public-post-back",
+                class: "text-accent",
+                onclick: move |_| place.set(back.clone()),
+                "← Back"
+            }
+            MessageCard {
+                board: board.clone(),
+                message: post.clone(),
+                style: CardStyle::Full,
+                pending_delete,
+            }
+            div {
+                h3 { class: "text-lg font-semibold text-text-muted border-b border-border pb-2 mb-4", "Replies" }
+                if replies.is_empty() {
+                    p { class: "text-text-muted", "No replies yet." }
+                }
+                div { class: "space-y-2",
+                    for reply in replies {
+                        MessageCard {
+                            key: "{reply.id_string()}",
+                            board: board.clone(),
+                            message: reply.clone(),
+                            style: CardStyle::Reply,
+                            pending_delete,
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn category_icon(m: &ForumMessage) -> String {
+    m.category
+        .as_ref()
+        .and_then(|c| c.icon.clone())
+        .unwrap_or_else(|| "📁".to_string())
+}
+
+fn category_color(m: &ForumMessage) -> String {
+    m.category
+        .as_ref()
+        .map(|c| c.color.clone())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A visitor's board has no identity, so nothing on it is actionable
+    /// (`board_view` turns that into `self_id: None` and a post block).
+    #[test]
+    fn a_visitors_board_has_no_identity() {
+        let owner = ed25519_dalek::SigningKey::from_bytes(&[3; 32]).verifying_key();
+        let room = visitor_room_data(owner, ChatRoomStateV1::default());
+        assert_eq!(room.self_member_id(), None);
+        assert!(room.signing_key().is_none());
+        assert!(room.can_participate().is_err());
+        assert_eq!(
+            room.contract_key,
+            crate::util::owner_vk_to_contract_key(&owner)
+        );
+    }
+}
