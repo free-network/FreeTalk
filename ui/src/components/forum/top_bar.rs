@@ -6,7 +6,7 @@ use super::category::open_create_category;
 use super::compose::open_compose;
 use super::routes::Route;
 use super::{current_board, parse_id};
-use crate::components::app::MEMBER_INFO_MODAL;
+use crate::components::app::{MEMBER_INFO_MODAL, NOTIFICATION_MODAL};
 use crate::components::back_to_chat::CountBadge;
 use crate::components::conversation::avatar;
 use crate::components::room_list::dm_rail_section::{dm_inbox_counts, DmRailSection};
@@ -113,6 +113,17 @@ pub fn TopBar() -> Element {
             div { class: "flex items-center gap-3",
                 div { class: "hidden md:flex items-center gap-3", {links.clone()} }
                 DmInbox {}
+                button {
+                    "data-testid": "forum-notification-button",
+                    class: "p-3 bg-surface hover:bg-surface-hover text-text rounded-xl",
+                    title: "Notification settings",
+                    "aria-label": "Notification settings",
+                    onclick: {
+                        let owner_vk = board.owner_vk;
+                        move |_| crate::util::defer(move || NOTIFICATION_MODAL.write().room = Some(owner_vk))
+                    },
+                    "🔔"
+                }
                 div { class: "relative md:hidden",
                     button {
                         "data-testid": "forum-menu-button",
