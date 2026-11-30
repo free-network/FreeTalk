@@ -13,7 +13,14 @@ export async function waitForApp(page: Page) {
   // whenever the forum view shows, including after an in-page link.
   if (!chatViewHandled.has(page)) {
     chatViewHandled.add(page);
-    await page.addLocatorHandler(page.getByTestId("public-board-chat-view"), (button) => button.click(), { noWaitAfter: true });
+    // Bounded: a click that lands can still report the button detached and
+    // wait for it forever, holding up the assertion that ran the handler. A
+    // click that did not land runs the handler again.
+    await page.addLocatorHandler(
+      page.getByTestId("public-board-chat-view"),
+      (button) => button.click({ timeout: 2_000 }).catch(() => {}),
+      { noWaitAfter: true },
+    );
   }
   await page.waitForSelector(".app-root", { timeout: 30_000 });
   await expect(page.locator("aside, .app-root button")).not.toHaveCount(0);

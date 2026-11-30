@@ -133,6 +133,9 @@ test("following the same short link again in place asks again and opens the room
   await page.goto(`/?room=${handle}`);
   await waitForApp(page);
   await expect(page.getByTestId("viewed-room-name")).toHaveText("Open Public Room");
+  // FreeTalk: switch from the forum view to the chat view (waitForApp's
+  // handler) now, not while the brief re-resolve below is on screen.
+  await expect(page.getByTestId("viewed-room")).toBeVisible();
   expect(await callRiverTest(page, "resolverLookups")).toBe(1);
   await callRiverTest(page, "viewShortLink", handle);
   await expect(page.getByTestId("viewed-room-resolving")).toBeVisible();
