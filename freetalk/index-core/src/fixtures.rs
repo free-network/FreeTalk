@@ -1155,3 +1155,144 @@ pub fn add_example_phase3(
         unauthorized_resolution,
     }
 }
+
+/// What the example restricted categories (phase 5) name.
+#[cfg(feature = "seal")]
+pub struct ExampleCategoryRoomsInput {
+    /// A restricted category with posts in its room.
+    pub restricted: MessageId,
+    /// A restricted category whose room holds nothing yet.
+    pub empty: MessageId,
+    /// Its access group's members (besides `removed`).
+    pub access: BTreeSet<Key>,
+    /// Its moderator group's members.
+    pub moderators: BTreeSet<Key>,
+    /// In the access group at first; the admin removes them, so the room
+    /// still holds them until a sync bans them.
+    pub removed: Key,
+}
+
+/// The example restricted categories' records (phase 5).
+#[cfg(feature = "seal")]
+#[derive(Clone, Debug)]
+pub struct ExampleCategoryRooms {
+    pub access_group: RecordId,
+    pub moderator_group: RecordId,
+    /// The owner's `CategoryRoom` for `restricted`.
+    pub room_record: RecordId,
+    /// The room's derived owner key (the owner's client holds it).
+    pub room_key: SigningKey,
+    /// The admin's removal of `removed` from the access group.
+    pub removal: RecordId,
+    pub empty_access_group: RecordId,
+    pub empty_room_record: RecordId,
+    pub empty_room_key: SigningKey,
+    /// Ignored: the admin (not the owner) names a room for `restricted`.
+    pub ignored_record: RecordId,
+}
+
+/// Appends the example restricted categories to `ex` (phase 5): an access
+/// group and a moderator group for `restricted`, its owner-signed
+/// `CategoryRoom`, the admin removing `removed` from its access group, an
+/// empty restricted category with its own access group, and an ignored
+/// `CategoryRoom` by the admin. Room keys derive from the owner's key, so
+/// they are the same on every build with the same keys.
+#[cfg(feature = "seal")]
+pub fn add_example_category_rooms(
+    ex: &mut ExampleIndex,
+    input: &ExampleCategoryRoomsInput,
+) -> ExampleCategoryRooms {
+    use crate::category_room::category_room_key;
+    let owner = ex.owner.clone();
+    let admin = ex.admin.clone();
+    let mut access: BTreeSet<Principal> = input.access.iter().map(|k| Principal::Key(*k)).collect();
+    access.insert(Principal::Key(input.removed));
+    let access_group = example_write(
+        ex,
+        &owner,
+        IndexBody::GroupCreate {
+            name: "Staff room access".into(),
+            owners: [Principal::Key(Key(admin.verifying_key()))].into(),
+            members: access,
+        },
+    );
+    let moderator_group = example_write(
+        ex,
+        &owner,
+        IndexBody::GroupCreate {
+            name: "Staff room moderators".into(),
+            owners: BTreeSet::new(),
+            members: input
+                .moderators
+                .iter()
+                .map(|k| Principal::Key(*k))
+                .collect(),
+        },
+    );
+    let room_key = category_room_key(&owner, &input.restricted);
+    let room_record = example_write(
+        ex,
+        &owner,
+        IndexBody::CategoryRoom {
+            category: input.restricted.clone(),
+            room_owner_vk: Key(room_key.verifying_key()),
+            access: access_group,
+            moderators: Some(moderator_group),
+        },
+    );
+    let frontier = Frontier {
+        entries: ex.state.heads_by(&[input.removed].into()),
+        pages: BTreeSet::new(),
+    };
+    let removal = example_write(
+        ex,
+        &admin,
+        IndexBody::GroupRemove {
+            group: access_group,
+            principal: Principal::Key(input.removed),
+            role: GroupRole::Member,
+            frontier,
+        },
+    );
+    let empty_access_group = example_write(
+        ex,
+        &owner,
+        IndexBody::GroupCreate {
+            name: "Vault access".into(),
+            owners: BTreeSet::new(),
+            members: BTreeSet::new(),
+        },
+    );
+    let empty_room_key = category_room_key(&owner, &input.empty);
+    let empty_room_record = example_write(
+        ex,
+        &owner,
+        IndexBody::CategoryRoom {
+            category: input.empty.clone(),
+            room_owner_vk: Key(empty_room_key.verifying_key()),
+            access: empty_access_group,
+            moderators: None,
+        },
+    );
+    let ignored_record = example_write(
+        ex,
+        &admin,
+        IndexBody::CategoryRoom {
+            category: input.restricted.clone(),
+            room_owner_vk: Key(admin.verifying_key()),
+            access: access_group,
+            moderators: None,
+        },
+    );
+    ExampleCategoryRooms {
+        access_group,
+        moderator_group,
+        room_record,
+        room_key,
+        removal,
+        empty_access_group,
+        empty_room_record,
+        empty_room_key,
+        ignored_record,
+    }
+}
