@@ -18,7 +18,9 @@ pub const CONTENT_TYPE_TEXT: u32 = 1;
 pub const CONTENT_TYPE_ACTION: u32 = 2;
 pub const CONTENT_TYPE_REPLY: u32 = 3;
 pub const CONTENT_TYPE_EVENT: u32 = 4;
-// Future: CONTENT_TYPE_BLOB = 5, CONTENT_TYPE_POLL = 6, etc.
+/// FreeTalk category (see [`CategoryContentV1`]).
+pub const CONTENT_TYPE_CATEGORY: u32 = 5;
+// Future: CONTENT_TYPE_BLOB = 6, CONTENT_TYPE_POLL = 7, etc.
 
 /// Current version for text content
 pub const TEXT_CONTENT_VERSION: u32 = 1;
@@ -32,6 +34,9 @@ pub const REPLY_CONTENT_VERSION: u32 = 1;
 /// Current version for event content
 pub const EVENT_CONTENT_VERSION: u32 = 1;
 
+/// Current version for category content
+pub const CATEGORY_CONTENT_VERSION: u32 = 1;
+
 /// Event type constants
 pub const EVENT_TYPE_JOIN: u32 = 1;
 // Future: EVENT_TYPE_LEAVE = 2, etc.
@@ -41,17 +46,31 @@ pub const ACTION_TYPE_EDIT: u32 = 1;
 pub const ACTION_TYPE_DELETE: u32 = 2;
 pub const ACTION_TYPE_REACTION: u32 = 3;
 pub const ACTION_TYPE_REMOVE_REACTION: u32 = 4;
-// Future: ACTION_TYPE_PIN = 5, ACTION_TYPE_REPLY = 6, etc.
+/// Edit a category's name, description, icon or color (FreeTalk).
+pub const ACTION_TYPE_EDIT_CATEGORY: u32 = 5;
+// Future: ACTION_TYPE_PIN = 6, ACTION_TYPE_REPLY = 7, etc.
 
 /// Text message content (content_type = 1)
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct TextContentV1 {
     pub text: String,
+    /// Post title (FreeTalk). Empty for chat-style messages; skipped when
+    /// empty so an untitled message encodes byte-identically to the
+    /// pre-title format.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
 }
 
 impl TextContentV1 {
     pub fn new(text: String) -> Self {
-        Self { text }
+        Self {
+            text,
+            title: String::new(),
+        }
+    }
+
+    pub fn with_title(title: String, text: String) -> Self {
+        Self { text, title }
     }
 
     /// Encode to CBOR bytes
@@ -196,7 +215,40 @@ impl ActionContentV1 {
         Self {
             action_type: ACTION_TYPE_EDIT,
             target,
-            payload: encode_cbor(&EditPayload { new_text }),
+            payload: encode_cbor(&EditPayload {
+                new_text,
+                new_title: String::new(),
+            }),
+        }
+    }
+
+    /// Create an edit action that also replaces the post title
+    pub fn edit_with_title(target: MessageId, new_title: String, new_text: String) -> Self {
+        Self {
+            action_type: ACTION_TYPE_EDIT,
+            target,
+            payload: encode_cbor(&EditPayload {
+                new_text,
+                new_title,
+            }),
+        }
+    }
+
+    /// Create an edit-category action
+    pub fn edit_category(target: MessageId, edit: CategoryEditPayload) -> Self {
+        Self {
+            action_type: ACTION_TYPE_EDIT_CATEGORY,
+            target,
+            payload: encode_cbor(&edit),
+        }
+    }
+
+    /// Get the category edit payload if this is an edit-category action
+    pub fn category_edit_payload(&self) -> Option<CategoryEditPayload> {
+        if self.action_type == ACTION_TYPE_EDIT_CATEGORY {
+            ciborium::from_reader(&self.payload[..]).ok()
+        } else {
+            None
         }
     }
 
@@ -262,6 +314,19 @@ impl ActionContentV1 {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct EditPayload {
     pub new_text: String,
+    /// Replacement post title; empty keeps the original title.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub new_title: String,
+}
+
+/// Payload for edit-category actions: the category's full replacement
+/// display data (its parent cannot change).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct CategoryEditPayload {
+    pub new_name: String,
+    pub new_description: Option<String>,
+    pub new_icon: Option<String>,
+    pub new_color: String,
 }
 
 /// Payload for reaction actions
@@ -298,6 +363,9 @@ pub struct ReplyContentV1 {
     /// Replier-supplied, unvalidated snapshot of the target's content
     /// (~100 chars). Not rendered by any client; see #482.
     pub target_content_preview: String,
+    /// Reply title (FreeTalk); skipped when empty, like `TextContentV1::title`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
 }
 
 impl ReplyContentV1 {
@@ -312,7 +380,13 @@ impl ReplyContentV1 {
             target_message_id,
             target_author_name,
             target_content_preview,
+            title: String::new(),
         }
+    }
+
+    pub fn with_title(mut self, title: String) -> Self {
+        self.title = title;
+        self
     }
 
     pub fn encode(&self) -> Vec<u8> {
@@ -349,6 +423,57 @@ impl EventContentV1 {
     }
 }
 
+/// Default color for categories
+pub const DEFAULT_CATEGORY_COLOR: &str = "#6366f1";
+
+/// Category content (content_type = 5, FreeTalk)
+///
+/// Categories organize posts into a tree: a post or subcategory names its
+/// category as the reply target. Clients only honour categories authored by
+/// the room owner or one of the owner's deputies; the contract treats the
+/// body as opaque like every other content type.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct CategoryContentV1 {
+    pub name: String,
+    pub description: Option<String>,
+    /// A single emoji (one grapheme cluster), enforced by clients
+    pub icon: Option<String>,
+    /// Hex color for display, e.g. "#6366f1"
+    pub color: String,
+    /// Parent category, `None` for a top-level category
+    pub parent_category_id: Option<MessageId>,
+}
+
+impl CategoryContentV1 {
+    pub fn new(name: String, description: Option<String>, color: String) -> Self {
+        Self {
+            name,
+            description,
+            icon: None,
+            color,
+            parent_category_id: None,
+        }
+    }
+
+    pub fn with_icon(mut self, icon: Option<String>) -> Self {
+        self.icon = icon;
+        self
+    }
+
+    pub fn with_parent(mut self, parent_id: Option<MessageId>) -> Self {
+        self.parent_category_id = parent_id;
+        self
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        encode_cbor(self)
+    }
+
+    pub fn decode(data: &[u8]) -> Result<Self, String> {
+        decode_cbor(data, "CategoryContentV1")
+    }
+}
+
 /// Decoded message content for client-side processing
 #[derive(Clone, PartialEq, Debug)]
 pub enum DecodedContent {
@@ -360,6 +485,8 @@ pub enum DecodedContent {
     Reply(ReplyContentV1),
     /// Room event (join, leave, etc.)
     Event(EventContentV1),
+    /// Category (FreeTalk)
+    Category(CategoryContentV1),
     /// Unknown content type - preserved for round-tripping but displayed as placeholder
     Unknown {
         content_type: u32,
@@ -395,6 +522,23 @@ impl DecodedContent {
         }
     }
 
+    /// The post title for text and reply content; empty if untitled.
+    pub fn title(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) => Some(&text.title),
+            Self::Reply(reply) => Some(&reply.title),
+            Self::Category(cat) => Some(&cat.name),
+            _ => None,
+        }
+    }
+
+    pub fn as_category(&self) -> Option<&CategoryContentV1> {
+        match self {
+            Self::Category(cat) => Some(cat),
+            _ => None,
+        }
+    }
+
     /// Get a display string for this content
     pub fn to_display_string(&self) -> String {
         match self {
@@ -426,6 +570,10 @@ impl DecodedContent {
                 EVENT_TYPE_JOIN => "joined the room".to_string(),
                 _ => format!("[Unknown event type {}]", event.event_type),
             },
+            Self::Category(cat) => {
+                let icon = cat.icon.as_deref().unwrap_or("📁");
+                format!("{} {}", icon, cat.name)
+            }
             Self::Unknown {
                 content_type,
                 content_version,
@@ -444,6 +592,83 @@ mod tests {
 
     fn test_message_id() -> MessageId {
         MessageId(fast_hash(&[1, 2, 3, 4]))
+    }
+
+    /// Untitled content must encode exactly as it did before the `title`
+    /// fields existed: message signatures cover these bytes.
+    #[test]
+    fn untitled_content_serializes_identically_to_legacy_format() {
+        #[derive(Serialize)]
+        struct LegacyText {
+            text: String,
+        }
+        #[derive(Serialize)]
+        struct LegacyEdit {
+            new_text: String,
+        }
+        #[derive(Serialize)]
+        struct LegacyReply {
+            text: String,
+            target_message_id: MessageId,
+            target_author_name: String,
+            target_content_preview: String,
+        }
+        assert_eq!(
+            TextContentV1::new("hi".into()).encode(),
+            encode_cbor(&LegacyText { text: "hi".into() })
+        );
+        assert_eq!(
+            ActionContentV1::edit(test_message_id(), "hi".into()).payload,
+            encode_cbor(&LegacyEdit {
+                new_text: "hi".into()
+            })
+        );
+        assert_eq!(
+            ReplyContentV1::new("hi".into(), test_message_id(), "a".into(), "p".into()).encode(),
+            encode_cbor(&LegacyReply {
+                text: "hi".into(),
+                target_message_id: test_message_id(),
+                target_author_name: "a".into(),
+                target_content_preview: "p".into(),
+            })
+        );
+        // And legacy bytes decode with an empty title.
+        let legacy = encode_cbor(&LegacyText { text: "hi".into() });
+        assert_eq!(TextContentV1::decode(&legacy).unwrap().title, "");
+    }
+
+    #[test]
+    fn titled_content_roundtrips() {
+        let t = TextContentV1::with_title("Title".into(), "Body".into());
+        assert_eq!(TextContentV1::decode(&t.encode()).unwrap(), t);
+        let edit = ActionContentV1::edit_with_title(test_message_id(), "T".into(), "B".into());
+        let payload = edit.edit_payload().unwrap();
+        assert_eq!(
+            (payload.new_title.as_str(), payload.new_text.as_str()),
+            ("T", "B")
+        );
+    }
+
+    #[test]
+    fn category_content_roundtrips() {
+        let cat = CategoryContentV1::new("General".into(), Some("d".into()), "#22c55e".into())
+            .with_icon(Some("💬".into()))
+            .with_parent(Some(test_message_id()));
+        let decoded = CategoryContentV1::decode(&cat.encode()).unwrap();
+        assert_eq!(decoded, cat);
+        assert_eq!(
+            DecodedContent::Category(cat).to_display_string(),
+            "💬 General"
+        );
+        let edit = CategoryEditPayload {
+            new_name: "N".into(),
+            new_description: None,
+            new_icon: None,
+            new_color: "#000000".into(),
+        };
+        let action = ActionContentV1::edit_category(test_message_id(), edit.clone());
+        assert_eq!(action.category_edit_payload(), Some(edit));
+        assert_eq!(action.edit_payload(), None);
     }
 
     #[test]
