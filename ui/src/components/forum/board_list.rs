@@ -2,9 +2,17 @@
 //! and the board list pieces the front page shares with it.
 
 use super::routes::Route;
+use crate::components::app::document_title::count_unread_in_room_data_with_mode;
+use crate::components::app::freenet_api::error_report::ErrorReport;
+use crate::components::app::sync_info::{RoomSyncStatus, SYNC_INFO};
 use crate::components::app::{CREATE_ROOM_MODAL, CURRENT_ROOM, ROOMS};
+use crate::components::icons::{line_icon, LOCK_ICON_PATH};
 use crate::components::members::ImportIdentityModal;
+use crate::components::room_list::unread_badge_label;
+use crate::components::tooltip::WithTooltip;
+use crate::room_data::NotificationMode;
 use dioxus::prelude::*;
+use dioxus_free_icons::{icons::fa_solid_icons::FaTriangleExclamation, Icon};
 use ed25519_dalek::VerifyingKey;
 
 /// A board as the lists show it.
@@ -13,8 +21,42 @@ pub struct BoardEntry {
     /// Route id: the owner key, base58
     pub id: String,
     pub name: String,
+    /// Awaiting its first sync, and not given up on (see `sync_error`)
     pub syncing: bool,
     pub owner_vk: VerifyingKey,
+    /// Unread messages under the board's notification mode (0 when muted),
+    /// as River's room list counts them
+    pub unread: usize,
+    /// The mode is Mentions & replies, so `unread` counts only those
+    pub unread_is_mentions: bool,
+    pub is_private: bool,
+    /// The first sync failed for good (River's room list error marker)
+    pub sync_error: Option<ErrorReport>,
+}
+
+/// River's room list rule for a sync-failed room: one still awaiting its
+/// first sync whose status is a terminal error. A room that synced and later
+/// hit a transient error is not "failed". `None` also when SYNC_INFO is busy;
+/// that read nudges (dioxus-signal-safety.md), so the caller must have
+/// anchored.
+pub(crate) fn initial_sync_error(
+    room: &crate::room_data::RoomData,
+    owner_vk: &VerifyingKey,
+) -> Option<ErrorReport> {
+    if !room.is_awaiting_initial_sync() {
+        return None;
+    }
+    let status = match SYNC_INFO.try_read() {
+        Ok(si) => si.get_sync_status(owner_vk).cloned(),
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            None
+        }
+    };
+    match status {
+        Some(RoomSyncStatus::Error(report)) => Some(report),
+        _ => None,
+    }
 }
 
 /// The user's boards in their saved order, and the open board's id. Empty
@@ -33,11 +75,19 @@ pub fn board_entries() -> (Vec<BoardEntry>, Option<String>) {
             .ordered_room_keys()
             .into_iter()
             .filter_map(|k| rooms.map.get(&k).map(|r| (k, r)))
-            .map(|(k, r)| BoardEntry {
-                id: bs58::encode(k.as_bytes()).into_string(),
-                name: r.display_name(),
-                syncing: r.is_awaiting_initial_sync(),
-                owner_vk: k,
+            .map(|(k, r)| {
+                let sync_error = initial_sync_error(r, &k);
+                let mode = rooms.notification_mode(&k);
+                BoardEntry {
+                    id: bs58::encode(k.as_bytes()).into_string(),
+                    name: r.display_name(),
+                    syncing: r.is_awaiting_initial_sync() && sync_error.is_none(),
+                    owner_vk: k,
+                    unread: count_unread_in_room_data_with_mode(r, mode),
+                    unread_is_mentions: mode == NotificationMode::MentionsAndReplies,
+                    is_private: r.is_private(),
+                    sync_error,
+                }
             })
             .collect(),
         Err(_) => {
@@ -92,7 +142,8 @@ pub fn InjectSampleButton(
     }
 }
 
-/// One board as a button: its name, "(syncing…)" and the debug sample badge.
+/// One board as a button: its name, the private lock, the unread count,
+/// "(syncing…)" or the sync-failed marker, and the debug sample badge.
 #[component]
 pub fn BoardButton(
     board: BoardEntry,
@@ -101,22 +152,55 @@ pub fn BoardButton(
 ) -> Element {
     let nav = navigator();
     let id = board.id.clone();
+    let unread_title = unread_badge_label(board.unread, board.unread_is_mentions);
     rsx! {
         button {
             "data-testid": "board-item-{board.id}",
-            class: "{class}",
+            // The frame the sync-error marker's tooltip spans (main.css).
+            class: "tooltip-frame {class}",
             onclick: move |_| {
                 if let Some(h) = on_click {
                     h.call(());
                 }
                 nav.push(Route::Board { board_id: id.clone() });
             },
-            span { class: "truncate", "{board.name}" }
-            if board.syncing {
-                span { class: "ml-2 text-xs text-text-muted", "(syncing…)" }
+            span { class: "flex items-center gap-2 w-full min-w-0",
+                span { class: "truncate", "{board.name}" }
+                if board.is_private {
+                    span {
+                        "data-testid": "board-private-marker",
+                        class: "flex-shrink-0 text-text-muted",
+                        title: "Private board (members-only, end-to-end encrypted)",
+                        "aria-label": "Private board",
+                        {line_icon(LOCK_ICON_PATH, 14)}
+                    }
+                }
+                if board.syncing {
+                    span { class: "text-xs font-normal text-text-muted", "(syncing…)" }
+                } else if let Some(report) = board.sync_error.clone() {
+                    // No copy here: the marker sits inside the board's button,
+                    // and the board's own page shows the copyable error.
+                    WithTooltip {
+                        tip: report.summary.clone(),
+                        class: "flex-shrink-0 text-danger tooltip-host--end tooltip-host--framed tooltip-host--below",
+                        test_id: "board-sync-error-marker",
+                        role: "img",
+                        "aria-label": "Board sync failed: {report.label}",
+                        Icon { width: 12, height: 12, icon: FaTriangleExclamation }
+                    }
+                }
+                // Debug builds' sample board (crate::local_only).
+                {crate::local_only::local_only_badge(&board.owner_vk, "board-item-local-only", "text-xs font-normal text-amber-500")}
+                if board.unread > 0 {
+                    span {
+                        "data-testid": "board-unread-badge",
+                        class: "ml-auto flex-shrink-0 inline-flex items-center justify-center min-w-5 h-[18px] px-1.5 rounded-full text-[11.5px] font-bold tabular-nums bg-accent-soft text-link",
+                        title: "{unread_title}",
+                        "aria-label": "{unread_title}",
+                        "{board.unread}"
+                    }
+                }
             }
-            // Debug builds' sample board (crate::local_only).
-            {crate::local_only::local_only_badge(&board.owner_vk, "board-item-local-only", "ml-2 text-xs text-amber-500")}
         }
     }
 }
