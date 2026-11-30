@@ -37,12 +37,20 @@ fn deputy_button_visible(
     viewer_has_authority || target_is_my_deputy
 }
 
+/// What the owner's Make admin / Remove admin means.
+const ADMIN_EXPLANATION: &str = "Admins can ban members anywhere on the board and edit categories.";
+
 #[component]
 pub fn DeputyButton(
     target: MemberId,
     viewer_has_authority: bool,
     target_is_my_deputy: bool,
     nickname: String,
+    /// FreeTalk: the viewer is the board owner, whose deputies are the
+    /// board's admins. Other members' deputies are not, so they keep River's
+    /// deputy wording.
+    #[props(default)]
+    as_admin: bool,
 ) -> Element {
     // Visibility gate (see `deputy_button_visible`): hide for the owner, and
     // hide the Deputize offer when the viewer has no authority — but ALWAYS keep
@@ -97,10 +105,14 @@ pub fn DeputyButton(
                     "data-testid": "member-info-revoke-deputy-button",
                     class: "px-4 py-2 bg-surface hover:bg-surface-hover text-text font-medium rounded-lg transition-colors border border-border whitespace-nowrap",
                     onclick: move |_| apply_change(false),
-                    "Revoke deputy"
+                    if as_admin { "Remove admin" } else { "Revoke deputy" }
                 }
                 p { class: "mt-1 text-[13px] text-text-muted",
-                    "{nickname} can currently help moderate people you invited."
+                    if as_admin {
+                        "{nickname} is an admin. {ADMIN_EXPLANATION}"
+                    } else {
+                        "{nickname} can currently help moderate people you invited."
+                    }
                 }
             }
         }
@@ -111,10 +123,14 @@ pub fn DeputyButton(
                     "data-testid": "member-info-deputize-button",
                     class: "px-4 py-2 bg-surface hover:bg-surface-hover text-text font-medium rounded-lg transition-colors border border-border whitespace-nowrap",
                     onclick: move |_| apply_change(true),
-                    "Deputize"
+                    if as_admin { "Make admin" } else { "Deputize" }
                 }
                 p { class: "mt-1 text-[13px] text-text-muted",
-                    "Let {nickname} help moderate people you invited."
+                    if as_admin {
+                        "{ADMIN_EXPLANATION}"
+                    } else {
+                        "Let {nickname} help moderate people you invited."
+                    }
                 }
             }
         }

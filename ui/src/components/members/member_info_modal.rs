@@ -290,10 +290,12 @@ pub fn MemberInfoModal() -> Element {
         // there is no identity, so this lands on `false` — the same "hide the
         // action" answer a viewer with an empty subtree gets. Deputizing signs a
         // `member_info` record, so an offered button would fail anyway.
+        // FreeTalk: the owner's deputies are the board's admins, so the owner
+        // sees admin wording on the deputy chip and action.
+        let viewer_is_owner = owner_key_signal
+            .as_ref()
+            .is_some_and(|k| MemberId::from(&*k) == self_member_id);
         let viewer_has_authority = {
-            let viewer_is_owner = owner_key_signal
-                .as_ref()
-                .is_some_and(|k| MemberId::from(&*k) == self_member_id);
             if viewer_is_owner {
                 true
             } else if let Some(owner) = owner_key_signal.as_ref() {
@@ -574,8 +576,12 @@ pub fn MemberInfoModal() -> Element {
                                     class: "{TAG_CHIP_CLASS} text-text",
                                     title: "{deputy_tooltip}",
                                     "aria-label": "{deputy_tooltip}",
-                                    {chip_icon(SHIELD_ICON_PATH)}
-                                    "Deputy"
+                                    if viewer_is_owner {
+                                        "👑 Admin"
+                                    } else {
+                                        {chip_icon(SHIELD_ICON_PATH)}
+                                        "Deputy"
+                                    }
                                 }
                             }
                             // The ⚠ impersonation warning (#489). Deliberately
@@ -832,6 +838,7 @@ pub fn MemberInfoModal() -> Element {
                                         viewer_has_authority: viewer_has_authority,
                                         target_is_my_deputy: target_is_my_deputy,
                                         nickname: target_nickname.clone(),
+                                        as_admin: viewer_is_owner,
                                     }
                                 }
                             }
