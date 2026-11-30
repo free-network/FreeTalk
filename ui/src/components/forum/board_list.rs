@@ -153,12 +153,6 @@ pub fn BoardList() -> Element {
                     onclick: move |_| crate::util::defer(|| CREATE_ROOM_MODAL.write().show = true),
                     "+"
                 }
-                Link {
-                    to: Route::Rooms {},
-                    class: "px-3 py-2 rounded-xl bg-surface hover:bg-surface-hover text-text",
-                    title: "All boards, invitations and direct messages",
-                    "☰"
-                }
             }
             if open() {
                 div { class: "fixed inset-0 z-30", onclick: move |_| open.set(false) }
