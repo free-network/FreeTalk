@@ -12,6 +12,8 @@ use crate::components::app::{CURRENT_ROOM, ROOMS};
 use crate::room_data::CurrentRoom;
 use dioxus::prelude::*;
 use ed25519_dalek::VerifyingKey;
+use std::cell::Cell;
+use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq, Routable)]
 #[rustfmt::skip]
@@ -58,13 +60,25 @@ fn board_route_of(route: &Route) -> Option<&str> {
 fn ForumLayout() -> Element {
     let route = use_route::<Route>();
     let nav = navigator();
-    let mut last_room = use_signal(|| None::<VerifyingKey>);
+    // The URL's board as of the latest render. The effects below read it
+    // without subscribing: the CURRENT_ROOM -> URL effect must run on room
+    // selections only, never on navigation, or leaving a board (Home,
+    // /rooms) would bounce straight back to it.
+    let url_now = use_hook(|| Rc::new(Cell::new(None::<VerifyingKey>)));
+    let url_board = board_route_of(&route).and_then(parse_board);
+    url_now.set(url_board);
 
     // URL -> CURRENT_ROOM for board routes.
-    let url_board = board_route_of(&route).and_then(parse_board);
+    let url_seen = url_now.clone();
     use_effect(use_reactive!(|url_board| {
         if let Some(vk) = url_board {
+            let url_seen = url_seen.clone();
             crate::util::defer(move || {
+                // Navigated on before this ran: a stale write would fight the
+                // newer route and the effect below would bounce between them.
+                if url_seen.get() != Some(vk) {
+                    return;
+                }
                 if CURRENT_ROOM.peek().owner_key != Some(vk) {
                     *CURRENT_ROOM.write() = CurrentRoom {
                         owner_key: Some(vk),
@@ -74,7 +88,11 @@ fn ForumLayout() -> Element {
         }
     }));
 
-    // CURRENT_ROOM -> URL, when the room changed somewhere other than the URL.
+    // CURRENT_ROOM -> URL: selecting a room anywhere (River's room list, a
+    // notification, an accepted invitation, re-selecting the open room from
+    // /rooms) opens its board. On mount a board URL wins over a CURRENT_ROOM
+    // left from before (a deep link, or the router remounting after Discover).
+    let mut first_run = true;
     use_effect(move || {
         crate::util::signal_guard::anchor();
         let current = match CURRENT_ROOM.try_read() {
@@ -84,13 +102,10 @@ fn ForumLayout() -> Element {
                 return;
             }
         };
-        if current == *last_room.peek() {
-            return;
-        }
-        last_room.set(current);
+        let url = url_now.get();
+        let mount = std::mem::replace(&mut first_run, false);
         let Some(vk) = current else { return };
-        let route = router().current::<Route>();
-        if board_route_of(&route).and_then(parse_board) != Some(vk) {
+        if url != Some(vk) && !(mount && url.is_some()) {
             nav.push(Route::Board {
                 board_id: bs58::encode(vk.as_bytes()).into_string(),
             });
