@@ -387,6 +387,20 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
     );
     w.add(&carol, RoomMessageBody::delete(oops));
 
+    // A reply to your welcome post that @mentions you, and one with a word
+    // the search spec looks for (forum::notify, forum::search).
+    w.add(
+        &carol,
+        titled_reply(
+            &welcome,
+            "",
+            &format!(
+                "Thanks {}! Is there a zeppelin emoji for the header?",
+                river_core::mention::encode_mention(owner_id, "Sample Owner")
+            ),
+        ),
+    );
+
     // Reactions.
     w.add(
         &bob,
@@ -465,17 +479,50 @@ pub fn inject_and_open(nav: dioxus::router::Navigator) {
         }
         let (room, index) = build_sample_board_and_index();
         let owner_vk = room.owner_vk;
+        seed_local_examples(&room, index.general.clone());
         // Registered before ROOMS sees it, so no sync pass meets it unmarked.
         crate::local_only::mark_local_only(owner_vk);
         // Its board index is local too: never synced.
         crate::board_index::set_local(owner_vk, index.state);
         ROOMS.with_mut(|rooms| {
+            // Its notification mode is the default, Mentions & replies (the
+            // example data's boards are All messages, and one is muted).
             rooms.map.insert(owner_vk, room);
         });
+        crate::components::forum::local_examples::reload_now();
         let board_id = bs58::encode(owner_vk.as_bytes()).into_string();
         info!("Injected local-only sample board {board_id}");
         nav.push(Route::Board { board_id });
     });
+}
+
+/// FreeTalk's browser-local example records for the sample board
+/// (`forum::local_examples`): drafts, read marks, a followed category and
+/// actions in each feedback state, keyed to its messages.
+fn seed_local_examples(room: &RoomData, general: river_core::room_state::message::MessageId) {
+    let board = crate::components::forum::board_view(room, None);
+    let by_title = |t: &str| board.messages.iter().find(|m| m.title == t).cloned();
+    let (Some(welcome), Some(start), Some(hello)) = (
+        by_title("Welcome to the sample board"),
+        by_title("Where to start"),
+        by_title("Hello from Dave"),
+    ) else {
+        return;
+    };
+    crate::components::forum::local_examples::seed(
+        crate::components::forum::local_examples::ExampleIds {
+            board: room.owner_vk,
+            category: general,
+            thread: welcome.id.clone(),
+            // Read up to the welcome post itself: the reply under it is new.
+            thread_read_until_ms: welcome.time.timestamp_millis(),
+            read_post: hello.id.clone(),
+            read_post_ms: hello.time.timestamp_millis(),
+            confirmed: start.id.clone(),
+            pending: welcome.id,
+            search_word: "zeppelin",
+        },
+    );
 }
 
 #[cfg(test)]

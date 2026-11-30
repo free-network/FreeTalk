@@ -10,9 +10,9 @@
 //! through River's outbox (`conversation::outbox_commit`), so signing, private
 //! sealing and pending rows behave as in the chat view.
 
+pub mod about;
 pub mod admin_view;
 pub mod board_list;
-pub mod about;
 pub mod category;
 pub mod compose;
 pub mod drafts;
@@ -22,6 +22,7 @@ pub mod front_page;
 #[cfg(target_arch = "wasm32")]
 pub mod history;
 pub mod index_panel;
+pub mod local_examples;
 pub mod markdown_toolbar;
 pub mod members_view;
 pub mod message_card;
@@ -41,8 +42,7 @@ use crate::components::app::{CURRENT_ROOM, ROOMS};
 use crate::components::conversation::outbox::{PendingEffect, PendingKind};
 use crate::components::conversation::seal::SealInput;
 use crate::components::conversation::{
-    action_body, action_secret, outbox_commit, own_display_name,
-    unsigned_message, ActionIdentity,
+    action_body, action_secret, outbox_commit, own_display_name, unsigned_message, ActionIdentity,
 };
 use crate::room_data::RoomData;
 use chrono::{DateTime, Utc};

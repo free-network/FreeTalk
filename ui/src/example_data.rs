@@ -1225,7 +1225,7 @@ fn add_forum_content(room: &mut CreatedRoom) {
              sample data and no Freenet connection.",
         ),
     );
-    w.add(
+    let setup = w.add(
         &self_sk,
         RoomMessageBody::public_post(
             "Show your setup".to_string(),
@@ -1234,6 +1234,7 @@ fn add_forum_content(room: &mut CreatedRoom) {
     );
 
     // A thread: answer, follow-up, answer to the follow-up.
+    let answer_ms = w.next_time_ms() as i64;
     let answer = w.add(
         &deputy_sk,
         reply(
@@ -1247,6 +1248,19 @@ fn add_forum_content(room: &mut CreatedRoom) {
         &self_sk,
         reply(&answer, "", "So every such change needs a migration entry?"),
     );
+    // FreeTalk's notifications list it as a mention (forum::notify).
+    let self_id = MemberId::from(&self_sk.verifying_key());
+    w.add(
+        &deputy_sk,
+        reply(
+            &setup,
+            "",
+            &format!(
+                "{} a local node and Firefox here.",
+                river_core::mention::encode_mention(self_id, "you")
+            ),
+        ),
+    );
     w.add(
         &owner_sk,
         reply(
@@ -1256,9 +1270,10 @@ fn add_forum_content(room: &mut CreatedRoom) {
         ),
     );
 
+    let welcome_ms = w.next_time_ms() as i64;
     w.add(
         &self_sk,
-        RoomMessageBody::reaction(welcome, "\u{1F44B}".to_string()),
+        RoomMessageBody::reaction(welcome.clone(), "\u{1F44B}".to_string()),
     );
 
     // A post filed under Off-topic, a category only the board index holds
@@ -1280,6 +1295,22 @@ fn add_forum_content(room: &mut CreatedRoom) {
     // (Announcements, Development) keep their names; the sample board shows
     // index records overriding room categories.
     crate::board_index::example::register_example_board(&owner_sk, &deputy_sk);
+
+    // FreeTalk's browser-local records for this board: drafts, read marks,
+    // a followed category and an action in each feedback state.
+    crate::components::forum::local_examples::seed(
+        crate::components::forum::local_examples::ExampleIds {
+            board: room.owner_vk,
+            category: development,
+            thread: build_question,
+            thread_read_until_ms: answer_ms,
+            read_post: welcome,
+            read_post_ms: welcome_ms,
+            confirmed: setup,
+            pending: follow_up,
+            search_word: "migration",
+        },
+    );
 }
 
 /// A nickname visually confusable with `real` — the impostor half of the #489
