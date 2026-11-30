@@ -1,0 +1,11 @@
+# Config for `deploy-tool` (github.com/free-network/freenet-shared).
+# `project.id` names the key directory (~/.config/freetalk/): keep it, or the
+# board UI gets a new web contract key.
+[project]
+id = "freetalk"
+
+# deploy-tool runs `dx build --package river-ui --release` itself. It does not
+# build Tailwind: run `npm run build:css` in ui/ first.
+[app]
+type = "dioxus"
+package-id = "river-ui"
