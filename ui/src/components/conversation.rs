@@ -32,15 +32,15 @@ use crate::util::{
     get_current_system_time, local_message_date, local_today,
 };
 pub(crate) mod avatar;
-mod emoji_picker;
+pub(crate) mod emoji_picker;
 mod history_scroll;
 mod history_window;
-mod markdown;
+pub(crate) mod markdown;
 mod mention;
 mod message_input;
-mod not_member_notification;
-mod outbox;
-mod outbox_commit;
+pub(crate) mod not_member_notification;
+pub(crate) mod outbox;
+pub(crate) mod outbox_commit;
 pub(crate) use self::outbox_commit::clear_room_now as clear_outbox_for_room_now;
 #[cfg(target_arch = "wasm32")]
 pub(crate) use self::outbox_commit::{
@@ -61,7 +61,7 @@ mod reaction_picker;
 mod reply_highlight;
 #[cfg(target_arch = "wasm32")]
 pub(crate) use self::reaction_picker::is_open as reaction_picker_is_open;
-mod seal;
+pub(crate) mod seal;
 #[cfg(target_arch = "wasm32")]
 use self::history_scroll::{
     complete_scroll_request, correct_view_after_patch, follow_arrival_at_end,
@@ -136,7 +136,7 @@ fn present_member_infos(
 /// Keep this cheap to call and keep callers from capturing its result: the
 /// per-row cost is the whole point. Pinned by
 /// `message_action_handlers_do_not_capture_room_data`.
-fn current_room_data_snapshot() -> Option<crate::room_data::RoomData> {
+pub(crate) fn current_room_data_snapshot() -> Option<crate::room_data::RoomData> {
     // Scoped so the CURRENT_ROOM guard is dropped before ROOMS is read — the
     // same re-entrancy hazard the render-side lookup documents.
     let key = { CURRENT_ROOM.read().owner_key }?;
@@ -161,13 +161,13 @@ fn current_room_data_snapshot() -> Option<crate::room_data::RoomData> {
 /// Who signs a message the user authors in a room: their verifying key, and
 /// while this build still holds it, the private key as the signing fallback
 /// (`signing::sign_message_with_fallback`).
-struct ActionIdentity {
-    author_vk: ed25519_dalek::VerifyingKey,
-    fallback_key: Option<ed25519_dalek::SigningKey>,
+pub(crate) struct ActionIdentity {
+    pub(crate) author_vk: ed25519_dalek::VerifyingKey,
+    pub(crate) fallback_key: Option<ed25519_dalek::SigningKey>,
 }
 
 impl ActionIdentity {
-    fn of(room_data: &crate::room_data::RoomData) -> Option<Self> {
+    pub(crate) fn of(room_data: &crate::room_data::RoomData) -> Option<Self> {
         Some(Self {
             author_vk: room_data.self_verifying_key()?,
             fallback_key: room_data.signing_key().cloned(),
@@ -177,7 +177,9 @@ impl ActionIdentity {
 
 /// The current room secret, for a private room; `None` for a public one.
 /// `Some(None)` is a private room whose secret is not on this device.
-fn action_secret(room_data: &crate::room_data::RoomData) -> Option<Option<([u8; 32], u32)>> {
+pub(crate) fn action_secret(
+    room_data: &crate::room_data::RoomData,
+) -> Option<Option<([u8; 32], u32)>> {
     room_data.is_private().then(|| {
         room_data
             .get_secret()
@@ -188,7 +190,7 @@ fn action_secret(room_data: &crate::room_data::RoomData) -> Option<Option<([u8; 
 /// An action's message body: sealed under the room secret in a private room,
 /// plain in a public one. `None` when the room is private and the secret is
 /// missing.
-fn action_body(
+pub(crate) fn action_body(
     action: river_core::room_state::content::ActionContentV1,
     secret: Option<Option<([u8; 32], u32)>>,
 ) -> Option<(RoomMessageBody, Option<SealInput>)> {
@@ -214,7 +216,7 @@ fn action_body(
 /// A message by `identity` in `room`, stamped now, with the CBOR bytes its
 /// signature will cover and, for a sealed body, what it was sealed from.
 /// `None` (logged) if it does not serialize.
-fn unsigned_message(
+pub(crate) fn unsigned_message(
     room: ed25519_dalek::VerifyingKey,
     identity: &ActionIdentity,
     (content, seal): (RoomMessageBody, Option<SealInput>),
@@ -234,7 +236,7 @@ fn unsigned_message(
 }
 
 /// The sender's own nickname, as the room shows it, for a pending row.
-fn own_display_name(
+pub(crate) fn own_display_name(
     room_data: &crate::room_data::RoomData,
     author_vk: &ed25519_dalek::VerifyingKey,
 ) -> String {

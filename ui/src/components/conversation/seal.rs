@@ -21,6 +21,9 @@ pub(crate) enum SealInput {
         content_preview: String,
     },
     Action(ActionContentV1),
+    /// Already-encoded content of another type (FreeTalk titled posts,
+    /// replies and categories): `(content_type, content_version, bytes)`.
+    Raw(u32, u32, Vec<u8>),
 }
 
 impl SealInput {
@@ -64,6 +67,16 @@ impl SealInput {
             SealInput::Action(action) => {
                 let (ciphertext, nonce) = encrypt_with_symmetric_key(secret, &action.encode());
                 RoomMessageBody::private_action(ciphertext, nonce, version)
+            }
+            SealInput::Raw(content_type, content_version, bytes) => {
+                let (ciphertext, nonce) = encrypt_with_symmetric_key(secret, bytes);
+                RoomMessageBody::private(
+                    *content_type,
+                    *content_version,
+                    ciphertext,
+                    nonce,
+                    version,
+                )
             }
         }
     }
