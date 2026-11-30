@@ -80,12 +80,13 @@ pub enum ForumAction {
         remove: bool,
     },
     /// A FreeTalk record in the room (phase 3: a report, a thread author's
-    /// moderation), about `about`
+    /// moderation; phase 4: a poll, a vote, a poll's edit or close), about
+    /// `about` (`None`: a poll at the board root)
     Record {
         label: &'static str,
         content_type: u32,
         data: Vec<u8>,
-        about: MessageId,
+        about: Option<MessageId>,
     },
     /// Records written to the board index (category edits)
     IndexWrite {
@@ -116,8 +117,8 @@ impl ForumAction {
             ForumAction::Edit { target, .. }
             | ForumAction::CategoryEdit { target, .. }
             | ForumAction::Delete { target }
-            | ForumAction::Reaction { target, .. }
-            | ForumAction::Record { about: target, .. } => Some(target),
+            | ForumAction::Reaction { target, .. } => Some(target),
+            ForumAction::Record { about, .. } => about.as_ref(),
             ForumAction::Post { reply_to, .. } => reply_to.as_ref(),
             _ => None,
         }

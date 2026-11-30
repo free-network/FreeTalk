@@ -185,6 +185,9 @@ pub struct BoardView {
     /// Phase 3: the approval queue, thread authors' hidden replies, reports
     /// (moderators only), warnings and suspensions (`queue.rs`)
     pub queue: queue::BoardQueue,
+    /// Phase 4: the board's polls by message id, counted (`polls.rs`). A
+    /// poll is also in `messages`, as the thread or reply it is.
+    pub polls: std::collections::BTreeMap<MessageId, polls::PollState>,
 }
 
 /// A home-page group: a heading over the top-level categories that name it
@@ -436,13 +439,29 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
     // Edited posts' versions, replayed in the room's (time, id) order, so the
     // shown version does not depend on the order of the message list.
     let revisions = edit_history::revisions(room);
+    // FreeTalk's room records (phase 3 and 4), and the polls they count.
+    let records = room_records::collect(room);
+    let polls = polls::board_polls(room, &records, self_id, config.effective_max_title_size());
     let mut messages: Vec<ForumMessage> = messages_state
         .display_messages()
         .filter_map(|msg| {
-            let content = open_content(&msg.message.content, &room.secrets)?;
             let id = msg.id();
             let author = msg.message.author;
+            // A poll is a post or reply in its own content type (phase 4):
+            // its current version gives the title and text, never River's
+            // edits.
+            let poll = polls.get(&id);
+            let content = match poll {
+                Some(p) => DecodedContent::Text(TextContentV1::with_title(
+                    p.spec.title.clone(),
+                    p.spec.question.clone(),
+                )),
+                None => open_content(&msg.message.content, &room.secrets)?,
+            };
             let (title, text, parent, category) = match content {
+                DecodedContent::Text(t) if poll.is_some() => {
+                    (t.title, t.text, poll.and_then(|p| p.parent.clone()), None)
+                }
                 DecodedContent::Text(t) => (t.title, t.text, None, None),
                 DecodedContent::Reply(r) => (r.title, r.text, Some(r.target_message_id), None),
                 DecodedContent::Category(c) => {
@@ -470,6 +489,7 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
                 _ => return None,
             };
             let (title, text) = match revisions.get(&id).and_then(|v| v.last()) {
+                _ if poll.is_some() => (title, text),
                 // The newest version (titles already held to the contract's rule).
                 Some(latest) => (latest.title.clone(), latest.text.clone()),
                 None => {
@@ -506,7 +526,7 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
             Some(ForumMessage {
                 // Only an edit `edited_category` applies counts: anyone can
                 // send a category edit, but readers ignore unauthorized ones.
-                edited: messages_state.is_edited(&id)
+                edited: poll.map_or(messages_state.is_edited(&id), |p| p.edited)
                     || (category.is_some()
                         && messages_state.edited_category(&id, &admins).is_some()),
                 reactions: messages_state.reactions(&id).cloned().unwrap_or_default(),
@@ -554,7 +574,7 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
                     .filter(|(_, l)| l.moderated)
                     .map(|(id, _)| id.clone())
                     .collect(),
-                records: room_records::collect(room),
+                records,
                 self_id,
                 self_sk: room.signing_key(),
                 public: is_public,
@@ -596,6 +616,7 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
         layouts,
         moderation,
         queue,
+        polls,
     }
 }
 
@@ -1078,9 +1099,62 @@ pub fn send_record(
             label,
             content_type,
             data,
-            about,
+            about: Some(about),
         },
         None,
+    )
+}
+
+/// Files a poll under `parent` (a category, post or reply; `None`: the
+/// board root) on the open board (phase 4).
+pub fn send_poll(parent: Option<MessageId>, poll: polls::PollSpec) -> Result<(), String> {
+    let owner = current_owner().ok_or("No board is open.")?;
+    let content = polls::PollContentV1 {
+        parent: parent.clone(),
+        poll,
+    };
+    perform(
+        owner,
+        feedback::ForumAction::Record {
+            label: "poll",
+            content_type: polls::CONTENT_TYPE_POLL,
+            data: content.encode(),
+            about: parent,
+        },
+        None,
+    )
+}
+
+/// Votes on `poll`'s version `version` (no `choices`: withdraws the vote).
+pub fn send_vote(poll: MessageId, version: MessageId, choices: Vec<u32>) -> Result<(), String> {
+    let label = if choices.is_empty() {
+        "vote withdrawal"
+    } else {
+        "vote"
+    };
+    let content = polls::VoteContentV1 {
+        poll: poll.clone(),
+        version,
+        choices,
+    };
+    send_record(label, polls::CONTENT_TYPE_VOTE, content.encode(), poll)
+}
+
+/// Edits or closes your `poll`.
+pub fn send_poll_change(poll: MessageId, change: polls::PollChange) -> Result<(), String> {
+    let label = match change {
+        polls::PollChange::Edit { .. } => "poll edit",
+        polls::PollChange::Close { .. } => "poll close",
+    };
+    let content = polls::PollChangeContentV1 {
+        poll: poll.clone(),
+        change,
+    };
+    send_record(
+        label,
+        polls::CONTENT_TYPE_POLL_CHANGE,
+        content.encode(),
+        poll,
     )
 }
 
@@ -1294,6 +1368,7 @@ pub(crate) mod tests {
             layouts: HashMap::new(),
             moderation: Default::default(),
             queue: Default::default(),
+            polls: Default::default(),
         }
     }
 
