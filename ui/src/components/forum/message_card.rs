@@ -116,6 +116,31 @@ fn saves_on_enter(style: CardStyle, modifiers: &Modifiers) -> bool {
     }
 }
 
+/// A reaction chip's text: the emoji, with the count only above one.
+fn reaction_label(emoji: &str, count: usize) -> String {
+    if count > 1 {
+        format!("{emoji} {count}")
+    } else {
+        emoji.to_string()
+    }
+}
+
+/// Who reacted, for the chip's tooltip: "You" first, then the others.
+fn reactor_names(board: &BoardView, who: &[river_core::room_state::member::MemberId]) -> String {
+    let mine = board
+        .self_id
+        .filter(|s| who.contains(s))
+        .map(|_| "You".to_string());
+    mine.into_iter()
+        .chain(
+            who.iter()
+                .filter(|id| Some(**id) != board.self_id)
+                .map(|id| board.member_name(id)),
+        )
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 #[component]
 pub fn MessageCard(
     board: BoardView,
@@ -342,23 +367,38 @@ pub fn MessageCard(
             for (emoji, who) in sorted_reactions {
                 {
                     let mine = board.self_id.is_some_and(|s| who.contains(&s));
+                    let tip = reactor_names(&board, who);
+                    let label = reaction_label(emoji, who.len());
                     let e = emoji.clone();
                     let target = id.clone();
                     let board = board.clone();
+                    // Only your own reaction toggles, as in FreeTalk: clicking
+                    // someone else's does nothing.
                     rsx! {
-                        button {
-                            key: "{emoji}",
-                            "data-testid": "forum-reaction-item-{emoji}",
-                            class: if mine { "px-2 py-0.5 rounded-full bg-surface ring-1 ring-accent text-sm" } else { "px-2 py-0.5 rounded-full bg-surface text-sm" },
-                            onclick: move |ev| {
-                                ev.stop_propagation();
-                                if can_act {
-                                    if let Err(err) = super::toggle_reaction(&board, target.clone(), e.clone()) {
-                                        action_error.set(Some(format!("Failed to react: {err}")));
+                        if mine {
+                            button {
+                                key: "{emoji}",
+                                "data-testid": "forum-reaction-item-{emoji}",
+                                class: "px-2 py-0.5 rounded-full bg-surface ring-1 ring-accent text-sm cursor-pointer",
+                                title: "{tip}",
+                                onclick: move |ev| {
+                                    ev.stop_propagation();
+                                    if can_act {
+                                        if let Err(err) = super::toggle_reaction(&board, target.clone(), e.clone()) {
+                                            action_error.set(Some(format!("Failed to react: {err}")));
+                                        }
                                     }
-                                }
-                            },
-                            "{emoji} {who.len()}"
+                                },
+                                "{label}"
+                            }
+                        } else {
+                            span {
+                                key: "{emoji}",
+                                "data-testid": "forum-reaction-item-{emoji}",
+                                class: "px-2 py-0.5 rounded-full bg-surface text-sm",
+                                title: "{tip}",
+                                "{label}"
+                            }
                         }
                     }
                 }
@@ -375,6 +415,16 @@ pub fn MessageCard(
                         "+😀"
                     }
                     if picker_open() {
+                        // Click-outside backdrop: closes the picker, and keeps
+                        // the click from opening the post under it.
+                        div {
+                            "data-testid": "forum-react-backdrop",
+                            class: "fixed inset-0 z-40",
+                            onclick: move |e| {
+                                e.stop_propagation();
+                                picker_open.set(false);
+                            },
+                        }
                         div {
                             class: "absolute left-0 top-full mt-1 p-2 bg-panel rounded-lg shadow-lg border border-border z-50 grid grid-cols-4 gap-1 w-max",
                             onclick: move |e| e.stop_propagation(),
@@ -536,6 +586,12 @@ mod tests {
             !edit_can_save("toolong", "x", "t", "x", 3, 10),
             "over title limit"
         );
+    }
+
+    #[test]
+    fn reaction_counts_show_above_one() {
+        assert_eq!(super::reaction_label("👍", 1), "👍");
+        assert_eq!(super::reaction_label("👍", 3), "👍 3");
     }
 
     #[test]

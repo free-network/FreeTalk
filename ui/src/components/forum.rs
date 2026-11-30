@@ -131,6 +131,8 @@ pub struct BoardView {
     pub max_title_size: usize,
     pub max_message_size: usize,
     pub messages: Vec<ForumMessage>,
+    /// Display names of everyone who reacted to something, for the tooltips
+    pub reactor_names: HashMap<MemberId, String>,
     /// The board's state has not arrived from the network yet
     /// (`RoomData::is_awaiting_initial_sync`): show a syncing notice instead
     /// of "No content yet", and offer no compose, category or reply actions.
@@ -140,6 +142,14 @@ pub struct BoardView {
 impl BoardView {
     pub fn board_id(&self) -> String {
         bs58::encode(self.owner_vk.as_bytes()).into_string()
+    }
+
+    /// A reactor's display name (`reactor_names`).
+    pub fn member_name(&self, id: &MemberId) -> String {
+        self.reactor_names
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| crate::util::display_name::UNKNOWN_MEMBER.to_string())
     }
 
     pub fn find(&self, id: &MessageId) -> Option<&ForumMessage> {
@@ -262,7 +272,7 @@ pub fn board_view(room: &RoomData) -> BoardView {
             .unwrap_or_else(|| crate::util::display_name::UNKNOWN_MEMBER.to_string())
     };
     let messages_state = &state.recent_messages;
-    let messages = messages_state
+    let messages: Vec<ForumMessage> = messages_state
         .display_messages()
         .filter_map(|msg| {
             let content = open_content(&msg.message.content, &room.secrets)?;
@@ -342,6 +352,11 @@ pub fn board_view(room: &RoomData) -> BoardView {
             })
         })
         .collect();
+    let reactor_names = messages
+        .iter()
+        .flat_map(|m| m.reactions.values().flatten())
+        .map(|id| (*id, name_of(*id)))
+        .collect();
     BoardView {
         owner_vk: room.owner_vk,
         self_id,
@@ -353,6 +368,7 @@ pub fn board_view(room: &RoomData) -> BoardView {
         max_title_size: config.effective_max_title_size(),
         max_message_size: config.max_message_size,
         messages,
+        reactor_names,
         awaiting_sync: room.is_awaiting_initial_sync(),
     }
 }
