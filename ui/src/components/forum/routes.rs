@@ -3,7 +3,7 @@
 //! accepted invitation) navigates to that board.
 
 use super::admin_view::AdminView;
-use super::board_list::BoardList;
+use super::board_list::{BoardList, BoardSyncError};
 use super::category::CreateCategoryModal;
 use super::compose::ComposeModal;
 use super::posts_view::{PostView, PostsView};
@@ -203,6 +203,10 @@ fn ForumLayout() -> Element {
             }
             if on_board {
                 TopBar {}
+            }
+            // A board whose first sync failed must not look empty.
+            if let Some(owner_vk) = url_board {
+                BoardSyncError { owner_vk }
             }
             div { class: "flex-1 min-h-0 flex flex-col overflow-hidden",
                 Outlet::<Route> {}

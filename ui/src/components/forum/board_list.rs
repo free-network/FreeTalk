@@ -101,6 +101,39 @@ pub fn board_entries() -> (Vec<BoardEntry>, Option<String>) {
     )
 }
 
+/// River's copyable sync error (conversation.rs, `RoomSyncStatus::Error`)
+/// for a board whose first sync failed for good, so the board does not look
+/// merely empty. Renders nothing otherwise.
+#[component]
+pub fn BoardSyncError(owner_vk: VerifyingKey) -> Element {
+    crate::util::signal_guard::anchor();
+    let report = match ROOMS.try_read() {
+        Ok(rooms) => rooms
+            .map
+            .get(&owner_vk)
+            .and_then(|room| initial_sync_error(room, &owner_vk)),
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            None
+        }
+    };
+    let Some(report) = report else {
+        return rsx! {};
+    };
+    rsx! {
+        div { class: "px-4 pt-3 flex-shrink-0",
+            WithTooltip {
+                tip: report.summary.clone(),
+                copy: report.diagnostics(),
+                class: "w-full px-4 py-3 bg-error-bg rounded-lg text-sm text-danger flex items-center gap-3 text-left",
+                test_id: "board-sync-error",
+                Icon { width: 16, height: 16, icon: FaTriangleExclamation }
+                span { "{report.label}" }
+            }
+        }
+    }
+}
+
 /// Move a board one place up or down in the saved order and persist it:
 /// River's reorder (`Rooms::move_room_up`/`move_room_down`, as the room
 /// list's reorder mode calls them). Deferred, so it is safe from a handler.
