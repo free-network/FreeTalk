@@ -601,6 +601,14 @@ pub fn App() -> Element {
         }
     };
     let public_forum = viewed_public && !as_chat;
+    // River's viewer opens its history at the newest message, but behind the
+    // forum view it is hidden and cannot scroll; do it once it shows.
+    let public_chat_shown = viewed_public && as_chat;
+    use_effect(use_reactive!(|public_chat_shown| {
+        if public_chat_shown {
+            crate::util::defer(crate::components::viewed_room::scroll_history_to_end);
+        }
+    }));
 
     // The Discover Rooms view (freenet/river#975) fills the main pane. The
     // anchor above covers this read too.
@@ -776,7 +784,13 @@ pub fn App() -> Element {
                     if viewed_public {
                         crate::components::forum::public_board::OpenAsForumBar {}
                     }
-                    crate::components::viewed_room::ViewedRoomPane {}
+                    // This column stacks the bar over the pane, so the pane
+                    // needs a `min-h-0` box to shrink into: without one it
+                    // grows to its history's height and the history stops
+                    // scrolling.
+                    div { class: "flex-1 flex min-h-0 min-w-0",
+                        crate::components::viewed_room::ViewedRoomPane {}
+                    }
                 }
                 div {
                     class: {

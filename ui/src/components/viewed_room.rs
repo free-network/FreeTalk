@@ -1047,6 +1047,18 @@ const NEAR_BOTTOM_PX: f64 = 80.0;
 /// The DOM id of the history pane.
 const HISTORY_PANE_ID: &str = "viewed-room-history-pane";
 
+/// FreeTalk: scroll the history pane to its end. The pane is mounted hidden
+/// behind a public board's forum view (`forum::public_board`), where its
+/// first-render scroll does nothing, so showing it calls this.
+pub(crate) fn scroll_history_to_end() {
+    if let Some(el) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id(HISTORY_PANE_ID))
+    {
+        el.set_scroll_top(el.scroll_height());
+    }
+}
+
 /// Whether the history pane, as it is on the page now, is scrolled to its end.
 /// True when it is not on the page yet.
 fn history_is_near_bottom() -> bool {
