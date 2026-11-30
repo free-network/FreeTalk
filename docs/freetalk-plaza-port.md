@@ -49,6 +49,62 @@ write goes into the room** (River checks membership). **Anything that needs
 more authority than membership goes into the board index**, where the
 authority log can judge it.
 
+A **restricted category** is the exception to "one board, one room". It is
+its own private River room. See "Restricted categories are their own rooms"
+below.
+
+### Restricted categories are their own rooms
+
+A category with its own members, its own keys and its own moderators is
+exactly what a private River room already is. So instead of FreeTalk-made
+key epochs, a restricted category gets a private room, and River's contract
+enforces its membership, bans and secret rotation. Ordinary categories stay
+in the board's main room. Splitting every category would multiply
+identities, invitations and subscriptions for every user, and break moving
+posts, to solve a history problem the archive already solves.
+
+- **Owner key.** A River room's only parameter is its owner key, so each
+  category room needs its own. It is derived from the board owner's signing
+  key and the category id (a BLAKE3 `derive_key` with the context
+  `"freetalk category room v1"`, giving an ed25519 seed). The board owner
+  can always re-derive it. An owner-signed index record
+  `CategoryRoom { category, room_owner_vk }` tells readers where the room
+  is.
+- **Who belongs.** The category's access group in the board index is the
+  source of truth, using the phase 0 groups. The room's member list follows
+  it.
+- **Sync job.** A reconciler compares the index's groups with each category
+  room and fixes the difference. It is idempotent, and safe for several
+  admins to run at once, because River merges the result.
+  - Invites members of the access group, using their existing board key, so
+    their identity stays the same across rooms.
+  - Removes or bans members dropped from the group. River then rotates the
+    room's secret.
+  - Copies board-level bans from the main room into every category room.
+  - Makes board admins and the category's moderator group deputies of the
+    room.
+
+  It runs in the client of the owner or an admin, and later headless
+  (together with `riverctl archive`). Admins can invite as members and ban
+  as deputies. Only the owner, who holds the derived keys, can change
+  deputies.
+- **Moderators.** The category's moderator group maps to the room's River
+  deputies, so bans inside the category are enforced by the contract.
+  Finer powers (pin, close, move) are still index grants (phase 2).
+- **Reading.** The materializer merges the main room, the category rooms the
+  reader belongs to, and their archives. A category room is subscribed only
+  by its members.
+- **Moving posts.** River signs messages to their room (`MessageV1`
+  contains `room_owner`), so moving a post into or out of a restricted
+  category means a moderator reposts a copy and hides the original. The
+  copy credits the original author but is not their signature.
+- **Delay.** Until the sync runs, a member dropped from the group can still
+  read and post in the category room. River removes their messages once the
+  ban lands. If every admin is offline, nothing syncs, which is why the
+  headless reconciler matters.
+- **Fallback.** If River rooms turn out not to fit (see open questions), the
+  earlier design (chained key epochs in the board index) remains possible.
+
 ### FreeTalk records in the room need no River change
 
 River keeps unknown content types intact (`DecodedContent::Unknown`) and only
@@ -134,7 +190,7 @@ Legend:
 | Admins, revoke admin | River + Index | Admins are an index group the owner manages. The owner's client keeps River's deputies in sync (deputies give River-level ban power). Revocation uses a frontier, not Plaza's generation and time pair |
 | Roles with powers (edit, delete, close, pin, move, trash, images) and section scopes | Index | memvault §9 groups. A role is a group with owners. A grant is `(principal, powers, scope: categories)`. Removal carries a frontier. "Manage access" means owning the group |
 | Reusable invite links | River | River's invitations and public-room admission. Open question: whether FreeTalk should restrict who may invite (River lets members invite) |
-| Restricted categories, per-category keys, key rotation, keys in invite links | Index | memvault key epochs: one epoch chain per restricted category. Each epoch is wrapped to the members of the category's group at a named basis, and its predecessor is encrypted under it, so new members unlock the history. Removing a member starts a new epoch. The owner is always a recipient (escrow). Posts in the category are sealed with the epoch key inside their room message |
+| Restricted categories, per-category keys, key rotation, keys in invite links | River + Index | Each one is its own private River room, with a derived owner key, membership from an index access group, and a sync job (see "Restricted categories are their own rooms"). River handles keys and rotation |
 | Post-quantum (ML-KEM) hybrid | Skip | belongs in River's encryption, propose upstream |
 | Ownership transfer, admin-quorum succession, timelock | Skip | River fixes the owner key in the room's parameters. Moving a room belongs to River's contract-upgrade path. A memvault-style offline recovery key could come later |
 | Per-board derived identities | Skip | River identity question; revisit upstream |
@@ -222,9 +278,9 @@ Legend:
 | 0 | Board index foundation: the record DAG, ignore-not-reject, groups, frontier revocation, category records (fixes the pruned-category bug), the materializer with order-permutation tests | L | everything else builds on it |
 | 1 | UI-only parity: quote, permalinks, markdown, drafts, search, unread, notifications, layout, feedback layer | M | no protocol work; can run alongside phase 0 |
 | 2 | Moderation: pin, close with frontier, announce, move, merge, split, hide and restore, reasons, audit view, role-scoped powers | M | |
-| 3 | Reports (sealed to moderators), approval queue, warnings, suspensions with manual lift | M | needs the group key epochs from phase 5 for sealed reports; can ship unsealed on public boards first |
+| 3 | Reports (private to moderators), approval queue, warnings, suspensions with manual lift | M | private reports go into a moderators-only category room from phase 5; they can ship visible to all on public boards first |
 | 4 | Polls | S | |
-| 5 | Restricted categories: key epochs, backward chain, named basis, escrow | L | also gives private-board archives their chained secrets |
+| 5 | Restricted categories as private rooms: derived owner keys, `CategoryRoom` index record, access and moderator groups, the sync job, reading several rooms, repost-to-move | L | private-board archives still need the chained secrets from `freetalk-archive.md` phase 4 |
 | 6 | Archive segments and the archivist (`freetalk-archive.md` phases 2–5) | L | |
 | 7 | Images: file contract, permissions, denylist, UI tooling | L | after the Freenet retention question is answered |
 
@@ -374,6 +430,19 @@ index DAG for the later powers.
 - **Freenet retention and size limits** for the index, segments and files.
   This decides segment size, image size limits and whether something must
   renew them.
+- **Category rooms in River:**
+  - Can a room invite a member's existing board key (an owner- or member-signed
+    `AuthorizedMember` for a key the invitee already holds), and can the
+    client join such a room without an invite link? This decides whether
+    identities stay the same across category rooms.
+  - How do many rooms per board fit River's delegate storage and
+    subscriptions?
+  - How is the board handed over, given that every derived owner key comes
+    from the board owner's secret?
+- **Index width spam (from phase 0).** A key with standing can write many
+  concurrent records and fill the index up to its 4096-record bound; revoking
+  it does not remove them. This needs a deterministic per-signer cap before
+  powers are granted widely.
 - **Who may invite.** River lets members invite. Does FreeTalk need an
   "access managers only" mode, and can it be done without a River change?
 - **Upstream candidates for River:** a moderator purge enforced by the
