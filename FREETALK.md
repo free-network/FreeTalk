@@ -16,6 +16,8 @@ The UI embeds the committed contract and delegate WASM
 (`ui/public/contracts/`), so there is no separate delegate build step.
 River's `cargo make` tasks and `AGENTS.md` rules all still apply.
 
+Desktop app (`apps/`, NixOS): `nix develop -c sh -c 'cd apps && cargo run -p river-desktop'`, or `nix build .#desktop && ./result/bin/river`.
+
 FreeTalk used `cargo.sh`/`setup-deps.sh` to patch freenet-stdlib in `/tmp`.
 They are not ported: this tree uses freenet-stdlib 0.12.2 from crates.io, and
 River works around the `ErrorEvent.filename` bug in
