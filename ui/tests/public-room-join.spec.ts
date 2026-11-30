@@ -516,7 +516,7 @@ test("a message too long for the room is refused before it is queued, and kept i
   const long = "x".repeat(5000);
   await page.getByTestId("viewed-room-composer").fill(long);
   await sendFirst(page);
-  await expect(page.getByTestId("viewed-room-join-notice")).toContainText("longer than the room allows");
+  await expect(page.getByTestId("viewed-room-join-notice")).toContainText("longer than the board allows");
   await expect(page.getByTestId("viewed-room-composer")).toHaveValue(long);
   await expect(page.getByTestId("viewed-room-sending-notice")).toHaveCount(0);
   // Typing started the proof quietly, but nothing was queued or posted.

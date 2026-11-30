@@ -298,7 +298,7 @@ test.describe("Invite-via-DM picker (structured-Invite variant)", () => {
     await pickFirstCandidate(page);
     const send = sendButton(page);
     await send.click();
-    const error = page.getByText(/not currently in this room's member list/);
+    const error = page.getByText(/not currently on this board's member list/);
     await expect(error).toBeVisible();
     await expect(send).toBeEnabled();
 

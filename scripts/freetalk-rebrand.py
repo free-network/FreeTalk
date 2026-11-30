@@ -695,7 +695,9 @@ RULES = {
         T('"Welcome to River"', '"Welcome to FreeTalk"'),
     ],
     "ui/tests/invitation-sandbox.spec.ts": [
-        T('"Welcome to River"', '"Welcome to FreeTalk"'),
+        # FreeTalk opens on its front page, not River's Welcome screen: wait
+        # for that before checking that the invitation does not reappear.
+        T('frame2.getByText("Welcome to River")', 'frame2.getByTestId("forum-home")'),
         T('"You have been invited to join a new room."', '"You have been invited to join a new board."'),
     ],
     "ui/tests/no-room-layout.spec.ts": [
@@ -744,6 +746,8 @@ RULES = {
     "ui/tests/public-room-join.spec.ts": [
         T('"A short delay that helps keep the room free of spam."',
           '"A short delay that helps keep the board free of spam."'),
+        T('toContainText("longer than the room allows")',
+          'toContainText("longer than the board allows")'),
     ],
     "ui/tests/public-room-link-mobile.spec.ts": [
         T('name: "Open room list"', 'name: "Open board list"'),
@@ -778,7 +782,7 @@ RULES = {
         T('/^Invite (.+) to another room$/', '/^Invite (.+) to another board$/'),
         T('aria-label^="Select room"', 'aria-label^="Select board"'),
         T('/^Select room (.+) as the invite destination$/', '/^Select board (.+) as the invite destination$/'),
-        T("/not currently in this room's member list/", "/not currently in this board's member list/"),
+        T("/not currently in this room's member list/", "/not currently on this board's member list/"),
     ],
     "ui/tests/conversation-deputy-badge.spec.ts": [
         T('"Deputy (appointed by the room owner). Can ban you."',
