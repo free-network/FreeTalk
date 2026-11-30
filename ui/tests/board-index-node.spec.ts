@@ -228,5 +228,29 @@ test.describe("Board index on a node @chromium-only", () => {
     await expect(memberPanel.getByTestId("index-category-list")).toContainText("Smoke Cat Live", {
       timeout: 60_000,
     });
+
+    // Moderation (phase 2): the owner posts a thread and pins it; the pin is
+    // an index record, so it reaches the admin's moderation log live.
+    await goTo(owner, `#/board/${board}`);
+    await category(of, "Smoke Cat Live").click();
+    await byId(of, "compose-post-button").click();
+    await byId(of, "compose-title-input").fill(`Smoke thread ${stamp}`);
+    await byId(of, "compose-text-input").fill("Pinned by the owner");
+    await byId(of, "compose-send-button").click();
+    const row = byId(of, "post-list").locator('[data-testid^="forum-post-item-"]', { hasText: `Smoke thread ${stamp}` });
+    await expect(row).toHaveCount(1, { timeout: 60_000 });
+    await row.click();
+    const menu = byId(of, "forum-post-view").locator('[data-testid^="moderate-menu-"]').first();
+    await menu.getByTestId("moderate-button").click({ timeout: 60_000 });
+    await menu.getByTestId("moderate-action-pin").click();
+    const dialog = byId(of, "moderate-dialog");
+    await dialog.getByTestId("moderate-reason-text").fill("Smoke pin");
+    await dialog.getByTestId("moderate-confirm").click();
+    await expect(byId(of, "forum-thread-pinned")).toBeVisible({ timeout: 30_000 });
+    const memberLog = byId(app(member), "moderation-log");
+    await expect(memberLog).toBeVisible({ timeout: 30_000 });
+    await expect(
+      memberLog.locator('[data-testid^="moderation-log-item-"]', { hasText: "Pin" }).getByTestId("moderation-log-reason"),
+    ).toContainText("Smoke pin", { timeout: 90_000 });
   });
 });
