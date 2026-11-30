@@ -30,6 +30,21 @@ pub fn truncate(text: &str, max_lines: usize, max_chars: usize) -> (String, bool
     (out, cut)
 }
 
+/// The reply thread line in its author's colour, as FreeTalk drew it.
+///
+/// The hue is River's salted avatar hue when this viewer has the board's
+/// salt (`avatar_salt.rs`). Without one, the line falls back to FreeTalk's
+/// public member-id hue: the AVATAR stays neutral there, as River requires,
+/// so the only cost is that this line's colour, a weak hint at best, is one
+/// anyone can compute.
+pub fn thread_line_style(
+    salted_hue: Option<u16>,
+    author: &river_core::room_state::member::MemberId,
+) -> String {
+    let hue = salted_hue.unwrap_or_else(|| (author.0 .0.unsigned_abs() % 360) as u16);
+    format!("border-color: hsl({hue}, 65%, 55%);")
+}
+
 /// Delete confirmation shared by every forum view: set `pending` to ask.
 #[component]
 pub fn DeleteConfirm(pending: Signal<Option<MessageId>>) -> Element {
@@ -124,11 +139,7 @@ pub fn MessageCard(
     let author_is_admin = author_id
         == river_core::room_state::member::MemberId::from(&board.owner_vk)
         || board.admins.contains(&author_id);
-    // Thread colour: the author's avatar hue, neutral without a salt.
-    let border = msg
-        .author_hue
-        .map(|h| format!("border-color: oklch(0.65 0.12 {h});"))
-        .unwrap_or_default();
+    let border = thread_line_style(msg.author_hue, &author_id);
     let can_act = board.can_act();
 
     let mut sorted_reactions: Vec<_> = msg.reactions.iter().collect();
@@ -380,6 +391,25 @@ pub fn MessageCard(
 #[cfg(test)]
 mod tests {
     use super::truncate;
+
+    #[test]
+    fn thread_lines_are_coloured_per_author() {
+        use freenet_scaffold::util::FastHash;
+        use river_core::room_state::member::MemberId;
+        let (a, b) = (MemberId(FastHash(10)), MemberId(FastHash(-375)));
+        assert_eq!(
+            super::thread_line_style(Some(200), &a),
+            "border-color: hsl(200, 65%, 55%);"
+        );
+        assert_eq!(
+            super::thread_line_style(None, &a),
+            "border-color: hsl(10, 65%, 55%);"
+        );
+        assert_eq!(
+            super::thread_line_style(None, &b),
+            "border-color: hsl(15, 65%, 55%);"
+        );
+    }
 
     #[test]
     fn truncate_cuts_lines_and_chars() {
