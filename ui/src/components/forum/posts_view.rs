@@ -3,7 +3,7 @@
 
 use super::category::CategoryCard;
 use super::compose::open_compose;
-use super::message_card::{CardStyle, DeleteConfirm, MessageCard};
+use super::message_card::{CardStyle, DeleteConfirm, DeleteKind, MessageCard};
 use super::routes::Route;
 use super::{current_board, parse_id, BoardView, PostBlock};
 use crate::components::conversation::not_member_notification::NotMemberNotification;
@@ -81,7 +81,7 @@ fn Empty(text: String) -> Element {
 /// Categories and posts at the board root (`category_id: None`) or in a category.
 #[component]
 pub fn PostsView(category_id: Option<String>) -> Element {
-    let pending_delete = use_signal(|| None::<MessageId>);
+    let pending_delete = use_signal(|| None::<(MessageId, DeleteKind)>);
     let nav = navigator();
     let board = current_board();
     // One handler for every card (dioxus-signal-safety.md, list items): an
@@ -186,7 +186,7 @@ pub fn PostsView(category_id: Option<String>) -> Element {
 /// One post, expanded, with its threaded replies.
 #[component]
 pub fn PostView(post_id: String) -> Element {
-    let pending_delete = use_signal(|| None::<MessageId>);
+    let pending_delete = use_signal(|| None::<(MessageId, DeleteKind)>);
     let on_reply = use_callback(move |id: MessageId| open_compose(Some(id)));
     let Some(board) = current_board() else {
         return rsx! { Empty { text: "Loading board…" } };

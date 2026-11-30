@@ -171,12 +171,29 @@ impl BoardView {
         }
     }
 
+    /// Whether a message with this parent sits at the board root: no parent,
+    /// or one that is not on the board (a deleted category, or one `board_view`
+    /// ignored, such as a category by an admin who was later removed), so
+    /// that its posts don't disappear with it.
+    fn at_root(&self, parent: Option<&MessageId>) -> bool {
+        parent.is_none_or(|p| self.find(p).is_none())
+    }
+
+    /// Whether a message with `parent` is directly under `under` (`None`:
+    /// the board root, which also takes orphans, see `at_root`).
+    fn is_under(&self, parent: Option<&MessageId>, under: Option<&MessageId>) -> bool {
+        match under {
+            None => self.at_root(parent),
+            Some(_) => parent == under,
+        }
+    }
+
     /// Categories (sorted oldest first) directly under `parent`.
     pub fn categories_in(&self, parent: Option<&MessageId>) -> Vec<ForumMessage> {
         let mut v: Vec<_> = self
             .messages
             .iter()
-            .filter(|m| m.is_category() && m.parent.as_ref() == parent)
+            .filter(|m| m.is_category() && self.is_under(m.parent.as_ref(), parent))
             .cloned()
             .collect();
         v.sort_by_key(|m| m.time);
@@ -188,11 +205,9 @@ impl BoardView {
         let mut v: Vec<_> = self
             .messages
             .iter()
-            .filter(|m| !m.is_category() && m.parent.as_ref() == category)
-            .filter(|m| {
-                // A reply to a post is not a post; a reply to a category is.
-                category.is_some() || m.parent.is_none()
-            })
+            // A reply to a post is not a post; a reply to a category is, and
+            // so is one whose parent is gone (`at_root`).
+            .filter(|m| !m.is_category() && self.is_under(m.parent.as_ref(), category))
             .cloned()
             .collect();
         v.sort_by_key(|m| std::cmp::Reverse(m.time));
@@ -647,6 +662,65 @@ mod tests {
         assert!(!title_is_valid("too long", 3));
         assert!(!title_is_valid("a\nb", 10));
         assert!(!title_is_valid("a\rb", 10));
+    }
+
+    fn msg(id: i64, parent: Option<i64>, category: bool) -> ForumMessage {
+        let mid = |h| MessageId(freenet_scaffold::util::FastHash(h));
+        ForumMessage {
+            id: mid(id),
+            author_id: MemberId(freenet_scaffold::util::FastHash(1)),
+            author_name: String::new(),
+            author_hue: None,
+            is_self: false,
+            title: String::new(),
+            text: String::new(),
+            time: chrono::DateTime::from_timestamp(id, 0).unwrap(),
+            time_clamped: false,
+            edited: false,
+            reactions: HashMap::new(),
+            parent: parent.map(mid),
+            category: category.then(|| CategoryContentV1::new(String::new(), None, String::new())),
+        }
+    }
+
+    fn board(messages: Vec<ForumMessage>) -> BoardView {
+        BoardView {
+            owner_vk: ed25519_dalek::SigningKey::from_bytes(&[1; 32]).verifying_key(),
+            self_id: None,
+            self_vk: None,
+            post_block: None,
+            is_owner: false,
+            is_admin: false,
+            admins: Vec::new(),
+            max_title_size: 100,
+            max_message_size: 1000,
+            messages,
+            reactor_names: HashMap::new(),
+            awaiting_sync: false,
+        }
+    }
+
+    #[test]
+    fn posts_and_categories_whose_parent_is_gone_sit_at_the_root() {
+        let ids = |v: Vec<ForumMessage>| v.iter().map(|m| m.id.0 .0).collect::<Vec<_>>();
+        // 10: a category; 11: a post in it; 12: a reply to 11; 13: a root
+        // post; 14: a post in the missing category 99; 15: a subcategory of 99.
+        let b = board(vec![
+            msg(10, None, true),
+            msg(11, Some(10), false),
+            msg(12, Some(11), false),
+            msg(13, None, false),
+            msg(14, Some(99), false),
+            msg(15, Some(99), true),
+        ]);
+        assert_eq!(ids(b.posts_in(None)), vec![14, 13]);
+        assert_eq!(ids(b.categories_in(None)), vec![10, 15]);
+        let cat = MessageId(freenet_scaffold::util::FastHash(10));
+        assert_eq!(ids(b.posts_in(Some(&cat))), vec![11]);
+        assert_eq!(
+            ids(b.replies_to(&MessageId(freenet_scaffold::util::FastHash(11)))),
+            vec![12]
+        );
     }
 
     #[test]

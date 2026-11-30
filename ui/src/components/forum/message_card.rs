@@ -45,11 +45,22 @@ pub fn thread_line_style(
     format!("border-color: hsl({hue}, 65%, 55%);")
 }
 
+/// What a delete confirmation is about.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DeleteKind {
+    Post,
+    Reply,
+    Category,
+}
+
+/// The message a delete confirmation asks about, and what it is.
+pub type PendingDelete = Signal<Option<(MessageId, DeleteKind)>>;
+
 /// Delete confirmation shared by every forum view: set `pending` to ask.
 #[component]
-pub fn DeleteConfirm(pending: Signal<Option<MessageId>>) -> Element {
+pub fn DeleteConfirm(pending: PendingDelete) -> Element {
     let mut error = use_signal(|| None::<String>);
-    let Some(id) = pending.read().clone() else {
+    let Some((id, kind)) = pending.read().clone() else {
         return rsx! {};
     };
     let mut close = move || {
@@ -64,6 +75,11 @@ pub fn DeleteConfirm(pending: Signal<Option<MessageId>>) -> Element {
                 class: "bg-panel rounded-lg shadow-xl p-6 max-w-sm mx-4",
                 onclick: move |e| e.stop_propagation(),
                 h3 { class: "text-lg font-semibold text-text mb-2", "Delete?" }
+                if kind == DeleteKind::Category {
+                    p { "data-testid": "forum-delete-category-note", class: "text-text-muted text-sm mb-2",
+                        "Posts in this category will move to the board's front page."
+                    }
+                }
                 p { class: "text-text-muted text-sm mb-4", "This action cannot be undone." }
                 if let Some(err) = error() {
                     p { "data-testid": "forum-delete-error", class: "text-sm text-red-500 mb-4", "{err}" }
@@ -148,7 +164,7 @@ pub fn MessageCard(
     style: CardStyle,
     #[props(default)] depth: u32,
     /// Set to ask for deletion confirmation
-    pending_delete: Signal<Option<MessageId>>,
+    pending_delete: PendingDelete,
     /// Reply composer target
     #[props(default)]
     on_reply: Option<EventHandler<MessageId>>,
@@ -488,7 +504,12 @@ pub fn MessageCard(
                             let id = id.clone();
                             move |e: MouseEvent| {
                                 e.stop_propagation();
-                                pending_delete.set(Some(id.clone()));
+                                let kind = if style == CardStyle::Reply {
+                                    DeleteKind::Reply
+                                } else {
+                                    DeleteKind::Post
+                                };
+                                pending_delete.set(Some((id.clone(), kind)));
                             }
                         },
                         "delete"

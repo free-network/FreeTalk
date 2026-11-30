@@ -71,7 +71,7 @@ fn validate(name: &str, icon: &str) -> Result<(), &'static str> {
 pub fn CategoryCard(
     board: BoardView,
     category: ForumMessage,
-    pending_delete: Signal<Option<MessageId>>,
+    pending_delete: super::message_card::PendingDelete,
 ) -> Element {
     let mut editing = use_signal(|| false);
     let mut name = use_signal(String::new);
@@ -215,7 +215,7 @@ pub fn CategoryCard(
                             class: "text-xs text-text-muted hover:text-red-500 px-1",
                             onclick: {
                                 let id = id.clone();
-                                move |_| pending_delete.set(Some(id.clone()))
+                                move |_| pending_delete.set(Some((id.clone(), super::message_card::DeleteKind::Category)))
                             },
                             "delete"
                         }
