@@ -1,3 +1,4 @@
+use crate::room_state::content::CategoryEditPayload;
 use crate::room_state::member::MemberId;
 use crate::room_state::privacy::{PrivacyMode, SecretVersion};
 use crate::room_state::ChatRoomParametersV1;
@@ -29,6 +30,13 @@ pub struct MessageActionsState {
     pub deleted: std::collections::HashSet<MessageId>,
     /// Reactions on messages: message_id -> (emoji -> list of reactors)
     pub reactions: HashMap<MessageId, HashMap<String, Vec<MemberId>>>,
+    /// Edited post titles (FreeTalk): message_id -> new title
+    pub edited_titles: HashMap<MessageId, String>,
+    /// Category edits (FreeTalk) in timestamp order: message_id -> (editor,
+    /// payload). Who may edit depends on the owner's deputies, which this
+    /// struct cannot see, so every edit is kept and
+    /// [`MessagesV1::edited_category`] picks the newest permitted one.
+    pub category_edits: HashMap<MessageId, Vec<(MemberId, CategoryEditPayload)>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -444,7 +452,8 @@ impl MessagesV1 {
     ) {
         use crate::room_state::content::{
             ActionContentV1, DecodedContent, ACTION_TYPE_DELETE, ACTION_TYPE_EDIT,
-            ACTION_TYPE_REACTION, ACTION_TYPE_REMOVE_REACTION,
+            ACTION_TYPE_EDIT_CATEGORY, ACTION_TYPE_REACTION, ACTION_TYPE_REMOVE_REACTION,
+            CONTENT_TYPE_CATEGORY,
         };
 
         // Clear existing computed state
@@ -456,6 +465,14 @@ impl MessagesV1 {
             .iter()
             .filter(|m| !m.message.content.is_action())
             .map(|m| (m.id(), m.message.author))
+            .collect();
+
+        // Categories take ACTION_TYPE_EDIT_CATEGORY only, and only categories take it
+        let category_ids: std::collections::HashSet<MessageId> = self
+            .messages
+            .iter()
+            .filter(|m| m.message.content.content_type() == CONTENT_TYPE_CATEGORY)
+            .map(|m| m.id())
             .collect();
 
         // Process action messages in timestamp order (messages are already sorted)
@@ -495,18 +512,39 @@ impl MessagesV1 {
 
             match action.action_type {
                 ACTION_TYPE_EDIT => {
+                    if category_ids.contains(target) {
+                        continue;
+                    }
                     // Only the original author can edit their message
                     if let Some(&original_author) = message_authors.get(target) {
                         if actor == original_author {
                             // Don't allow editing deleted messages
                             if !self.actions_state.deleted.contains(target) {
                                 if let Some(payload) = action.edit_payload() {
+                                    if !payload.new_title.is_empty() {
+                                        self.actions_state
+                                            .edited_titles
+                                            .insert(target.clone(), payload.new_title);
+                                    }
                                     self.actions_state
                                         .edited_content
                                         .insert(target.clone(), payload.new_text);
                                 }
                             }
                         }
+                    }
+                }
+                ACTION_TYPE_EDIT_CATEGORY => {
+                    if !category_ids.contains(target) || self.actions_state.deleted.contains(target)
+                    {
+                        continue;
+                    }
+                    if let Some(payload) = action.category_edit_payload() {
+                        self.actions_state
+                            .category_edits
+                            .entry(target.clone())
+                            .or_default()
+                            .push((actor, payload));
                     }
                 }
                 ACTION_TYPE_DELETE => {
@@ -516,6 +554,8 @@ impl MessagesV1 {
                             self.actions_state.deleted.insert(target.clone());
                             // Also remove any edited content for deleted messages
                             self.actions_state.edited_content.remove(target);
+                            self.actions_state.edited_titles.remove(target);
+                            self.actions_state.category_edits.remove(target);
                         }
                     }
                 }
@@ -565,6 +605,36 @@ impl MessagesV1 {
     /// Check if a message has been edited
     pub fn is_edited(&self, message_id: &MessageId) -> bool {
         self.actions_state.edited_content.contains_key(message_id)
+    }
+
+    /// The edited title of a post, if its author retitled it
+    pub fn edited_title(&self, message_id: &MessageId) -> Option<&str> {
+        self.actions_state
+            .edited_titles
+            .get(message_id)
+            .map(String::as_str)
+    }
+
+    /// The newest edit of category `message_id` made by its author, the room
+    /// owner, or one of `moderators` (the owner's deputies).
+    pub fn edited_category(
+        &self,
+        message_id: &MessageId,
+        moderators: &[MemberId],
+    ) -> Option<&CategoryEditPayload> {
+        let category = self.messages.iter().find(|m| &m.id() == message_id)?;
+        let allowed = |editor: &MemberId| {
+            *editor == category.message.author
+                || *editor == category.message.room_owner
+                || moderators.contains(editor)
+        };
+        self.actions_state
+            .category_edits
+            .get(message_id)?
+            .iter()
+            .rev()
+            .find(|(editor, _)| allowed(editor))
+            .map(|(_, payload)| payload)
     }
 
     /// Check if a message has been deleted
@@ -669,6 +739,39 @@ impl RoomMessageBody {
             content_type: CONTENT_TYPE_TEXT,
             content_version: TEXT_CONTENT_VERSION,
             data: content.encode(),
+        }
+    }
+
+    /// Create a public titled post (FreeTalk)
+    pub fn public_post(title: String, text: String) -> Self {
+        use crate::room_state::content::{TextContentV1, CONTENT_TYPE_TEXT, TEXT_CONTENT_VERSION};
+        Self::Public {
+            content_type: CONTENT_TYPE_TEXT,
+            content_version: TEXT_CONTENT_VERSION,
+            data: TextContentV1::with_title(title, text).encode(),
+        }
+    }
+
+    /// Create a public category (FreeTalk). Callers check that the author is
+    /// the owner or a deputy; readers ignore categories from anyone else.
+    pub fn category(category: crate::room_state::content::CategoryContentV1) -> Self {
+        use crate::room_state::content::{CATEGORY_CONTENT_VERSION, CONTENT_TYPE_CATEGORY};
+        Self::Public {
+            content_type: CONTENT_TYPE_CATEGORY,
+            content_version: CATEGORY_CONTENT_VERSION,
+            data: category.encode(),
+        }
+    }
+
+    /// Create a public edit-category action (FreeTalk)
+    pub fn edit_category(target: MessageId, edit: CategoryEditPayload) -> Self {
+        use crate::room_state::content::{
+            ActionContentV1, ACTION_CONTENT_VERSION, CONTENT_TYPE_ACTION,
+        };
+        Self::Public {
+            content_type: CONTENT_TYPE_ACTION,
+            content_version: ACTION_CONTENT_VERSION,
+            data: ActionContentV1::edit_category(target, edit).encode(),
         }
     }
 
@@ -870,8 +973,9 @@ impl RoomMessageBody {
     /// Returns None for private messages - decrypt first
     pub fn decode_content(&self) -> Option<crate::room_state::content::DecodedContent> {
         use crate::room_state::content::{
-            ActionContentV1, DecodedContent, EventContentV1, ReplyContentV1, TextContentV1,
-            CONTENT_TYPE_ACTION, CONTENT_TYPE_EVENT, CONTENT_TYPE_REPLY, CONTENT_TYPE_TEXT,
+            ActionContentV1, CategoryContentV1, DecodedContent, EventContentV1, ReplyContentV1,
+            TextContentV1, CONTENT_TYPE_ACTION, CONTENT_TYPE_CATEGORY, CONTENT_TYPE_EVENT,
+            CONTENT_TYPE_REPLY, CONTENT_TYPE_TEXT,
         };
         match self {
             Self::Public {
@@ -885,6 +989,9 @@ impl RoomMessageBody {
                     .map(DecodedContent::Action),
                 CONTENT_TYPE_REPLY => ReplyContentV1::decode(data).ok().map(DecodedContent::Reply),
                 CONTENT_TYPE_EVENT => EventContentV1::decode(data).ok().map(DecodedContent::Event),
+                CONTENT_TYPE_CATEGORY => CategoryContentV1::decode(data)
+                    .ok()
+                    .map(DecodedContent::Category),
                 _ => Some(DecodedContent::Unknown {
                     content_type: *content_type,
                     content_version: *content_version,
@@ -1805,6 +1912,137 @@ mod tests {
         // Verify display_messages still shows the original message
         let display: Vec<_> = messages.display_messages().collect();
         assert_eq!(display.len(), 1);
+    }
+
+    /// FreeTalk: a category takes only edit-category actions, from its
+    /// author, the owner or a listed moderator; posts never take them.
+    #[test]
+    fn category_edits_follow_type_and_permission() {
+        use crate::room_state::content::{CategoryContentV1, CategoryEditPayload};
+        let owner_sk = SigningKey::generate(&mut OsRng);
+        let owner_id = MemberId::from(&owner_sk.verifying_key());
+        let deputy_sk = SigningKey::generate(&mut OsRng);
+        let deputy_id = MemberId::from(&deputy_sk.verifying_key());
+        let other_sk = SigningKey::generate(&mut OsRng);
+        let t0 = SystemTime::now();
+        let at = |secs: u64, author: MemberId, content: RoomMessageBody, sk: &SigningKey| {
+            AuthorizedMessageV1::new(
+                MessageV1 {
+                    room_owner: owner_id,
+                    author,
+                    time: (t0 + Duration::from_secs(secs)).into(),
+                    content,
+                },
+                sk,
+            )
+        };
+        let edit = |name: &str| CategoryEditPayload {
+            new_name: name.into(),
+            new_description: None,
+            new_icon: None,
+            new_color: "#000000".into(),
+        };
+        let cat = at(
+            0,
+            owner_id,
+            RoomMessageBody::category(CategoryContentV1::new("C".into(), None, "#fff".into())),
+            &owner_sk,
+        );
+        let post = at(
+            1,
+            owner_id,
+            RoomMessageBody::public_post("T".into(), "B".into()),
+            &owner_sk,
+        );
+        let (cat_id, post_id) = (cat.id(), post.id());
+        let other_id = MemberId::from(&other_sk.verifying_key());
+        let mut messages = MessagesV1 {
+            messages: vec![
+                cat,
+                post.clone(),
+                at(
+                    2,
+                    deputy_id,
+                    RoomMessageBody::edit_category(cat_id.clone(), edit("deputy")),
+                    &deputy_sk,
+                ),
+                at(
+                    3,
+                    other_id,
+                    RoomMessageBody::edit_category(cat_id.clone(), edit("other")),
+                    &other_sk,
+                ),
+                at(
+                    4,
+                    owner_id,
+                    RoomMessageBody::edit(cat_id.clone(), "plain".into()),
+                    &owner_sk,
+                ),
+                at(
+                    5,
+                    owner_id,
+                    RoomMessageBody::edit_category(post_id.clone(), edit("x")),
+                    &owner_sk,
+                ),
+            ],
+            ..Default::default()
+        };
+        messages.rebuild_actions_state();
+
+        assert_eq!(
+            messages
+                .edited_category(&cat_id, &[deputy_id])
+                .unwrap()
+                .new_name,
+            "deputy"
+        );
+        assert!(messages.edited_category(&cat_id, &[]).is_none());
+        assert!(
+            !messages.is_edited(&cat_id),
+            "plain edit on a category ignored"
+        );
+        assert!(messages.edited_category(&post_id, &[deputy_id]).is_none());
+        assert_eq!(messages.effective_text(&post), Some("B".into()));
+    }
+
+    #[test]
+    fn titled_edit_replaces_title() {
+        let sk = SigningKey::generate(&mut OsRng);
+        let id = MemberId::from(&sk.verifying_key());
+        let post = AuthorizedMessageV1::new(
+            MessageV1 {
+                room_owner: id,
+                author: id,
+                time: SystemTime::now().into(),
+                content: RoomMessageBody::public_post("Old".into(), "B".into()),
+            },
+            &sk,
+        );
+        let post_id = post.id();
+        let edit = AuthorizedMessageV1::new(
+            MessageV1 {
+                room_owner: id,
+                author: id,
+                time: (SystemTime::now() + Duration::from_secs(1)).into(),
+                content: RoomMessageBody::public_raw(
+                    crate::room_state::content::CONTENT_TYPE_ACTION,
+                    crate::room_state::content::ACTION_CONTENT_VERSION,
+                    crate::room_state::content::ActionContentV1::edit_with_title(
+                        post_id.clone(),
+                        "New".into(),
+                        "B2".into(),
+                    )
+                    .encode(),
+                ),
+            },
+            &sk,
+        );
+        let mut messages = MessagesV1 {
+            messages: vec![post, edit],
+            ..Default::default()
+        };
+        messages.rebuild_actions_state();
+        assert_eq!(messages.edited_title(&post_id), Some("New"));
     }
 
     #[test]
