@@ -79,5 +79,10 @@ Old pre-port FreeTalk boards cannot migrate (different signed schema); don't try
   admin view's read-only panel `forum/index_panel.rs`. Contract WASM and its legacy list
   `freetalk/index_contracts.toml` belong to the generated WASM commit (`freetalk-rebase`).
 - Sending: `forum::{send_post, send_category, edit_post, edit_category, delete_message, toggle_reaction}` through River's outbox (`outbox_commit::submit_now`, `SealInput::Raw` for private boards).
+- Moderation (phase 2): index records `IndexBody::Moderate` judged by
+  `freetalk/index-core/src/moderation.rs` (power for the post's category at
+  the record's position); applied in `forum/moderation.rs`, actions in
+  `forum/moderate.rs`, roles in `forum/roles.rs`, the log and trash in
+  `forum/audit.rs`. Example: `fixtures::add_example_moderation`.
 - Public `?room=` links: `forum/public_board.rs` (read-only forum; River's viewer stays mounted hidden and does the fetching).
 - Featured boards on the front page: `FEATURED_BOARDS` in `forum/front_page.rs`.

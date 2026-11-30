@@ -1,7 +1,7 @@
 # Porting FreeTalk Plaza onto FreeTalk (River base, memvault patterns)
 
-Status: plan for discussion. Phase 0a (the board index contract) and 0b
-(the index in the app) are implemented; see "Phase 0 decisions".
+Status: plan for discussion. Phases 0, 1 and 2 are implemented; see their
+"decisions" sections.
 
 FreeTalk Plaza (github.com/HostFat/FreeTalk-Plaza) is a fork of the
 pre-port FreeTalk. It has about 480 commits and 114k lines, with its own board
@@ -599,6 +599,107 @@ commit's toolchain).
   ordered categories, a category three deep and an orphan; the sample board
   and `?forum-layout=1` (an example board you own, so the editor works) have
   a category whose list pages and a thread whose replies page.
+
+## Phase 2 decisions
+
+Phase 2 (moderation) adds one index record kind and its materializer, the
+UI for it, and example data. It changed the board index contract (a new
+generation, `I2` in `freetalk/index_contracts.toml`); River's room contract
+and chat delegate WASM did not change (checked by co-building with the WASM
+commit's toolchain).
+
+- **One record kind.** `IndexBody::Moderate { action, reason }`, appended as
+  the last variant, so every earlier record encodes, signs and hashes as
+  before (the existing golden vectors are unchanged; a new one pins it).
+  `ModAction` is pin/unpin, announce/unannounce, close (with a frontier of
+  reply ids)/reopen, move, merge, split, hide, trash, restore, retitle and a
+  purge's replacement notice; every record carries a `ModReason` (a code and
+  optional text, left out when empty). Limits a record decides alone:
+  reason text 512 bytes, titles 256 bytes on one line, notices 2048 bytes,
+  close frontiers 1024 ids (a thread with more replies cannot be closed
+  until frontiers page). Non-owner moderation records share a cap of 2048 in
+  a record's causal past, inside the index's 4096 records.
+- **Authority at the record's position, judged against the room.** A
+  moderation record needs a power (pin and announce: `PinPosts`; close and
+  reopen: `ClosePosts`; move, merge, split: `MovePosts` for where the post
+  is and for its destination; hide: `HidePosts`; trash: `ManageTrash`;
+  restore: whichever of the two the record it supersedes needed; retitle:
+  `EditPosts`; notice: `HidePosts` for its category). The power is judged as
+  for every ordinary record: grants and group entries in the causal past,
+  every effective revocation counted, never a claimed time. The category is
+  where the post was **at that position**: the room's place, changed by the
+  moves, merges and splits in the record's causal past, so a moderator
+  scoped to A may act on a post moved into A only after seeing the move.
+  Announce needs the power for the whole board. A grant on a category covers
+  its subcategories through the board's current category tree (room ∪
+  index), which the reader passes in with the posts (`BoardPosts`).
+  Unauthorized records are held and ignored with a reason (`MissingPower`,
+  `Revoked`, `UnknownTarget` for a post or category the reader does not
+  hold); the storage rule is unchanged, so a merge never fails for them.
+- **No scope field.** A record does not claim the category it acts in: the
+  materializer computes it, so a moderator cannot misstate it. Only the
+  purge notice names a category, because its post is gone from the room;
+  if the room still holds the post, it must be in that category.
+- **Supersession.** Records on one subject of one post (pin, announce,
+  close, visibility, place, title, notice) supersede those in their causal
+  past; of the concurrent ones left, the highest record id wins. An ignored
+  record supersedes nothing. A merge loop (two threads merged into each
+  other concurrently) keeps the room's place of its lowest moved post, the
+  same rule at a position and now. `materialize_board` is a pure function of
+  the record set and the posts; a proptest on random three-replica
+  histories with grants, revocations and every action checks any delivery
+  order and partition gives the same view.
+- **Moderation carries no authority.** `AuthorityView` skips moderation
+  records (no grant depends on them); their verdicts are
+  `ModerationView::verdicts`, which need the room's posts.
+- **Close.** The frontier is every reply the closer's client shows in the
+  thread. Replies outside it are hidden with their own replies, whatever
+  time they claim, and the thread offers no reply; reopening shows them
+  again. A reply sent before the close but not yet seen by the closer is
+  hidden too, and so are the replies of a thread merged into a closed one.
+- **Reading.** `board_view` applies the view after the index's categories:
+  moved posts take their new parent, retitled and split threads their
+  title, hidden and trashed posts leave the lists with their replies (the
+  admin view lists them with Restore), pinned threads head their list,
+  announced threads head every list of the board, and a purge notice stands
+  where its post was. The view is memoized per board by a hash of the
+  record ids and the posts.
+- **Edit power** is retitling only: the index is public, and changing a
+  post's body would put the new text there; River's own edits stay the
+  author's.
+- **Purge** writes the notice record, then opens the author in River's
+  member modal, whose Ban (River's ban flow, unchanged) removes their
+  messages. Offered to the owner and admins.
+- **Roles** are the phase 0 groups and grants: the admin view creates a
+  group, adds and removes members, and grants or revokes moderation powers
+  for the whole board or one category. A member removal or grant revocation
+  carries, as its frontier, the heads of the affected keys' records this
+  client holds. Moderators who are not admins get a Moderation link to the
+  admin view (the trash list and the log).
+- **UI writes.** Records queued from the UI are written when this client
+  may: moderation when it holds a moderation power somewhere (the
+  materializer then judges the post), roles when it is the owner or an admin
+  (or a group's owner for its members). Destructive actions (hide, trash,
+  merge, split, purge) ask for their name typed out. **Not on private
+  boards**: reasons, titles and notices would be public in the index.
+- **Audit view.** The admin view's moderation log is the index DAG newest
+  first (reverse topological order: depth, then id): who, what, the target
+  post's title, the reason, a close's or revocation's frontier, and why every
+  client ignores a record.
+- **Example data.** `fixtures::add_example_moderation` on the sample board
+  and the `?forum-layout=1` board: a pin, an announcement, a close with a
+  reply backdated before the counted ones, a reopen, two concurrent moves,
+  a merge then a retitle of its target, a split, a hide undone by a restore,
+  a trash by a moderator whose grant is then revoked, a purge notice, and
+  four ignored records (a missing power, the revoked moderator's later
+  record, the revoked admin's later record, a scoped helper outside her
+  category).
+
+Still open after phase 2: the per-signer width bound (a moderator with
+standing can still fill the index; revoking them does not remove what they
+wrote); folds (an index with more than 64 heads stops writes); paged close
+frontiers; and moderation on private boards (it needs the reasons sealed,
+for example with a moderators' key epoch, phase 3).
 
 ## Open questions
 
