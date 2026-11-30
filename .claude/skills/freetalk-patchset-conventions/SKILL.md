@@ -54,9 +54,16 @@ Old pre-port FreeTalk boards cannot migrate (different signed schema); don't try
 6. **Avatars** use River's salted per-viewer hue (`avatar_salt.rs`): never derive the avatar
    colour from a key. The reply thread line falls back to the member-id hue only for the
    line, by user request.
-7. **Generated commits stay last** (rebrand, then WASM). Commit new work below them
+7. **Every new datatype gets example data.** A new content type, action type, state field,
+   index record kind, contract or any other new kind of data lands together with examples of
+   it in the sample board (`ui/src/sample_board.rs`, injected via 🧪 Inject sample board) and in
+   `cargo make dev-example` / `build-ui-example-no-sync` data where the UI shows it. Cover
+   its variants and edge cases (edited, deleted, revoked, ignored, empty, maximum size), so every state is
+   visible in the UI without a network and Playwright specs can target it. A datatype
+   without example data is not done.
+8. **Generated commits stay last** (rebrand, then WASM). Commit new work below them
    (`freetalk-rebase` skill, "Moving late commits").
-8. **Small commits**, Conventional Commit subjects, files added by name (never `git add -A`).
+9. **Small commits**, Conventional Commit subjects, files added by name (never `git add -A`).
 
 ## Where things are
 
