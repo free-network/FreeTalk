@@ -220,6 +220,9 @@ pub fn MessageCard(
     let msg = message.clone();
     let id = msg.id.clone();
     let author_id = msg.author_id;
+    // On a public board's read-only view the board is not in ROOMS, so the
+    // member modal (which reads CURRENT_ROOM) would show the wrong member.
+    let member_info = try_consume_context::<super::public_board::PublicBoardView>().is_none();
 
     let time = crate::util::format_utc_as_local_time(msg.time.timestamp_millis());
     let full_time = crate::util::format_utc_as_full_datetime(msg.time.timestamp_millis());
@@ -307,9 +310,11 @@ pub fn MessageCard(
                 style: avatar_style,
                 onclick: move |e| {
                     e.stop_propagation();
-                    crate::util::defer(move || {
-                        MEMBER_INFO_MODAL.with_mut(|m| m.member = Some(author_id));
-                    });
+                    if member_info {
+                        crate::util::defer(move || {
+                            MEMBER_INFO_MODAL.with_mut(|m| m.member = Some(author_id));
+                        });
+                    }
                 },
                 "{initials}"
             }

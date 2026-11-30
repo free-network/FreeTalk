@@ -23,6 +23,12 @@ use river_core::room_state::ChatRoomStateV1;
 /// a forum. Session only.
 pub static PUBLIC_AS_CHAT: GlobalSignal<bool> = Global::new(|| false);
 
+/// Provided by [`PublicBoard`]: its cards' board is a visitor `RoomData` that
+/// is not in `ROOMS`, so [`MessageCard`] must not open the member modal (it
+/// reads `CURRENT_ROOM`/`ROOMS` and would show another board's member).
+#[derive(Clone, Copy)]
+pub struct PublicBoardView;
+
 /// Where in the board the visitor is.
 #[derive(Clone, PartialEq)]
 enum Place {
@@ -102,6 +108,7 @@ fn visitor_room_data(owner_vk: VerifyingKey, room_state: ChatRoomStateV1) -> Roo
 
 #[component]
 pub fn PublicBoard() -> Element {
+    use_context_provider(|| PublicBoardView);
     let mut place = use_signal(|| Place::Root);
     // Nothing here is deletable (a visitor can act on nothing); MessageCard
     // wants the handle.
