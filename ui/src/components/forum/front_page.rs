@@ -3,11 +3,19 @@
 //! (create, discover, invite code, import an identity).
 
 use super::board_list::{board_entries, BoardButton, InjectSampleButton};
+use crate::components::app::chat_delegate::{retry_rooms_load, RoomsLoadState, ROOMS_LOAD_STATE};
 use crate::components::app::CREATE_ROOM_MODAL;
 use crate::components::icons::{line_icon, IMPORT_ICON_PATH, JOIN_ICON_PATH, SEARCH_ICON_PATH};
+use crate::components::loading_dots::{SmallDots, WaveDots};
 use crate::components::members::ImportIdentityModal;
 use crate::components::room_list::join_with_code_modal::JoinWithCodeModal;
+use crate::components::room_list::{
+    current_restoring_more_rooms, room_list_display_state, RoomListDisplay,
+};
 use dioxus::prelude::*;
+
+/// A non-list state of "Your boards": loading, migrating, empty or failed.
+const STATE: &str = "w-full p-6 rounded-xl border border-dashed border-border flex flex-col items-center gap-3 text-center text-text-muted";
 
 const ACTION: &str = "flex-1 min-w-[10rem] flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-border bg-panel hover:bg-surface text-text font-medium transition-colors";
 
@@ -16,6 +24,19 @@ pub fn FrontPage() -> Element {
     let mut join_active = use_signal(|| false);
     let mut import_active = use_signal(|| false);
     let (boards, _) = board_entries();
+    // River's room list states (room_list.rs, freenet/river#397): never "No
+    // boards yet" while boards are loading, migrating, or failed to load. An
+    // unreadable load state counts as Loading, never as empty.
+    crate::util::signal_guard::anchor();
+    let load_state = match ROOMS_LOAD_STATE.try_read() {
+        Ok(state) => *state,
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            RoomsLoadState::Loading
+        }
+    };
+    let display = room_list_display_state(load_state, boards.len());
+    let restoring_more = current_restoring_more_rooms();
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-home",
@@ -43,16 +64,65 @@ pub fn FrontPage() -> Element {
                         }
                     }
                     div { class: "flex flex-col gap-2", "data-testid": "front-page-board-list",
-                        if boards.is_empty() {
-                            p { class: "w-full p-6 rounded-xl border border-dashed border-border text-center text-text-muted",
-                                "No boards yet. Create one, discover a public board, or join with an invite code."
-                            }
+                        match display {
+                            RoomListDisplay::Loading => rsx! {
+                                div { class: STATE, "data-testid": "front-page-boards-loading",
+                                    WaveDots { test_id: "front-page-boards-loading-dots" }
+                                    span { "Loading your boards" }
+                                }
+                            },
+                            RoomListDisplay::Migrating => rsx! {
+                                div { class: STATE, "data-testid": "front-page-boards-migrating",
+                                    WaveDots { test_id: "front-page-boards-migrating-dots" }
+                                    span { "Migrating your boards" }
+                                    span { class: "text-xs opacity-70", "(one-time step after an update)" }
+                                }
+                            },
+                            RoomListDisplay::Empty => rsx! {
+                                div { class: STATE, "data-testid": "front-page-boards-empty",
+                                    span { "No boards yet. Create one, discover a public board, or join with an invite code." }
+                                    button {
+                                        r#type: "button",
+                                        "data-testid": "front-page-older-boards",
+                                        class: "px-3 py-1 rounded-lg text-sm text-text-muted hover:text-text hover:bg-surface transition-colors",
+                                        // Clears the "nothing found" marker and sweeps
+                                        // the older delegate versions again.
+                                        onclick: move |_| retry_rooms_load(),
+                                        "Look for boards from older versions"
+                                    }
+                                }
+                            },
+                            RoomListDisplay::LoadFailed => rsx! {
+                                div { class: STATE, "data-testid": "front-page-boards-error",
+                                    span { class: "text-text", "Couldn't load your boards" }
+                                    span { class: "text-sm opacity-70", "Check your connection and try again." }
+                                    button {
+                                        r#type: "button",
+                                        "data-testid": "front-page-boards-retry",
+                                        class: "px-4 py-2 rounded-lg text-sm text-text bg-surface hover:bg-surface-hover transition-colors",
+                                        // Defers its own signal write (room_list.rs).
+                                        onclick: move |_| retry_rooms_load(),
+                                        "Retry"
+                                    }
+                                }
+                            },
+                            RoomListDisplay::List => rsx! {},
                         }
                         for board in boards {
                             BoardButton {
                                 key: "{board.id}",
                                 class: "w-full flex items-center px-5 py-4 rounded-xl bg-panel border border-border hover:border-accent/50 hover:bg-surface text-left text-lg font-semibold text-text transition-colors",
                                 board: board.clone(),
+                            }
+                        }
+                        // A migration is still bringing boards back under a
+                        // list that already shows (freenet/river#802).
+                        if restoring_more {
+                            div {
+                                "data-testid": "front-page-boards-restoring-more",
+                                class: "flex items-center gap-2 px-3 py-2 text-sm text-text-muted",
+                                SmallDots { test_id: "front-page-boards-restoring-dots" }
+                                span { "Restoring more boards" }
                             }
                         }
                     }

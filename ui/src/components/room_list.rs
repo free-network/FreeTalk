@@ -121,7 +121,7 @@ pub(crate) fn restoring_more_rooms(
 /// the signal-safety rules: anchored, and every failed read nudges, so a
 /// contended read cannot leave the rail unsubscribed and the note stuck. An
 /// unreadable signal shows no note this render (the nudge re-renders).
-fn current_restoring_more_rooms() -> bool {
+pub(crate) fn current_restoring_more_rooms() -> bool {
     use crate::components::app::chat_delegate::{pending_load_workers, LOAD_WORKERS_CHANGED};
     use crate::components::app::freenet_api::migration_journal;
     crate::util::signal_guard::anchor();
