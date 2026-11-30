@@ -2624,7 +2624,7 @@ fn build_new_room_state(
             name: seal(name.as_bytes()),
             description: None,
         },
-        ..Configuration::default()
+        ..Configuration::forum()
     };
     room_state.configuration = AuthorizedConfigurationV1::new(config, signing_key);
 

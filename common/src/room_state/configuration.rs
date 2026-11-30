@@ -216,7 +216,29 @@ impl Default for Configuration {
             // default configuration byte-identical to pre-#519 bytes.
             max_direct_messages: None,
             public_admission: None,
+            max_title_size: None,
         }
+    }
+}
+
+impl Configuration {
+    /// Defaults for a new FreeTalk board. A forum keeps its posts, so the
+    /// retention caps that bound a chat room's window are raised far past
+    /// what a chat room needs; they stay as owner-tunable bounds on state
+    /// size rather than being removed, because the retention horizon and the
+    /// per-delta work bounds are derived from them.
+    pub fn forum() -> Self {
+        Configuration {
+            max_recent_messages: 10_000,
+            max_members: 10_000,
+            max_message_size: 10_000,
+            max_title_size: Some(DEFAULT_MAX_TITLE_SIZE),
+            ..Default::default()
+        }
+    }
+
+    pub fn effective_max_title_size(&self) -> usize {
+        self.max_title_size.unwrap_or(DEFAULT_MAX_TITLE_SIZE)
     }
 }
 
@@ -294,7 +316,17 @@ pub struct Configuration {
     /// A policy on a `Private` configuration is valid and inert.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub public_admission: Option<PublicRoomPolicy>,
+
+    /// FreeTalk: owner-tunable limit on post titles, in bytes. `None` reads as
+    /// [`DEFAULT_MAX_TITLE_SIZE`]; same byte-neutral `Option` +
+    /// `skip_serializing_if`, appended-last pattern as `max_direct_messages`.
+    /// Enforced by clients (titles already count toward `max_message_size`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_title_size: Option<usize>,
 }
+
+/// Title limit for configurations that do not set `max_title_size`.
+pub const DEFAULT_MAX_TITLE_SIZE: usize = 100;
 
 /// Global cap applied to `direct_messages.messages` when a room's
 /// [`Configuration::max_direct_messages`] is unset.

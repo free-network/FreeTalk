@@ -2702,7 +2702,7 @@ impl Rooms {
                 },
                 description: None,
             },
-            ..Configuration::default()
+            ..Configuration::forum()
         };
         room_state.configuration = AuthorizedConfigurationV1::new(config, &self_sk);
 
