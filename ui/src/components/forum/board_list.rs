@@ -126,7 +126,8 @@ pub fn BoardSyncError(owner_vk: VerifyingKey) -> Element {
                 tip: report.summary.clone(),
                 copy: report.diagnostics(),
                 class: "w-full px-4 py-3 bg-error-bg rounded-lg text-sm text-danger flex items-center gap-3 text-left",
-                test_id: "board-sync-error",
+                // River's banner, so the same id: the read-only history drops its own.
+                test_id: "room-sync-error",
                 Icon { width: 16, height: 16, icon: FaTriangleExclamation }
                 span { "{report.label}" }
             }
