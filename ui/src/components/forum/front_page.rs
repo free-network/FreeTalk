@@ -318,9 +318,7 @@ pub fn StatusBar(
                     super::feedback::SyncChip { owner_vk }
                 }
             }
-            span { class: "pr-2 whitespace-nowrap", "data-testid": "status-bar-build-info",
-                {"Built: "} {crate::components::room_list::format_build_time_local()}
-            }
+            super::about::BuildInfoButton {}
         }
     }
 }

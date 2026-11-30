@@ -267,6 +267,7 @@ fn ForumLayout() -> Element {
         super::quote::MultiQuoteBar {}
         super::feedback::FeedbackHost {}
         super::notify::NotifyCountDriver {}
+        super::about::AboutModal {}
     }
 }
 
