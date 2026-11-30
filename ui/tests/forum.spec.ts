@@ -42,7 +42,11 @@ test.describe("Forum", () => {
     await expect(page.getByTestId("forum-top-bar")).toBeVisible();
     await expect(category(page, "Announcements")).toHaveCount(1);
     await expect(category(page, "Development")).toHaveCount(1);
-    await expect(category(page, "Contracts"), "a nested category is not at the root").toHaveCount(0);
+    // (Its parent's row links it, so match the rows' names.)
+    await expect(
+      page.getByTestId("category-list").locator('[data-testid^="category-item-"] h3', { hasText: /^Contracts$/ }),
+      "a nested category is not at the root",
+    ).toHaveCount(0);
     await expect(post(page, "Show your setup"), "an uncategorised post is at the root").toHaveCount(1);
     await expect(post(page, QUESTION), "a categorised post is not").toHaveCount(0);
 
@@ -102,7 +106,7 @@ test.describe("Forum", () => {
     await expect.poll(() => callRiverTest(page, "roomMessageCount", text), { message: "one signed message" }).toBe(1);
 
     // It is in Announcements only: not at the board root.
-    await page.getByTestId("forum-breadcrumbs").getByRole("link", { name: /Home/ }).click();
+    await page.getByTestId("forum-breadcrumbs").getByTestId("forum-breadcrumb-board").click();
     await expect(category(page, "Announcements")).toHaveCount(1);
     await expect(post(page, title)).toHaveCount(0);
 

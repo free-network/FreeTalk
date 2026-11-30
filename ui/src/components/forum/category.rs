@@ -1,4 +1,4 @@
-//! Category cards and the create-category modal. Only the board owner and
+//! Category rows and the create-category modal. Only the board owner and
 //! admins (the owner's deputies) can create or edit categories; readers
 //! ignore categories from anyone else (`board_view`).
 
@@ -75,6 +75,10 @@ pub fn CategoryCard(
     /// Unread messages filed under it (forum::unread)
     #[props(default)]
     unread: usize,
+    /// Posts filed directly under it, and those with their replies
+    #[props(default)]
+    threads: usize,
+    #[props(default)] posts: usize,
 ) -> Element {
     let mut editing = use_signal(|| false);
     let mut name = use_signal(String::new);
@@ -134,21 +138,36 @@ pub fn CategoryCard(
     } else {
         cat.color.clone()
     };
+    // Its subcategories, linked inline under the description (Plaza's child
+    // boards).
+    let children: Vec<(String, String)> = board
+        .categories_in(Some(&id))
+        .into_iter()
+        .map(|c| (c.id_string(), c.title))
+        .collect();
+    let counts = format!(
+        "{threads} {} · {posts} {}",
+        if threads == 1 { "thread" } else { "threads" },
+        if posts == 1 { "post" } else { "posts" }
+    );
 
     rsx! {
         div {
             "data-testid": "category-item-{category_id}",
-            class: "bg-panel rounded-xl border border-border shadow-sm overflow-hidden hover:border-accent/50 transition-all cursor-pointer group relative",
-            onclick: move |_| {
-                if !editing() {
-                    nav.push(super::routes::Route::Category {
-                        board_id: board_id.clone(),
-                        category_id: category_id.clone(),
-                    });
+            class: "bg-panel hover:bg-surface-hover border-b border-border last:border-b-0 cursor-pointer group relative flex items-stretch",
+            onclick: {
+                let (board_id, category_id) = (board_id.clone(), category_id.clone());
+                move |_| {
+                    if !editing() {
+                        nav.push(super::routes::Route::Category {
+                            board_id: board_id.clone(),
+                            category_id: category_id.clone(),
+                        });
+                    }
                 }
             },
-            div { class: "h-2", style: "background-color: {bar};" }
-            div { class: "p-4",
+            div { class: "w-1 shrink-0", style: "background-color: {bar};" }
+            div { class: "flex-1 min-w-0 px-3 py-2.5",
                 if let Some(err) = error() {
                     div { "data-testid": "category-edit-error", class: "mb-2 p-2 rounded text-xs text-red-500 border border-red-300", "{err}" }
                 }
@@ -213,19 +232,49 @@ pub fn CategoryCard(
                         }
                     }
                 } else {
-                    div { class: "flex items-center gap-3 mb-2",
-                        span { class: "text-3xl", "{shown_icon}" }
-                        h3 { class: "text-lg font-semibold text-text group-hover:text-accent truncate", "{cat.name}" }
-                        super::unread::UnreadBadge { count: unread, testid: "category-unread-badge" }
-                    }
-                    if let Some(desc) = cat.description.clone() {
-                        p { class: "text-sm text-text-muted line-clamp-2", "{desc}" }
+                    div { class: "flex items-center gap-3",
+                        span { class: "text-2xl shrink-0", "{shown_icon}" }
+                        div { class: "flex-1 min-w-0",
+                            div { class: "flex items-center gap-2 min-w-0",
+                                h3 { class: "font-semibold text-text group-hover:text-accent truncate", "{cat.name}" }
+                                super::unread::UnreadBadge { count: unread, testid: "category-unread-badge" }
+                            }
+                            if let Some(desc) = cat.description.clone() {
+                                p { "data-testid": "category-description", class: "text-sm text-text-muted truncate", "{desc}" }
+                            }
+                            if !children.is_empty() {
+                                p { "data-testid": "category-subcategories", class: "text-xs text-text-muted truncate",
+                                    "Subcategories: "
+                                    for (i, (child_id, child_name)) in children.into_iter().enumerate() {
+                                        if i > 0 { ", " }
+                                        button {
+                                            key: "{child_id}",
+                                            r#type: "button",
+                                            "data-testid": "category-subcategory-link",
+                                            class: "text-accent hover:underline",
+                                            onclick: {
+                                                let board_id = board_id.clone();
+                                                move |e: MouseEvent| {
+                                                    e.stop_propagation();
+                                                    nav.push(super::routes::Route::Category {
+                                                        board_id: board_id.clone(),
+                                                        category_id: child_id.clone(),
+                                                    });
+                                                }
+                                            },
+                                            "{child_name}"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        div { "data-testid": "category-counts", class: "hidden sm:block shrink-0 text-xs text-text-muted text-right", "{counts}" }
                     }
                 }
             }
             if can_edit && !editing() {
                 div {
-                    class: "absolute right-2 top-3 flex md:hidden md:group-hover:flex gap-1 bg-panel rounded shadow border border-border px-1",
+                    class: "absolute right-2 top-2 flex md:hidden md:group-hover:flex gap-1 bg-panel rounded shadow border border-border px-1",
                     onclick: move |e| e.stop_propagation(),
                     button {
                         "data-testid": "category-edit-button",

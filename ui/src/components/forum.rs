@@ -22,6 +22,7 @@ pub mod front_page;
 #[cfg(target_arch = "wasm32")]
 pub mod history;
 pub mod index_panel;
+pub mod layout;
 pub mod local_examples;
 pub mod markdown_toolbar;
 pub mod members_view;

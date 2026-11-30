@@ -190,6 +190,7 @@ pub fn MultiQuoteBar() -> Element {
     }
     let open_post = match &route {
         super::routes::Route::Post { post_id, .. }
+        | super::routes::Route::PostPage { post_id, .. }
         | super::routes::Route::PostReply { post_id, .. } => super::parse_id(post_id),
         _ => None,
     };

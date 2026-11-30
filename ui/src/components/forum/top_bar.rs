@@ -21,7 +21,9 @@ pub fn TopBar() -> Element {
     };
     // Posts and categories created here go under the category being viewed.
     let category = match &route {
-        Route::Category { category_id, .. } => parse_id(category_id),
+        Route::Category { category_id, .. } | Route::CategoryPage { category_id, .. } => {
+            parse_id(category_id)
+        }
         _ => None,
     };
     let board_id = board.board_id();

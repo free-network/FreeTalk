@@ -133,9 +133,11 @@ pub fn ComposeModal() -> Element {
     // The × turns the reply into a top-level post: into the category being
     // viewed (or the one the open post lives in), else the board root.
     let viewed_category = match &route {
-        super::routes::Route::Category { category_id, .. } => super::parse_id(category_id)
+        super::routes::Route::Category { category_id, .. }
+        | super::routes::Route::CategoryPage { category_id, .. } => super::parse_id(category_id)
             .filter(|id| board.find(id).is_some_and(|m| m.is_category())),
         super::routes::Route::Post { post_id, .. }
+        | super::routes::Route::PostPage { post_id, .. }
         | super::routes::Route::PostReply { post_id, .. } => super::parse_id(post_id)
             .and_then(|id| board.find(&id))
             .and_then(|p| p.parent.as_ref())

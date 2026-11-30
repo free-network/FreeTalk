@@ -65,7 +65,11 @@ test.describe("Board index", () => {
     // Index-only categories: the edited one shows its latest name.
     await expect(category(page, "News (example)")).toHaveCount(1);
     await expect(category(page, "General chat")).toHaveCount(1);
-    await expect(category(page, "Off-topic"), "a subcategory is not at the root").toHaveCount(0);
+    // (Its parent's row links it, so match the rows' names.)
+    await expect(
+      page.getByTestId("category-list").locator('[data-testid^="category-item-"] h3', { hasText: /^Off-topic$/ }),
+      "a subcategory is not at the root",
+    ).toHaveCount(0);
     await expect(post(page, PRUNED_POST), "filed under the index-only category").toHaveCount(0);
 
     await category(page, "General chat").click();

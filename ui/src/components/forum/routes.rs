@@ -26,10 +26,17 @@ pub enum Route {
         Rooms {},
         #[route("/board/:board_id")]
         Board { board_id: String },
+        // Page 2 on of a long list (forum::layout); page 1 is the plain route.
+        #[route("/board/:board_id/page/:page")]
+        BoardPage { board_id: String, page: usize },
         #[route("/board/:board_id/category/:category_id")]
         Category { board_id: String, category_id: String },
+        #[route("/board/:board_id/category/:category_id/page/:page")]
+        CategoryPage { board_id: String, category_id: String, page: usize },
         #[route("/board/:board_id/post/:post_id")]
         Post { board_id: String, post_id: String },
+        #[route("/board/:board_id/post/:post_id/page/:page")]
+        PostPage { board_id: String, post_id: String, page: usize },
         // A reply's permalink: the post, scrolled to the reply (forum::permalink).
         #[route("/board/:board_id/post/:post_id/reply/:reply_id")]
         PostReply { board_id: String, post_id: String, reply_id: String },
@@ -62,8 +69,11 @@ pub(crate) fn parse_board(board_id: &str) -> Option<VerifyingKey> {
 fn board_route_of(route: &Route) -> Option<&str> {
     match route {
         Route::Board { board_id }
+        | Route::BoardPage { board_id, .. }
         | Route::Category { board_id, .. }
+        | Route::CategoryPage { board_id, .. }
         | Route::Post { board_id, .. }
+        | Route::PostPage { board_id, .. }
         | Route::PostReply { board_id, .. }
         | Route::Members { board_id }
         | Route::Events { board_id }
@@ -183,8 +193,11 @@ fn ForumLayout() -> Element {
     // rule, which is what it shows.
     let viewed_board = match route {
         Route::Board { .. }
+        | Route::BoardPage { .. }
         | Route::Category { .. }
+        | Route::CategoryPage { .. }
         | Route::Post { .. }
+        | Route::PostPage { .. }
         | Route::PostReply { .. } => url_board,
         _ => None,
     };
@@ -317,13 +330,28 @@ fn Board(board_id: String) -> Element {
 }
 
 #[component]
+fn BoardPage(board_id: String, page: usize) -> Element {
+    rsx! { BoardGuard { board_id, PostsView { category_id: None, page } } }
+}
+
+#[component]
 fn Category(board_id: String, category_id: String) -> Element {
     rsx! { BoardGuard { board_id, PostsView { category_id: Some(category_id) } } }
 }
 
 #[component]
+fn CategoryPage(board_id: String, category_id: String, page: usize) -> Element {
+    rsx! { BoardGuard { board_id, PostsView { category_id: Some(category_id), page } } }
+}
+
+#[component]
 fn Post(board_id: String, post_id: String) -> Element {
     rsx! { BoardGuard { board_id, PostView { post_id } } }
+}
+
+#[component]
+fn PostPage(board_id: String, post_id: String, page: usize) -> Element {
+    rsx! { BoardGuard { board_id, PostView { post_id, page } } }
 }
 
 #[component]
@@ -334,7 +362,12 @@ fn PostReply(board_id: String, post_id: String, reply_id: String) -> Element {
 #[component]
 fn Members(board_id: String) -> Element {
     rsx! {
-        BoardGuard { board_id, super::members_view::MembersView {} }
+        BoardGuard { board_id,
+            div { class: "flex-1 flex flex-col min-h-0",
+                super::layout::PageCrumbs { label: "👥 Members" }
+                super::members_view::MembersView {}
+            }
+        }
     }
 }
 
@@ -344,8 +377,11 @@ fn Events(board_id: String) -> Element {
     use_context_provider(|| super::ReadOnlyHistory);
     rsx! {
         BoardGuard { board_id,
-            div { class: "flex-1 flex min-h-0",
-                crate::components::conversation::Conversation {}
+            div { class: "flex-1 flex flex-col min-h-0",
+                super::layout::PageCrumbs { label: "🕑 Latest events" }
+                div { class: "flex-1 flex min-h-0",
+                    crate::components::conversation::Conversation {}
+                }
             }
         }
     }
@@ -353,14 +389,24 @@ fn Events(board_id: String) -> Element {
 
 #[component]
 fn Admin(board_id: String) -> Element {
-    rsx! { BoardGuard { board_id, AdminView {} } }
+    rsx! {
+        BoardGuard { board_id,
+            div { class: "flex-1 flex flex-col min-h-0",
+                super::layout::PageCrumbs { label: "⚙ Administration" }
+                AdminView {}
+            }
+        }
+    }
 }
 
 #[component]
 fn BoardSearch(board_id: String) -> Element {
     rsx! {
         BoardGuard { board_id: board_id.clone(),
-            super::search::SearchView { board_id: Some(board_id) }
+            div { class: "flex-1 flex flex-col min-h-0",
+                super::layout::PageCrumbs { label: "🔍 Search" }
+                super::search::SearchView { board_id: Some(board_id) }
+            }
         }
     }
 }

@@ -3,6 +3,7 @@
 
 use super::category::CategoryCard;
 use super::compose::open_compose;
+use super::layout;
 use super::message_card::{CardStyle, DeleteConfirm, DeleteKind, MessageCard};
 use super::routes::Route;
 use super::{current_board, parse_id, BoardView, ForumMessage, PostBlock};
@@ -22,15 +23,6 @@ fn Syncing() -> Element {
             p { class: "text-xl", "Syncing board state from the network…" }
         }
     }
-}
-
-/// A category's icon for the breadcrumbs, 📁 when it has none.
-fn crumb_icon(crumb: &super::ForumMessage) -> String {
-    crumb
-        .category
-        .as_ref()
-        .and_then(|c| c.icon.clone())
-        .unwrap_or_else(|| "📁".to_string())
 }
 
 /// Why you can't post here, as River's composer says it
@@ -78,14 +70,15 @@ fn Empty(text: String) -> Element {
     }
 }
 
-/// Categories and posts at the board root (`category_id: None`) or in a category.
+/// Categories and posts at the board root (`category_id: None`) or in a
+/// category, one page of posts at a time (`page`, 1-based; forum::layout).
 #[component]
-pub fn PostsView(category_id: Option<String>) -> Element {
+pub fn PostsView(category_id: Option<String>, #[props(default = 1)] page: usize) -> Element {
     let pending_delete = use_signal(|| None::<(MessageId, DeleteKind)>);
     let nav = navigator();
     let board = current_board();
-    // One handler for every card (dioxus-signal-safety.md, list items): an
-    // inline closure is a new prop each render and re-renders every card.
+    // One handler for every row (dioxus-signal-safety.md, list items): an
+    // inline closure is a new prop each render and re-renders every row.
     let open_in = board.as_ref().map(|b| b.board_id());
     let on_open = use_callback(move |id: MessageId| {
         if let Some(board_id) = open_in.clone() {
@@ -113,13 +106,28 @@ pub fn PostsView(category_id: Option<String>) -> Element {
         }
     }
     let board_id = board.board_id();
-    let path = category
+    let trail = category
         .as_ref()
-        .map(|c| board.category_path(c))
+        .map(|c| layout::category_crumbs(&board, c, false))
         .unwrap_or_default();
+    let header = category
+        .as_ref()
+        .and_then(|c| board.find(c))
+        .and_then(|m| m.category.clone());
     let categories = board.categories_in(category.as_ref());
-    let posts = board.posts_in(category.as_ref());
-    let has_categories = !categories.is_empty();
+    let groups = if category.is_none() {
+        board.grouped_top_level()
+    } else {
+        vec![(None, categories.clone())]
+    };
+    let has_groups = !board.groups.is_empty() && category.is_none();
+    let all_posts = board.posts_in(category.as_ref());
+    let (posts, page, pages) = layout::page_of(&all_posts, page, layout::THREADS_PER_PAGE);
+    let page_routes: Vec<Route> = (1..=pages)
+        .map(|p| layout::list_route(board_id.clone(), category_id.clone(), p))
+        .collect();
+    let stats = layout::thread_stats(&board);
+    let has_categories = !categories.is_empty() || has_groups;
     let marks = super::unread::marks_for(&board).unwrap_or_default();
     let counts = super::unread::counts(&board, &marks);
     let unread_here = match &category {
@@ -137,95 +145,129 @@ pub fn PostsView(category_id: Option<String>) -> Element {
             });
         }
     };
+    let category_totals = |id: &MessageId| {
+        let threads = board.posts_in(Some(id));
+        let posts: usize = threads
+            .iter()
+            .map(|t| 1 + stats.get(&t.id).map(|s| s.replies).unwrap_or(0))
+            .sum();
+        (threads.len(), posts)
+    };
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-posts-view",
-            div { class: "max-w-4xl mx-auto px-4 py-6",
-                if !path.is_empty() {
-                    nav { class: "flex items-center gap-2 mb-6 text-sm flex-wrap", "data-testid": "forum-breadcrumbs",
-                        Link { to: Route::Board { board_id: board_id.clone() }, class: "text-accent", "🏠 Home" }
-                        for (i, crumb) in path.iter().enumerate() {
-                            span { class: "text-text-muted", "/" }
-                            if i + 1 == path.len() {
-                                span { class: "text-text font-medium", "{crumb_icon(crumb)} {crumb.title}" }
-                            } else {
-                                Link {
-                                    to: Route::Category { board_id: board_id.clone(), category_id: crumb.id_string() },
-                                    class: "text-accent",
-                                    "{crumb_icon(crumb)} {crumb.title}"
+            div { class: "max-w-4xl mx-auto px-4 pb-6",
+                layout::StickyHeader { board: board.clone(), trail,
+                    div { class: "flex flex-wrap items-center gap-3",
+                        if let Some(cat) = header.clone() {
+                            div { "data-testid": "forum-category-header", class: "flex items-center gap-2 min-w-0 flex-1",
+                                span { class: "w-1 self-stretch rounded", style: "background-color: {cat.color};" }
+                                span { class: "text-2xl", {cat.icon.clone().unwrap_or_else(|| "📁".into())} }
+                                div { class: "min-w-0",
+                                    h1 { class: "text-lg font-bold text-text truncate", "{cat.name}" }
+                                    if let Some(d) = cat.description.clone() {
+                                        p { "data-testid": "forum-category-description", class: "text-sm text-text-muted truncate", "{d}" }
+                                    }
                                 }
                             }
+                        } else {
+                            div { class: "flex-1" }
                         }
-                    }
-                }
-                if let Some(cat) = path.last().and_then(|c| c.category.clone()) {
-                    div { class: "bg-panel rounded-xl border border-border overflow-hidden mb-6",
-                        div { class: "h-2", style: "background-color: {cat.color};" }
-                        div { class: "p-6 flex items-center gap-4",
-                            span { class: "text-4xl", {cat.icon.clone().unwrap_or_else(|| "📁".into())} }
-                            div { class: "flex-1 min-w-0",
-                                h1 { class: "text-2xl font-bold text-text", "{cat.name}" }
-                                if let Some(d) = cat.description.clone() {
-                                    p { class: "text-text-muted mt-1", "{d}" }
-                                }
-                            }
-                            if let Some(c) = category.clone() {
-                                super::notify::FollowButton { board_id: board_id.clone(), category: c }
+                        span { "data-testid": "forum-board-unread-count", class: "text-sm text-text-muted",
+                            if unread_here == 0 { "All read" } else if unread_here == 1 { "1 unread" } else { "{unread_here} unread" }
+                        }
+                        if unread_here > 0 {
+                            button {
+                                "data-testid": "forum-mark-all-read",
+                                class: "px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-hover text-text text-sm",
+                                onclick: mark_read,
+                                if category.is_some() { "Mark category read" } else { "Mark all read" }
                             }
                         }
-                    }
-                }
-                div { class: "flex flex-wrap items-center justify-end gap-3 mb-4 text-sm",
-                    span { "data-testid": "forum-board-unread-count", class: "text-text-muted",
-                        if unread_here == 0 { "All read" } else if unread_here == 1 { "1 unread" } else { "{unread_here} unread" }
-                    }
-                    if unread_here > 0 {
-                        button {
-                            "data-testid": "forum-mark-all-read",
-                            class: "px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-hover text-text",
-                            onclick: mark_read,
-                            if category.is_some() { "Mark category read" } else { "Mark all read" }
+                        if let Some(c) = category.clone() {
+                            super::notify::FollowButton { board_id: board_id.clone(), category: c }
                         }
                     }
                 }
                 PostBlockNotice { board: board.clone() }
-                if categories.is_empty() && posts.is_empty() && board.awaiting_sync {
+                if !has_categories && all_posts.is_empty() && board.awaiting_sync {
                     Syncing {}
-                } else if categories.is_empty() && posts.is_empty() {
+                } else if !has_categories && all_posts.is_empty() {
                     Empty { text: "No content yet. Be the first to share something!" }
                 }
-                // Headings as FreeTalk: "Subcategories" only beside posts,
-                // "Posts" only beside categories.
-                if !categories.is_empty() {
-                    if category.is_none() || !posts.is_empty() {
-                        h2 { class: "text-lg font-semibold text-text-muted mb-4",
+                if has_categories {
+                    // Headings as FreeTalk: "Subcategories" only beside posts,
+                    // "Categories" at the root unless groups head the lists.
+                    if !has_groups && (category.is_none() || !all_posts.is_empty()) {
+                        h2 { class: "text-lg font-semibold text-text-muted mb-3",
                             if category.is_some() { "Subcategories" } else { "Categories" }
                         }
                     }
-                    div { class: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8", "data-testid": "category-list",
-                        for cat in categories {
-                            CategoryCard { key: "{cat.id_string()}", board: board.clone(), category: cat.clone(), pending_delete, unread: counts.category(&cat.id) }
+                    div { class: "space-y-5 mb-8", "data-testid": "category-list",
+                        for (group, cats) in groups {
+                            {
+                                let gid = group.as_ref().map(|g| super::id_string(&g.id)).unwrap_or_else(|| "ungrouped".into());
+                                rsx! {
+                                    section { key: "{gid}", "data-testid": "category-group-{gid}",
+                                        if let Some(g) = group.clone() {
+                                            div { class: "mb-2",
+                                                h2 { "data-testid": "category-group-title", class: "text-base font-semibold text-text", "{g.name}" }
+                                                if let Some(d) = g.description.clone() {
+                                                    p { class: "text-xs text-text-muted", "{d}" }
+                                                }
+                                            }
+                                        } else if has_groups && !cats.is_empty() {
+                                            h2 { "data-testid": "category-group-title", class: "text-base font-semibold text-text mb-2", "Other categories" }
+                                        }
+                                        if cats.is_empty() {
+                                            p { "data-testid": "category-group-empty", class: "text-sm text-text-muted px-3 py-2 bg-panel rounded-xl border border-border",
+                                                "No categories in this group yet."
+                                            }
+                                        } else {
+                                            div { class: "rounded-xl border border-border overflow-hidden",
+                                                for cat in cats {
+                                                    {
+                                                        let (threads, posts) = category_totals(&cat.id);
+                                                        rsx! {
+                                                            CategoryCard {
+                                                                key: "{cat.id_string()}",
+                                                                board: board.clone(),
+                                                                category: cat.clone(),
+                                                                pending_delete,
+                                                                unread: counts.category(&cat.id),
+                                                                threads,
+                                                                posts,
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
                 super::feedback::UnsentPosts { owner_vk: board.owner_vk, targets: vec![category.clone()] }
                 if !posts.is_empty() {
                     if has_categories {
-                        h2 { class: "text-lg font-semibold text-text-muted mb-4", "Posts" }
+                        h2 { class: "text-lg font-semibold text-text-muted mb-3", "Posts" }
                     }
-                    div { class: "space-y-6", "data-testid": "post-list",
+                    layout::Pager { page, routes: page_routes.clone(), testid: "forum-pager-top" }
+                    div { class: "rounded-xl border border-border overflow-hidden", "data-testid": "post-list",
                         for post in posts {
-                            MessageCard {
+                            layout::ThreadRow {
                                 key: "{post.id_string()}",
                                 board: board.clone(),
-                                message: post.clone(),
-                                style: CardStyle::Summary,
-                                pending_delete,
-                                on_open,
+                                post: post.clone(),
+                                stats: stats.get(&post.id).cloned().unwrap_or_default(),
                                 unread: counts.thread(&post.id),
+                                on_open,
                             }
                         }
                     }
+                    layout::Pager { page, routes: page_routes, testid: "forum-pager" }
                 }
             }
         }
@@ -252,7 +294,13 @@ fn back_of(board: &BoardView, post: &ForumMessage) -> (Route, String) {
 /// One post, expanded, with its threaded replies. `reply_id` (a reply's
 /// permalink) is scrolled to and highlighted.
 #[component]
-pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> Element {
+pub fn PostView(
+    post_id: String,
+    #[props(default)] reply_id: Option<String>,
+    /// The page of replies (1-based); a reply's permalink shows its page.
+    #[props(default = 1)]
+    page: usize,
+) -> Element {
     let pending_delete = use_signal(|| None::<(MessageId, DeleteKind)>);
     let on_reply = use_callback(move |id: MessageId| open_compose(Some(id)));
     let nav = navigator();
@@ -322,8 +370,35 @@ pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> 
         };
     };
     let (back, back_label) = back_of(&board, &post);
-    let replies = board.replies_to(&post.id);
     let highlight = reply_id.as_deref().and_then(parse_id);
+    let all_replies = board.replies_to(&post.id);
+    let page = highlight
+        .as_ref()
+        .and_then(|r| layout::reply_page(&board, &post.id, r))
+        .unwrap_or(page);
+    let (replies, page, pages) = layout::page_of(&all_replies, page, layout::REPLIES_PER_PAGE);
+    let page_routes: Vec<Route> = (1..=pages)
+        .map(|p| layout::thread_route(board_id.clone(), post.id_string(), p))
+        .collect();
+    let mut trail = post
+        .parent
+        .as_ref()
+        .filter(|p| board.find(p).is_some_and(|m| m.is_category()))
+        .map(|c| layout::category_crumbs(&board, c, true))
+        .unwrap_or_default();
+    let post_label = if post.title.trim().is_empty() {
+        "Post".to_string()
+    } else {
+        post.title.clone()
+    };
+    trail.push(layout::Crumb {
+        label: if pages > 1 {
+            format!("{post_label} (page {page} of {pages})")
+        } else {
+            post_label
+        },
+        to: None,
+    });
     let new_after = marks.as_ref().map(|m| {
         *opened
             .borrow_mut()
@@ -340,14 +415,23 @@ pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> 
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-post-view",
-            div { class: "max-w-4xl mx-auto px-4 py-6 space-y-6",
-                Link { "data-testid": "forum-post-back", to: back, class: "text-accent", "{back_label}" }
-                MessageCard {
-                    board: board.clone(),
-                    message: post.clone(),
-                    style: CardStyle::Full,
-                    pending_delete,
-                    on_reply,
+            div { class: "max-w-4xl mx-auto px-4 pb-6 space-y-6",
+                layout::StickyHeader { board: board.clone(), trail,
+                    Link { "data-testid": "forum-post-back", to: back, class: "text-accent text-sm", "{back_label}" }
+                }
+                if page == 1 {
+                    MessageCard {
+                        board: board.clone(),
+                        message: post.clone(),
+                        style: CardStyle::Full,
+                        pending_delete,
+                        on_reply,
+                    }
+                } else {
+                    p { "data-testid": "forum-post-continued", class: "text-sm text-text-muted",
+                        "Page {page} of the replies to "
+                        Link { to: layout::thread_route(board_id.clone(), post.id_string(), 1), class: "text-accent", "{post.title}" }
+                    }
                 }
                 div {
                     div { class: "flex items-center justify-between border-b border-border pb-2 mb-4",
@@ -369,7 +453,8 @@ pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> 
                     } else if replies.is_empty() {
                         p { class: "text-text-muted", "No replies yet." }
                     }
-                    div { class: "space-y-2",
+                    layout::Pager { page, routes: page_routes.clone(), testid: "forum-reply-pager-top" }
+                    div { class: "space-y-2", "data-testid": "forum-reply-list",
                         for reply in replies {
                             MessageCard {
                                 key: "{reply.id_string()}",
@@ -383,6 +468,7 @@ pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> 
                             }
                         }
                     }
+                    layout::Pager { page, routes: page_routes, testid: "forum-reply-pager" }
                     super::feedback::UnsentPosts { owner_vk: board.owner_vk, targets: thread_targets }
                     div { class: "mt-6",
                         PostBlockNotice { board: board.clone() }
