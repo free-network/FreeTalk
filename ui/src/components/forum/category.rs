@@ -90,6 +90,42 @@ pub fn CategoryCard(
     let id = category.id.clone();
     let board_id = board.board_id();
     let category_id = category.id_string();
+    let save = {
+        let id = id.clone();
+        move || {
+            if let Err(e) = validate(&name.peek(), &icon.peek()) {
+                error.set(Some(e.to_string()));
+                return;
+            }
+            let desc = description.peek().trim().to_string();
+            let edit = CategoryEditPayload {
+                new_name: name.peek().trim().to_string(),
+                new_description: (!desc.is_empty()).then_some(desc),
+                new_icon: super::normalize_icon(&icon.peek()),
+                new_color: color.peek().clone(),
+            };
+            match super::edit_category(id.clone(), edit) {
+                Ok(()) => {
+                    error.set(None);
+                    editing.set(false);
+                }
+                Err(e) => error.set(Some(format!("Failed to edit category: {e}"))),
+            }
+        }
+    };
+    // Enter in the icon or name field saves.
+    let on_enter_save = {
+        let save = save.clone();
+        move || {
+            let mut save = save.clone();
+            move |e: KeyboardEvent| {
+                if e.key() == Key::Enter {
+                    e.prevent_default();
+                    save();
+                }
+            }
+        }
+    };
     let bar = if editing() {
         color.read().clone()
     } else {
@@ -114,7 +150,17 @@ pub fn CategoryCard(
                     div { "data-testid": "category-edit-error", class: "mb-2 p-2 rounded text-xs text-red-500 border border-red-300", "{err}" }
                 }
                 if editing() {
-                    div { class: "space-y-2", onclick: move |e| e.stop_propagation(),
+                    div {
+                        "data-testid": "category-edit-form",
+                        class: "space-y-2",
+                        onclick: move |e| e.stop_propagation(),
+                        // Escape cancels the edit.
+                        onkeydown: move |e: KeyboardEvent| {
+                            if e.key() == Key::Escape {
+                                error.set(None);
+                                editing.set(false);
+                            }
+                        },
                         div { class: "flex gap-2",
                             input {
                                 "data-testid": "category-edit-icon",
@@ -122,6 +168,7 @@ pub fn CategoryCard(
                                 placeholder: "📁",
                                 value: "{icon}",
                                 oninput: move |e| icon.set(e.value()),
+                                onkeydown: on_enter_save(),
                             }
                             input {
                                 "data-testid": "category-edit-name",
@@ -129,6 +176,7 @@ pub fn CategoryCard(
                                 maxlength: MAX_CATEGORY_NAME_CHARS as i64,
                                 value: "{name}",
                                 oninput: move |e| name.set(e.value()),
+                                onkeydown: on_enter_save(),
                             }
                         }
                         textarea {
@@ -145,27 +193,8 @@ pub fn CategoryCard(
                                 "data-testid": "category-edit-save",
                                 class: "px-3 py-1 text-sm bg-accent text-white rounded",
                                 onclick: {
-                                    let id = id.clone();
-                                    move |_| {
-                                        if let Err(e) = validate(&name.read(), &icon.read()) {
-                                            error.set(Some(e.to_string()));
-                                            return;
-                                        }
-                                        let desc = description.read().trim().to_string();
-                                        let sent = super::edit_category(id.clone(), CategoryEditPayload {
-                                            new_name: name.read().trim().to_string(),
-                                            new_description: (!desc.is_empty()).then_some(desc),
-                                            new_icon: super::normalize_icon(&icon.read()),
-                                            new_color: color.read().clone(),
-                                        });
-                                        match sent {
-                                            Ok(()) => {
-                                                error.set(None);
-                                                editing.set(false);
-                                            }
-                                            Err(e) => error.set(Some(format!("Failed to edit category: {e}"))),
-                                        }
-                                    }
+                                    let mut save = save.clone();
+                                    move |_| save()
                                 },
                                 "Save"
                             }
@@ -253,11 +282,62 @@ pub fn CreateCategoryModal() -> Element {
         .and_then(|p| board.find(p))
         .map(|m| m.title.clone());
     let close = move || crate::util::defer(|| *CREATE_CATEGORY.write() = None);
+    let is_admin = board.is_admin;
+    let create = {
+        let parent = parent.clone();
+        move || {
+            if !is_admin {
+                return;
+            }
+            if let Err(e) = validate(&name.peek(), &icon.peek()) {
+                error.set(Some(e.to_string()));
+                return;
+            }
+            let desc = description.peek().trim().to_string();
+            let sent = super::send_category(
+                name.peek().trim().to_string(),
+                (!desc.is_empty()).then_some(desc),
+                super::normalize_icon(&icon.peek()),
+                color.peek().clone(),
+                parent.clone(),
+            );
+            match sent {
+                Ok(()) => {
+                    name.set(String::new());
+                    description.set(String::new());
+                    icon.set(String::new());
+                    color.set(DEFAULT_CATEGORY_COLOR.to_string());
+                    error.set(None);
+                    close();
+                }
+                Err(e) => error.set(Some(format!("Failed to create category: {e}"))),
+            }
+        }
+    };
+    // Enter in the icon or name field creates.
+    let on_enter_create = {
+        let create = create.clone();
+        move || {
+            let mut create = create.clone();
+            move |e: KeyboardEvent| {
+                if e.key() == Key::Enter {
+                    e.prevent_default();
+                    create();
+                }
+            }
+        }
+    };
 
     rsx! {
         div {
             class: "fixed inset-0 bg-black/50 flex items-center justify-center z-50",
             onclick: move |_| close(),
+            // Escape closes the dialog.
+            onkeydown: move |e: KeyboardEvent| {
+                if e.key() == Key::Escape {
+                    close();
+                }
+            },
             div {
                 "data-testid": "create-category-modal",
                 class: "bg-panel rounded-xl shadow-xl w-full max-w-md mx-4 p-6 space-y-4",
@@ -278,6 +358,7 @@ pub fn CreateCategoryModal() -> Element {
                         placeholder: "📁",
                         value: "{icon}",
                         oninput: move |e| icon.set(e.value()),
+                        onkeydown: on_enter_create(),
                     }
                     input {
                         "data-testid": "create-category-name",
@@ -286,6 +367,7 @@ pub fn CreateCategoryModal() -> Element {
                         maxlength: MAX_CATEGORY_NAME_CHARS as i64,
                         value: "{name}",
                         oninput: move |e| name.set(e.value()),
+                        onkeydown: on_enter_create(),
                     }
                 }
                 textarea {
@@ -309,32 +391,8 @@ pub fn CreateCategoryModal() -> Element {
                         class: "px-4 py-2 rounded-lg bg-accent text-white disabled:opacity-50",
                         disabled: !board.is_admin,
                         onclick: {
-                            let parent = parent.clone();
-                            move |_| {
-                                if let Err(e) = validate(&name.read(), &icon.read()) {
-                                    error.set(Some(e.to_string()));
-                                    return;
-                                }
-                                let desc = description.read().trim().to_string();
-                                let sent = super::send_category(
-                                    name.read().trim().to_string(),
-                                    (!desc.is_empty()).then_some(desc),
-                                    super::normalize_icon(&icon.read()),
-                                    color.read().clone(),
-                                    parent.clone(),
-                                );
-                                match sent {
-                                    Ok(()) => {
-                                        name.set(String::new());
-                                        description.set(String::new());
-                                        icon.set(String::new());
-                                        color.set(DEFAULT_CATEGORY_COLOR.to_string());
-                                        error.set(None);
-                                        close();
-                                    }
-                                    Err(e) => error.set(Some(format!("Failed to create category: {e}"))),
-                                }
-                            }
+                            let mut create = create.clone();
+                            move |_| create()
                         },
                         "Create"
                     }
