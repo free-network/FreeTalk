@@ -324,6 +324,12 @@ jobs:
       # tool and the verifying contract agree on the parameter encoding.
       run: cargo test -p web-container-contract -p web-container-tool
 
+    - name: Test FreeTalk board index (core + contract)
+      env:
+        RUST_MIN_STACK: 8388608
+        CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      run: cargo test -p freetalk-index-core -p freetalk-index-contract
+
     - name: Test publish guards (forward-only counter + read-back)
       # The publish path is shell inside cargo-make script blocks, so its
       # tests are shell too. This asserts that no publish task rolls the
