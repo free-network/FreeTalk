@@ -252,5 +252,46 @@ test.describe("Board index on a node @chromium-only", () => {
     await expect(
       memberLog.locator('[data-testid^="moderation-log-item-"]', { hasText: "Pin" }).getByTestId("moderation-log-reason"),
     ).toContainText("Smoke pin", { timeout: 90_000 });
+
+    // Reports (phase 3): with Alice an admin, the owner's client rotates the
+    // moderators' key epoch to reach her too. Client 2 reports the thread,
+    // sealed to that epoch; a fresh owner client (this node gives rooms no
+    // live updates) reads the room and opens the report with its keyring.
+    const ownerPanel2 = byId(of, "index-panel");
+    await goTo(owner, `#/board/${board}/admin`);
+    await expect(ownerPanel2.getByTestId("index-panel-status")).toContainText("Synced with the network", {
+      timeout: 90_000,
+    });
+    const reporter = await freshPage(browser, APP_2!);
+    const rf = app(reporter);
+    await openBoard(reporter, board, boardName);
+    await expect(async () => {
+      await goTo(reporter, `#/board/${board}`);
+      await category(rf, "Smoke Cat Live").click({ timeout: 3_000 });
+      await byId(rf, "post-list")
+        .locator('[data-testid^="forum-post-item-"]', { hasText: `Smoke thread ${stamp}` })
+        .click({ timeout: 3_000 });
+      const card = byId(rf, "forum-post-view").locator(".group").first();
+      await card.hover();
+      await card.getByTestId("forum-report-button").first().click({ timeout: 3_000 });
+    }).toPass({ timeout: 120_000 });
+    await byId(rf, "report-reason").selectOption("Spam");
+    await byId(rf, "report-text").fill(`Smoke report ${stamp}`);
+    await byId(rf, "report-send").click();
+    await expect(byId(rf, "report-dialog")).toHaveCount(0);
+    await reporter.waitForTimeout(15_000);
+    await reporter.context().close();
+
+    const owner2 = await freshPage(browser, APP!);
+    const o2 = app(owner2);
+    await expect(async () => {
+      await openBoard(owner2, board, boardName, "/admin");
+      await expect(
+        byId(o2, "report-queue")
+          .locator('[data-testid^="report-item-"]', { hasText: `Smoke report ${stamp}` })
+          .getByTestId("report-body"),
+      ).toContainText("Spam", { timeout: 5_000 });
+    }).toPass({ timeout: 150_000 });
+    await owner2.context().close();
   });
 });
