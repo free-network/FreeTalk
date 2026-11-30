@@ -239,6 +239,10 @@ pub fn handle_update_notification(
     if crate::discover_index::deliver_update(key.id(), &update) {
         return Ok(());
     }
+    // FreeTalk: a board index, not a room.
+    if crate::board_index::deliver_update(key.id(), &update) {
+        return Ok(());
+    }
     // Get contract info, return early if not found
     let room_owner_vk = match SYNC_INFO.read().get_owner_vk_for_instance_id(key.id()) {
         Some(vk) => vk,

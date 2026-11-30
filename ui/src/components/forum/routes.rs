@@ -76,6 +76,8 @@ fn is_front_page(route: &Route) -> bool {
 
 #[component]
 fn ForumLayout() -> Element {
+    // FreeTalk: sync board indexes (crate::board_index) for the whole session.
+    use_hook(crate::board_index::sync::start);
     let route = use_route::<Route>();
     let nav = navigator();
     // The URL's board as of the latest render. The effects below read it

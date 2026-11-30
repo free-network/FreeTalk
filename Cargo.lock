@@ -4943,6 +4943,7 @@ dependencies = [
  "freenet-migrate-build",
  "freenet-scaffold",
  "freenet-stdlib 0.12.2",
+ "freetalk-index-core",
  "futures",
  "futures-timer",
  "getrandom 0.2.17",

@@ -66,6 +66,11 @@ pub async fn handle_get_response(
         return Ok(());
     }
 
+    // FreeTalk: a board index (control plane of a board), not a room.
+    if crate::board_index::deliver_state(key.id(), &state) {
+        return Ok(());
+    }
+
     // Backward-probe routing (freenet/river#292): a GET response whose
     // contract id matches an outstanding legacy-key probe is for a
     // *previous* room-contract generation. It cannot be resolved to an
@@ -1495,6 +1500,10 @@ pub async fn handle_get_not_found(instance_id: ContractInstanceId) {
         return;
     }
     if crate::discover_index::deliver_not_found(&instance_id) {
+        return;
+    }
+    // FreeTalk: a board index, not a room.
+    if crate::board_index::deliver_not_found(&instance_id) {
         return;
     }
     if deliver_probe_absent(instance_id).await {

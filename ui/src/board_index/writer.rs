@@ -1,0 +1,316 @@
+//! What this client writes to a board index, as a pure function of the room
+//! and the index (`docs/freetalk-plaza-port.md`, phase 0b).
+//!
+//! - **Admins (owner only).** The index `admins` follow River's deputies of
+//!   the owner: a deputy missing from the index gets an `AdminAdd`, an index
+//!   admin who is no longer a deputy gets an `AdminRemove` whose frontier is
+//!   the heads of their records this client holds.
+//! - **Categories (owner, admins, `ManageCategories` holders).** A room
+//!   category the index does not name gets a `Category` record with its
+//!   current content. A room edit is mirrored only while the index still
+//!   holds the category's ORIGINAL content: an index-native edit (an admin
+//!   or a grant holder renaming it in the index) is newer than the room's
+//!   version and is never reverted. A category deleted in the room is
+//!   retired (`content: None`). A category the index has retired is never
+//!   re-created from the room.
+//! - **Private boards** mirror no categories: the index is a public
+//!   contract and the category names are sealed in the room.
+//!
+//! [`plan`] returns nothing when every effect is already present, so a
+//! client running it on every tick never writes a record twice
+//! ([`write_all`] loops it to a fixed point).
+
+use std::collections::BTreeSet;
+
+use ed25519_dalek::{SigningKey, VerifyingKey};
+use freetalk_index_core::{
+    AuthorityView, IndexBody, IndexDelta, IndexRecord, IndexState, Key, Power,
+};
+use river_core::room_state::content::CategoryContentV1;
+use river_core::room_state::message::MessageId;
+
+/// A category as the room holds it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoomCategory {
+    pub id: MessageId,
+    /// As first posted.
+    pub original: CategoryContentV1,
+    /// With the authorized River edit applied (`edited_category`), if any.
+    pub current: CategoryContentV1,
+    /// Deleted in the room (`actions_state.deleted`).
+    pub deleted: bool,
+}
+
+/// What the writer needs to know about a board's room.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoomFacts {
+    pub owner: VerifyingKey,
+    /// River's deputies of the owner whose keys the room still holds.
+    pub deputies: BTreeSet<Key>,
+    /// Authorized categories (by the owner or a deputy).
+    pub categories: Vec<RoomCategory>,
+    /// Categories are sealed in the room: mirror none of them.
+    pub private: bool,
+}
+
+/// The records `me` should write next, given the index's `state` and its
+/// `view`. Empty when the index already says what the room says.
+pub fn plan(
+    facts: &RoomFacts,
+    me: &VerifyingKey,
+    state: &IndexState,
+    view: &AuthorityView,
+) -> Vec<IndexBody> {
+    let me_key = Key(*me);
+    let mut out = Vec::new();
+    if *me == facts.owner {
+        for d in facts.deputies.iter().filter(|d| !view.admins.contains(d)) {
+            if d.0 != facts.owner {
+                out.push(IndexBody::AdminAdd { key: *d });
+            }
+        }
+        for a in view.admins.iter().filter(|a| !facts.deputies.contains(a)) {
+            out.push(IndexBody::AdminRemove {
+                key: *a,
+                frontier: freetalk_index_core::Frontier {
+                    entries: state.heads_by(&[*a].into()),
+                    pages: BTreeSet::new(),
+                },
+            });
+        }
+    }
+    if facts.private {
+        return out;
+    }
+    for c in &facts.categories {
+        if !view.has_power(&me_key, Power::ManageCategories, Some(&c.id))
+            && !c
+                .current
+                .parent_category_id
+                .as_ref()
+                .is_some_and(|p| view.has_power(&me_key, Power::ManageCategories, Some(p)))
+        {
+            continue;
+        }
+        let want = match view.categories.get(&c.id) {
+            None if c.deleted => None,
+            None => Some(Some(c.current.clone())),
+            Some(v) => match &v.content {
+                Some(_) if c.deleted => Some(None),
+                Some(held) if *held == c.original && c.current != c.original => {
+                    Some(Some(c.current.clone()))
+                }
+                _ => None,
+            },
+        };
+        if let Some(content) = want {
+            out.push(IndexBody::Category {
+                category: c.id.clone(),
+                content,
+            });
+        }
+    }
+    out
+}
+
+/// Why [`write_all`] stopped early.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WriteStop {
+    /// Signing refused (e.g. more than 64 heads: phase 0 writes no folds).
+    Sign(String),
+    /// The storage rule did not keep a record this client wrote (its kind's
+    /// cap, or the signer has no standing): writing again would not help.
+    NotKept,
+}
+
+/// Plans, signs and applies records to `state` until nothing is left to
+/// write (each record's parents are the heads after the previous one).
+/// Returns the new records in order, and why it stopped if it did early.
+pub fn write_all(
+    facts: &RoomFacts,
+    sk: &SigningKey,
+    state: &mut IndexState,
+) -> (Vec<IndexRecord>, Option<WriteStop>) {
+    let owner = facts.owner;
+    let mut written = Vec::new();
+    // Each pass writes at least one record or ends; the bound is a safety net.
+    for _ in 0..64 {
+        let view = state.materialize(&owner);
+        let bodies = plan(facts, &sk.verifying_key(), state, &view);
+        let Some(body) = bodies.into_iter().next() else {
+            return (written, None);
+        };
+        let record = match IndexRecord::sign(&owner, state.heads(), body, sk) {
+            Ok(r) => r,
+            Err(e) => return (written, Some(WriteStop::Sign(e.to_string()))),
+        };
+        let id = record.id();
+        if let Err(e) = state.apply_delta(
+            &owner,
+            &IndexDelta {
+                records: vec![record.clone()],
+            },
+        ) {
+            return (written, Some(WriteStop::Sign(e.to_string())));
+        }
+        if !state.records().contains_key(&id) {
+            return (written, Some(WriteStop::NotKept));
+        }
+        written.push(record);
+    }
+    (written, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use freenet_scaffold::util::FastHash;
+    use freetalk_index_core::fixtures::example_category;
+
+    fn sk(b: u8) -> SigningKey {
+        SigningKey::from_bytes(&[b; 32])
+    }
+
+    fn cat(id: i64, name: &str) -> RoomCategory {
+        let c = example_category(name, None);
+        RoomCategory {
+            id: MessageId(FastHash(id)),
+            original: c.clone(),
+            current: c,
+            deleted: false,
+        }
+    }
+
+    fn facts(
+        owner: &SigningKey,
+        deputies: &[&SigningKey],
+        categories: Vec<RoomCategory>,
+    ) -> RoomFacts {
+        RoomFacts {
+            owner: owner.verifying_key(),
+            deputies: deputies.iter().map(|d| Key(d.verifying_key())).collect(),
+            categories,
+            private: false,
+        }
+    }
+
+    #[test]
+    fn the_owner_mirrors_deputies_and_categories_once() {
+        let (owner, alice) = (sk(1), sk(2));
+        let f = facts(&owner, &[&alice], vec![cat(10, "General"), cat(11, "Help")]);
+        let mut state = IndexState::default();
+        let (written, stop) = write_all(&f, &owner, &mut state);
+        assert_eq!(stop, None);
+        assert_eq!(written.len(), 3, "one admin add, two categories");
+        let view = state.materialize(&owner.verifying_key());
+        assert!(view.admins.contains(&Key(alice.verifying_key())));
+        assert_eq!(view.categories.len(), 2);
+        assert!(view.ignored.is_empty());
+        // Idempotent: a second run writes nothing.
+        let before = state.clone();
+        let (again, _) = write_all(&f, &owner, &mut state);
+        assert!(again.is_empty());
+        assert_eq!(state, before);
+        assert!(plan(&f, &owner.verifying_key(), &state, &view).is_empty());
+    }
+
+    #[test]
+    fn a_removed_deputy_is_removed_with_a_frontier_and_only_once() {
+        let (owner, alice) = (sk(1), sk(2));
+        let mut state = IndexState::default();
+        write_all(&facts(&owner, &[&alice], vec![]), &owner, &mut state);
+        // Alice, now an index admin, mirrors a category.
+        let f_alice = facts(&owner, &[&alice], vec![cat(10, "General")]);
+        let (by_alice, _) = write_all(&f_alice, &alice, &mut state);
+        assert_eq!(by_alice.len(), 1);
+        // The owner removes her as a deputy in River.
+        let f = facts(&owner, &[], vec![cat(10, "General")]);
+        let (written, _) = write_all(&f, &owner, &mut state);
+        assert_eq!(written.len(), 1);
+        match &written[0].body {
+            IndexBody::AdminRemove { key, frontier } => {
+                assert_eq!(*key, Key(alice.verifying_key()));
+                assert_eq!(frontier.entries, [by_alice[0].id()].into());
+            }
+            other => panic!("expected AdminRemove, got {other:?}"),
+        }
+        let view = state.materialize(&owner.verifying_key());
+        assert!(view.admins.is_empty());
+        assert!(
+            view.categories.contains_key(&MessageId(FastHash(10))),
+            "her record before the removal stands"
+        );
+        assert!(write_all(&f, &owner, &mut state).0.is_empty());
+        // And she can no longer write.
+        let f_alice = facts(&owner, &[], vec![cat(12, "Spam")]);
+        assert!(plan(&f_alice, &alice.verifying_key(), &state, &view).is_empty());
+    }
+
+    #[test]
+    fn room_edits_mirror_but_index_edits_are_never_reverted() {
+        let owner = sk(1);
+        let mut state = IndexState::default();
+        let mut c = cat(10, "General");
+        write_all(&facts(&owner, &[], vec![c.clone()]), &owner, &mut state);
+        // A River edit while the index holds the original: mirrored.
+        c.current = example_category("General discussion", None);
+        let (w, _) = write_all(&facts(&owner, &[], vec![c.clone()]), &owner, &mut state);
+        assert_eq!(w.len(), 1);
+        let view = state.materialize(&owner.verifying_key());
+        assert_eq!(
+            view.categories[&c.id].content.as_ref().unwrap().name,
+            "General discussion"
+        );
+        // An index-native edit: the room (still "General discussion") does not revert it.
+        let native = IndexRecord::sign(
+            &owner.verifying_key(),
+            state.heads(),
+            IndexBody::Category {
+                category: c.id.clone(),
+                content: Some(example_category("Chat", None)),
+            },
+            &owner,
+        )
+        .unwrap();
+        state
+            .apply_delta(
+                &owner.verifying_key(),
+                &IndexDelta {
+                    records: vec![native],
+                },
+            )
+            .unwrap();
+        assert!(
+            write_all(&facts(&owner, &[], vec![c.clone()]), &owner, &mut state)
+                .0
+                .is_empty()
+        );
+        // Deleted in the room: retired once; never re-created.
+        c.deleted = true;
+        assert_eq!(
+            write_all(&facts(&owner, &[], vec![c.clone()]), &owner, &mut state)
+                .0
+                .len(),
+            1
+        );
+        c.deleted = false;
+        assert!(
+            write_all(&facts(&owner, &[], vec![c.clone()]), &owner, &mut state)
+                .0
+                .is_empty()
+        );
+        let view = state.materialize(&owner.verifying_key());
+        assert_eq!(view.categories[&c.id].content, None);
+    }
+
+    #[test]
+    fn non_admins_and_private_boards_mirror_no_categories() {
+        let (owner, bob) = (sk(1), sk(3));
+        let state = IndexState::default();
+        let view = state.materialize(&owner.verifying_key());
+        let f = facts(&owner, &[], vec![cat(10, "General")]);
+        assert!(plan(&f, &bob.verifying_key(), &state, &view).is_empty());
+        let private = RoomFacts { private: true, ..f };
+        assert!(plan(&private, &owner.verifying_key(), &state, &view).is_empty());
+    }
+}

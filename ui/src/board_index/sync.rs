@@ -1,0 +1,725 @@
+//! Syncing board indexes with the network.
+//!
+//! One [`Tracked`] per board in `ROOMS` (local-only boards and boards with a
+//! local index excluded). A timer ([`start`]) calls [`tick`] every
+//! [`TICK_MS`]; answers arrive through [`deliver`]. The logic is a plain
+//! state machine over a [`Net`] effect trait, so it is tested natively.
+//!
+//! - **Read.** While connected, each board's index is GET with `subscribe`.
+//!   Unanswered, the GET is resent after [`REQUEST_RETRY_MS`]. A reconnect
+//!   asks again (subscriptions die with the socket). States and deltas merge
+//!   into the held state (set union, signatures checked by
+//!   `freetalk-index-core`), and into `remote`, the union of everything the
+//!   network has shown this client.
+//! - **NotFound.** Earlier generations' keys
+//!   (`freetalk/index_contracts.toml`) are asked once; what they hold merges
+//!   in and is pushed to the current key, which any client may do (every
+//!   record is self-authorizing).
+//! - **Write.** Only once the index has answered (so this client knows what
+//!   the network holds and writes nothing already there), the owner's or an
+//!   admin's client runs [`super::writer`] and the UI's queued edits.
+//! - **Push (outbox).** Whatever the held state has beyond `remote` goes out
+//!   as an UPDATE delta, or a PUT of the whole state when the network holds
+//!   no index yet, then a GET re-reads the index after [`REFETCH_MS`]. A
+//!   push the re-read does not confirm is resent with backoff
+//!   ([`push_backoff_ms`]). Anti-entropy rather than a queue of requests: a
+//!   lost request, an error (the node's errors carry no request id) or a
+//!   reload all end in the same resend.
+//!
+//! Signal safety: the machine lives behind a `Mutex`, never a signal. The
+//! views read snapshots in [`super::BOARD_INDEXES`], written only from
+//! `defer`; `tick` reads `ROOMS` and `SYNC_STATUS` with `try_peek`.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use dioxus::logger::tracing::{info, warn};
+use ed25519_dalek::{SigningKey, VerifyingKey};
+use freenet_stdlib::prelude::{ContractInstanceId, ContractKey};
+use freetalk_index_core::{IndexBody, IndexDelta, IndexRecord, IndexState, Power};
+
+use super::writer::{self, RoomFacts, WriteStop};
+use super::{BoardIndex, Source};
+
+#[cfg_attr(feature = "no-sync", allow(dead_code))]
+pub const TICK_MS: u64 = 3_000;
+/// An unanswered GET is sent again after this long.
+pub const REQUEST_RETRY_MS: f64 = 30_000.0;
+/// After a push, the index is read again this much later to confirm it.
+pub const REFETCH_MS: f64 = 8_000.0;
+
+/// How long to wait before pushing again after `failures` unconfirmed pushes:
+/// 15 s doubling to 5 min.
+pub fn push_backoff_ms(failures: u32) -> f64 {
+    (15_000.0 * 2f64.powi(failures.min(5) as i32)).min(300_000.0)
+}
+
+/// The network side effects, so the machine is testable natively.
+pub trait Net {
+    fn get(&mut self, id: ContractInstanceId, subscribe: bool);
+    /// PUT `state` as `owner`'s board index (and subscribe).
+    fn put(&mut self, owner: VerifyingKey, state: Vec<u8>);
+    fn update(&mut self, key: ContractKey, delta: Vec<u8>);
+}
+
+/// An answer from the node.
+pub enum Answer<'a> {
+    State(&'a [u8]),
+    Delta(&'a [u8]),
+    NotFound,
+    Put,
+    Subscribed(bool),
+}
+
+/// One board's index and its sync state.
+pub struct Tracked {
+    pub owner: VerifyingKey,
+    pub key: ContractKey,
+    pub legacy: Vec<ContractKey>,
+    /// Everything this client holds.
+    pub state: IndexState,
+    /// The union of what the network has shown this client.
+    pub remote: IndexState,
+    /// `None` until the current key answered.
+    pub on_network: Option<bool>,
+    requested_at: Option<f64>,
+    pub subscribed: bool,
+    pushed_at: Option<f64>,
+    push_failures: u32,
+    refetch_at: Option<f64>,
+    legacy_asked: bool,
+    /// Explicit writes from the UI (category edits), applied once allowed.
+    queued: Vec<IndexBody>,
+    /// The writer stopped for good this session (`WriteStop`).
+    writer_stopped: bool,
+    /// What the writer last planned against: room fingerprint and index heads.
+    last_plan: Option<(u64, Vec<[u8; 32]>)>,
+}
+
+impl Tracked {
+    pub fn new(owner: VerifyingKey) -> Self {
+        Tracked {
+            owner,
+            key: super::protocol::board_index_key(&owner),
+            legacy: super::protocol::legacy_board_index_keys(&owner),
+            state: IndexState::default(),
+            remote: IndexState::default(),
+            on_network: None,
+            requested_at: None,
+            subscribed: false,
+            pushed_at: None,
+            push_failures: 0,
+            refetch_at: None,
+            legacy_asked: false,
+            queued: Vec::new(),
+            writer_stopped: false,
+            last_plan: None,
+        }
+    }
+
+    fn claims(&self, id: &ContractInstanceId) -> bool {
+        self.key.id() == id || self.legacy.iter().any(|k| k.id() == id)
+    }
+
+    pub fn snapshot(&self) -> BoardIndex {
+        BoardIndex::new(
+            self.owner,
+            self.state.clone(),
+            Source::Network {
+                on_network: self.on_network,
+            },
+        )
+    }
+
+    /// The socket closed: subscriptions are gone, ask again when connected.
+    pub fn disconnected(&mut self) {
+        self.requested_at = None;
+        self.subscribed = false;
+        self.refetch_at = None;
+    }
+
+    fn merge_state(&mut self, bytes: &[u8], from_current: bool) -> bool {
+        if bytes.is_empty() {
+            return false;
+        }
+        let net: IndexState = match ciborium::de::from_reader(bytes) {
+            Ok(s) => s,
+            Err(e) => {
+                warn!("board index: undecodable state: {e}");
+                return false;
+            }
+        };
+        let before = self.state.len();
+        if let Err(e) = self.state.merge(&self.owner, &net) {
+            warn!("board index: state not merged: {e}");
+            return false;
+        }
+        if from_current {
+            let _ = self.remote.merge(&self.owner, &net);
+        }
+        self.state.len() != before
+    }
+
+    /// Applies an answer for `id`. Returns whether the held state changed.
+    pub fn answer(&mut self, id: &ContractInstanceId, answer: Answer) -> bool {
+        let current = self.key.id() == id;
+        match answer {
+            Answer::State(bytes) => {
+                if current {
+                    self.on_network = Some(true);
+                }
+                self.merge_state(bytes, current)
+            }
+            Answer::Delta(bytes) => {
+                if bytes.is_empty() {
+                    return false;
+                }
+                let Ok(delta) = ciborium::de::from_reader::<IndexDelta, _>(bytes) else {
+                    warn!("board index: undecodable delta");
+                    return false;
+                };
+                let before = self.state.len();
+                if self.state.apply_delta(&self.owner, &delta).is_err() {
+                    return false;
+                }
+                if current {
+                    let _ = self.remote.apply_delta(&self.owner, &delta);
+                }
+                self.state.len() != before
+            }
+            Answer::NotFound => {
+                if current && self.on_network.is_none() {
+                    self.on_network = Some(false);
+                }
+                false
+            }
+            Answer::Put => {
+                if current {
+                    self.on_network = Some(true);
+                    self.subscribed = true;
+                }
+                false
+            }
+            Answer::Subscribed(s) => {
+                if current {
+                    self.subscribed = s;
+                }
+                false
+            }
+        }
+    }
+
+    /// Queues an explicit write; applied by [`Tracked::step`] once allowed.
+    pub fn queue(&mut self, body: IndexBody) {
+        self.queued.push(body);
+    }
+
+    /// One connected tick. `writer`: this client's room facts and key when it
+    /// is the board owner or a deputy, with the room's fingerprint. Returns
+    /// whether the held state changed.
+    pub fn step(
+        &mut self,
+        now: f64,
+        writer: Option<(u64, &dyn Fn() -> RoomFacts, &SigningKey)>,
+        net: &mut dyn Net,
+    ) -> bool {
+        let unanswered = self.on_network.is_none();
+        if self
+            .requested_at
+            .is_none_or(|at| unanswered && now - at >= REQUEST_RETRY_MS)
+        {
+            net.get(*self.key.id(), true);
+            self.requested_at = Some(now);
+        }
+        if self.refetch_at.is_some_and(|at| now >= at) {
+            net.get(*self.key.id(), false);
+            self.refetch_at = None;
+        }
+        if unanswered {
+            return false;
+        }
+        if self.on_network == Some(false) && !self.legacy_asked {
+            for k in &self.legacy {
+                net.get(*k.id(), false);
+            }
+            self.legacy_asked = true;
+        }
+
+        let mut changed = false;
+        if let Some((fingerprint, facts, sk)) = writer {
+            changed |= self.write(fingerprint, facts, sk);
+        } else {
+            self.queued.clear();
+        }
+
+        match self.state.delta(&self.remote.summarize()) {
+            Some(delta) => {
+                if self
+                    .pushed_at
+                    .is_none_or(|at| now - at >= push_backoff_ms(self.push_failures))
+                {
+                    if self.on_network == Some(false) {
+                        net.put(self.owner, self.state.encode());
+                    } else {
+                        let mut bytes = Vec::new();
+                        ciborium::ser::into_writer(&delta, &mut bytes)
+                            .expect("CBOR encoding into a Vec cannot fail");
+                        net.update(self.key, bytes);
+                    }
+                    if self.pushed_at.is_some() {
+                        self.push_failures += 1;
+                    }
+                    self.pushed_at = Some(now);
+                    self.refetch_at = Some(now + REFETCH_MS);
+                }
+            }
+            None => {
+                self.pushed_at = None;
+                self.push_failures = 0;
+            }
+        }
+        changed
+    }
+
+    fn write(&mut self, fingerprint: u64, facts: &dyn Fn() -> RoomFacts, sk: &SigningKey) -> bool {
+        if self.writer_stopped {
+            self.queued.clear();
+            return false;
+        }
+        let mut changed = false;
+        let me = freetalk_index_core::Key(sk.verifying_key());
+        for body in std::mem::take(&mut self.queued) {
+            let view = self.state.materialize(&self.owner);
+            let allowed = match &body {
+                IndexBody::Category { category, content } => {
+                    view.has_power(&me, Power::ManageCategories, Some(category))
+                        || content
+                            .as_ref()
+                            .and_then(|c| c.parent_category_id.as_ref())
+                            .is_some_and(|p| view.has_power(&me, Power::ManageCategories, Some(p)))
+                }
+                _ => false,
+            };
+            let effect_present = matches!(&body, IndexBody::Category { category, content }
+                if view.categories.get(category).map(|v| &v.content) == Some(content));
+            if !allowed || effect_present {
+                continue;
+            }
+            match IndexRecord::sign(&self.owner, self.state.heads(), body, sk) {
+                Ok(r) => {
+                    let id = r.id();
+                    let _ = self
+                        .state
+                        .apply_delta(&self.owner, &IndexDelta { records: vec![r] });
+                    changed |= self.state.records().contains_key(&id);
+                }
+                Err(e) => warn!("board index: edit not signed: {e}"),
+            }
+        }
+        let heads: Vec<[u8; 32]> = self.state.heads().iter().map(|h| h.0).collect();
+        let plan_key = (fingerprint, heads);
+        if self.last_plan.as_ref() == Some(&plan_key) {
+            return changed;
+        }
+        let facts = facts();
+        let (written, stop) = writer::write_all(&facts, sk, &mut self.state);
+        if !written.is_empty() {
+            info!("board index: wrote {} record(s)", written.len());
+            changed = true;
+        }
+        if let Some(stop) = stop {
+            warn!("board index: writer stopped: {stop:?}");
+            if stop == WriteStop::NotKept || matches!(stop, WriteStop::Sign(_)) {
+                self.writer_stopped = true;
+            }
+        }
+        let heads: Vec<[u8; 32]> = self.state.heads().iter().map(|h| h.0).collect();
+        self.last_plan = Some((fingerprint, heads));
+        changed
+    }
+}
+
+static TRACKED: Mutex<BTreeMap<[u8; 32], Tracked>> = Mutex::new(BTreeMap::new());
+
+fn with_tracked<R>(f: impl FnOnce(&mut BTreeMap<[u8; 32], Tracked>) -> R) -> R {
+    f(&mut TRACKED.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// Publishes `t`'s state for the views.
+fn publish(t: &Tracked) {
+    let snapshot = std::sync::Arc::new(t.snapshot());
+    let owner = t.owner;
+    crate::util::defer(move || {
+        super::BOARD_INDEXES.write().insert(owner, snapshot);
+    });
+}
+
+pub fn claims(id: &ContractInstanceId) -> bool {
+    with_tracked(|m| m.values().any(|t| t.claims(id)))
+}
+
+/// Routes an answer to the board whose index `id` is. `false` if none.
+pub fn deliver(id: &ContractInstanceId, answer: Answer) -> bool {
+    with_tracked(|m| {
+        let Some(t) = m.values_mut().find(|t| t.claims(id)) else {
+            return false;
+        };
+        let before = t.on_network;
+        if t.answer(id, answer) || t.on_network != before {
+            publish(t);
+        }
+        true
+    })
+}
+
+/// Queues a category edit made in this client's UI, for `owner`'s board.
+/// Written once the index has answered and only if this client may
+/// (`ManageCategories`); nothing for local boards.
+pub fn queue_category_edit(
+    owner: VerifyingKey,
+    category: river_core::room_state::message::MessageId,
+    content: river_core::room_state::content::CategoryContentV1,
+) {
+    if crate::local_only::is_local_only(&owner) || super::local_index(&owner).is_some() {
+        return;
+    }
+    with_tracked(|m| {
+        m.entry(owner.to_bytes())
+            .or_insert_with(|| Tracked::new(owner))
+            .queue(IndexBody::Category {
+                category,
+                content: Some(content),
+            });
+    });
+}
+
+/// A cheap fingerprint of what the writer reads from a room: message count,
+/// the newest message, the owner's deputies and the member count.
+#[cfg_attr(feature = "no-sync", allow(dead_code))]
+fn room_fingerprint(room: &crate::room_data::RoomData) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let state = &room.room_state;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    state.recent_messages.messages.len().hash(&mut h);
+    if let Some(m) = state.recent_messages.messages.last() {
+        m.id().0 .0.hash(&mut h);
+    }
+    let owner_id = river_core::room_state::member::MemberId::from(&room.owner_vk);
+    for d in state.member_info.deputies_of(owner_id).iter() {
+        d.0 .0.hash(&mut h);
+    }
+    state.members.members.len().hash(&mut h);
+    room.is_private().hash(&mut h);
+    h.finish()
+}
+
+#[cfg(not(feature = "no-sync"))]
+struct LiveNet;
+
+#[cfg(not(feature = "no-sync"))]
+impl Net for LiveNet {
+    fn get(&mut self, id: ContractInstanceId, subscribe: bool) {
+        use crate::components::app::WEB_API;
+        use freenet_stdlib::client_api::{ClientRequest, ContractRequest};
+        crate::util::safe_spawn_local(async move {
+            let request = ClientRequest::ContractOp(ContractRequest::Get {
+                key: id,
+                return_contract_code: false,
+                subscribe,
+                blocking_subscribe: false,
+            });
+            if let Some(web_api) = WEB_API.write().as_mut() {
+                if let Err(e) = web_api.send(request).await {
+                    warn!("board index: GET failed to send: {e}");
+                }
+            }
+        });
+    }
+
+    fn put(&mut self, owner: VerifyingKey, state: Vec<u8>) {
+        use crate::components::app::WEB_API;
+        use freenet_stdlib::client_api::{ClientRequest, ContractRequest};
+        use freenet_stdlib::prelude::{
+            ContractCode, ContractContainer, ContractWasmAPIVersion, Parameters, WrappedContract,
+            WrappedState,
+        };
+        let params = super::protocol::board_params(&owner, super::protocol::CURRENT_PROTOCOL);
+        let code = super::protocol::code_for(super::protocol::CURRENT_PROTOCOL)
+            .expect("the current protocol is in PROTOCOLS");
+        let contract = ContractContainer::from(ContractWasmAPIVersion::V1(WrappedContract::new(
+            std::sync::Arc::new(ContractCode::from(code)),
+            Parameters::from(params.encode()),
+        )));
+        crate::util::safe_spawn_local(async move {
+            let request = ClientRequest::ContractOp(ContractRequest::Put {
+                contract,
+                state: WrappedState::new(state),
+                related_contracts: Default::default(),
+                subscribe: true,
+                blocking_subscribe: false,
+            });
+            if let Some(web_api) = WEB_API.write().as_mut() {
+                if let Err(e) = web_api.send(request).await {
+                    warn!("board index: PUT failed to send: {e}");
+                }
+            }
+        });
+    }
+
+    fn update(&mut self, key: ContractKey, delta: Vec<u8>) {
+        use crate::components::app::WEB_API;
+        use freenet_stdlib::client_api::{ClientRequest, ContractRequest};
+        use freenet_stdlib::prelude::UpdateData;
+        crate::util::safe_spawn_local(async move {
+            let request = ClientRequest::ContractOp(ContractRequest::Update {
+                key,
+                data: UpdateData::Delta(delta.into()),
+            });
+            if let Some(web_api) = WEB_API.write().as_mut() {
+                if let Err(e) = web_api.send(request).await {
+                    warn!("board index: UPDATE failed to send: {e}");
+                }
+            }
+        });
+    }
+}
+
+#[cfg_attr(feature = "no-sync", allow(dead_code))]
+fn now_ms() -> f64 {
+    crate::util::get_current_system_time()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as f64
+}
+
+/// Starts the sync timer once per page. Builds without a node (`no-sync`)
+/// sync nothing.
+pub fn start() {
+    #[cfg(not(feature = "no-sync"))]
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static STARTED: AtomicBool = AtomicBool::new(false);
+        if STARTED.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        crate::util::safe_spawn_local(async {
+            loop {
+                crate::util::sleep(std::time::Duration::from_millis(TICK_MS)).await;
+                tick();
+            }
+        });
+    }
+}
+
+/// One pass over every board in `ROOMS`.
+#[cfg(not(feature = "no-sync"))]
+fn tick() {
+    use crate::components::app::freenet_api::freenet_synchronizer::SynchronizerStatus;
+    use crate::components::app::{ROOMS, SYNC_STATUS};
+    use dioxus::prelude::ReadableExt;
+
+    let connected = SYNC_STATUS
+        .try_peek()
+        .is_ok_and(|s| matches!(*s, SynchronizerStatus::Connected));
+    if !connected {
+        with_tracked(|m| m.values_mut().for_each(Tracked::disconnected));
+        return;
+    }
+    let Ok(rooms) = ROOMS.try_peek() else {
+        return; // busy: the next tick tries again
+    };
+    let now = now_ms();
+    let mut net = LiveNet;
+    with_tracked(|m| {
+        m.retain(|k, _| VerifyingKey::from_bytes(k).is_ok_and(|vk| rooms.map.contains_key(&vk)));
+        for (owner, room) in rooms.map.iter() {
+            if crate::local_only::is_local_only(owner) || super::local_index(owner).is_some() {
+                continue;
+            }
+            let t = m
+                .entry(owner.to_bytes())
+                .or_insert_with(|| Tracked::new(*owner));
+            let self_vk = room.self_verifying_key();
+            let may_write =
+                self_vk.is_some_and(|vk| vk == *owner || super::room_facts_deputy(room, &vk));
+            let changed = match (may_write, room.self_sk.as_ref()) {
+                (true, Some(sk)) => {
+                    let facts = || super::room_facts(room);
+                    t.step(now, Some((room_fingerprint(room), &facts, sk)), &mut net)
+                }
+                _ => t.step(now, None, &mut net),
+            };
+            if changed {
+                publish(t);
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use freetalk_index_core::fixtures::example_category;
+    use freetalk_index_core::Key;
+    use river_core::room_state::message::MessageId;
+
+    #[derive(Default)]
+    struct FakeNet {
+        gets: Vec<(ContractInstanceId, bool)>,
+        puts: Vec<Vec<u8>>,
+        updates: Vec<Vec<u8>>,
+    }
+
+    impl Net for FakeNet {
+        fn get(&mut self, id: ContractInstanceId, subscribe: bool) {
+            self.gets.push((id, subscribe));
+        }
+        fn put(&mut self, _owner: VerifyingKey, state: Vec<u8>) {
+            self.puts.push(state);
+        }
+        fn update(&mut self, _key: ContractKey, delta: Vec<u8>) {
+            self.updates.push(delta);
+        }
+    }
+
+    fn sk(b: u8) -> SigningKey {
+        SigningKey::from_bytes(&[b; 32])
+    }
+
+    fn facts(owner: &SigningKey) -> RoomFacts {
+        let c = example_category("General", None);
+        RoomFacts {
+            owner: owner.verifying_key(),
+            deputies: [Key(sk(2).verifying_key())].into(),
+            categories: vec![writer::RoomCategory {
+                id: MessageId(freenet_scaffold::util::FastHash(10)),
+                original: c.clone(),
+                current: c,
+                deleted: false,
+            }],
+            private: false,
+        }
+    }
+
+    #[test]
+    fn nothing_is_written_before_the_index_answers_then_it_is_put_once() {
+        let owner = sk(1);
+        let mut t = Tracked::new(owner.verifying_key());
+        let mut net = FakeNet::default();
+        let f = facts(&owner);
+        let facts_fn = || f.clone();
+        assert!(!t.step(0.0, Some((1, &facts_fn, &owner)), &mut net));
+        assert_eq!(net.gets, vec![(*t.key.id(), true)], "GET with subscribe");
+        assert!(t.state.is_empty(), "no write before the answer");
+        // Unanswered: asked again after the retry interval only.
+        t.step(1_000.0, Some((1, &facts_fn, &owner)), &mut net);
+        assert_eq!(net.gets.len(), 1);
+        t.step(REQUEST_RETRY_MS, Some((1, &facts_fn, &owner)), &mut net);
+        assert_eq!(net.gets.len(), 2);
+
+        // Not on the network: the owner writes and PUTs the whole state.
+        let id = *t.key.id();
+        t.answer(&id, Answer::NotFound);
+        assert!(t.step(40_000.0, Some((1, &facts_fn, &owner)), &mut net));
+        assert_eq!(t.state.len(), 2, "admin add and category");
+        assert_eq!(net.puts.len(), 1);
+        assert!(net.updates.is_empty());
+        // Idempotent: the next tick writes nothing and waits for the backoff.
+        assert!(!t.step(41_000.0, Some((1, &facts_fn, &owner)), &mut net));
+        assert_eq!(net.puts.len(), 1);
+        // The re-read confirms it: nothing more is pushed, ever.
+        t.step(40_000.0 + REFETCH_MS, None, &mut net);
+        assert!(
+            net.gets.iter().any(|(g, sub)| *g == id && !sub),
+            "re-read after a push"
+        );
+        let held = t.state.encode();
+        t.answer(&id, Answer::State(&held));
+        t.step(400_000.0, Some((1, &facts_fn, &owner)), &mut net);
+        assert_eq!(net.puts.len(), 1);
+        assert!(net.updates.is_empty());
+    }
+
+    #[test]
+    fn a_new_record_goes_out_as_a_delta_and_is_resent_until_confirmed() {
+        let owner = sk(1);
+        let mut t = Tracked::new(owner.verifying_key());
+        let mut net = FakeNet::default();
+        let id = *t.key.id();
+        t.step(0.0, None, &mut net);
+        t.answer(&id, Answer::State(&[]));
+        assert_eq!(t.on_network, Some(true));
+        let f = facts(&owner);
+        let facts_fn = || f.clone();
+        t.step(1_000.0, Some((1, &facts_fn, &owner)), &mut net);
+        assert_eq!(net.updates.len(), 1);
+        assert!(net.puts.is_empty());
+        let delta: IndexDelta = ciborium::de::from_reader(net.updates[0].as_slice()).unwrap();
+        assert_eq!(delta.records.len(), 2);
+        // Unconfirmed: resent after the backoff, not before.
+        t.step(1_000.0 + push_backoff_ms(0) - 1.0, None, &mut net);
+        assert_eq!(net.updates.len(), 1);
+        t.step(1_000.0 + push_backoff_ms(0), None, &mut net);
+        assert_eq!(net.updates.len(), 2);
+        // The network echoes it back: done.
+        t.answer(&id, Answer::Delta(&net.updates[0].clone()));
+        t.step(1_000_000.0, None, &mut net);
+        assert_eq!(net.updates.len(), 2);
+    }
+
+    #[test]
+    fn readers_merge_what_arrives_and_a_reconnect_asks_again() {
+        let ex = freetalk_index_core::fixtures::example_index();
+        let mut t = Tracked::new(ex.owner.verifying_key());
+        let mut net = FakeNet::default();
+        let id = *t.key.id();
+        t.step(0.0, None, &mut net);
+        assert!(t.answer(&id, Answer::State(&ex.state.encode())));
+        assert_eq!(t.state, ex.state);
+        assert!(
+            !t.answer(&id, Answer::State(&ex.state.encode())),
+            "idempotent"
+        );
+        // A reader pushes nothing.
+        t.step(1.0, None, &mut net);
+        assert!(net.updates.is_empty() && net.puts.is_empty());
+        t.disconnected();
+        t.step(2.0, None, &mut net);
+        assert_eq!(net.gets.iter().filter(|(g, s)| *g == id && *s).count(), 2);
+        // Garbage is ignored, not fatal.
+        assert!(!t.answer(&id, Answer::State(b"not cbor")));
+        assert!(!t.answer(&id, Answer::Delta(b"not cbor")));
+    }
+
+    #[test]
+    fn queued_edits_need_the_power_and_are_written_once() {
+        let owner = sk(1);
+        let bob = sk(3);
+        let category = MessageId(freenet_scaffold::util::FastHash(10));
+        let edit = IndexBody::Category {
+            category: category.clone(),
+            content: Some(example_category("Renamed", None)),
+        };
+        let mut t = Tracked::new(owner.verifying_key());
+        let mut net = FakeNet::default();
+        t.answer(&t.key.id().clone(), Answer::State(&[]));
+        let f = facts(&owner);
+        let facts_fn = || f.clone();
+        // Bob (no power) queues: nothing.
+        t.queue(edit.clone());
+        t.step(0.0, Some((1, &facts_fn, &bob)), &mut net);
+        assert!(t.state.is_empty());
+        // The owner queues twice: one record.
+        t.queue(edit.clone());
+        t.queue(edit);
+        t.step(1.0, Some((1, &facts_fn, &owner)), &mut net);
+        let view = t.state.materialize(&owner.verifying_key());
+        assert_eq!(
+            view.categories[&category].content.as_ref().unwrap().name,
+            "Renamed"
+        );
+        let n = t.state.len();
+        t.step(2.0, Some((1, &facts_fn, &owner)), &mut net);
+        assert_eq!(t.state.len(), n);
+    }
+}

@@ -109,6 +109,8 @@ tracing = { version = "0.1", default-features = false, features = ["std", "relea
 
 # Internal dependencies
 river-core = { workspace = true, features = ["ecies", "ecies-client", "ecies-randomized", "migration", "mentions", "own-purges", "admission"] }
+# FreeTalk: the board index (control plane of a board), freetalk/index-core.
+freetalk-index-core = { path = "../freetalk/index-core" }
 
 # Freenet dependencies
 freenet-scaffold.workspace = true

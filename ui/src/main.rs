@@ -3,6 +3,8 @@
 use dioxus::prelude::*;
 
 mod avatar_salt;
+// FreeTalk: the board index (control plane of a board).
+mod board_index;
 mod components;
 mod constants;
 // Some of the reader's API is used only by its tests.

@@ -1,0 +1,294 @@
+//! FreeTalk: the board index in the app (`docs/freetalk-plaza-port.md`,
+//! phase 0b).
+//!
+//! Every board has a board index, a control-plane contract next to its River
+//! room (`freetalk/index-core`). Its key is derived from the board owner's
+//! key and the committed index contract WASM ([`protocol`]), so nobody has to
+//! announce it. This module:
+//!
+//! - holds each board's index (`IndexState`) and its materialized
+//!   `AuthorityView` ([`BOARD_INDEXES`], [`index_for`]), which
+//!   `forum::current_board()` folds into the board's categories, so a
+//!   category the room pruned still shows;
+//! - GETs, subscribes, merges updates and pushes this client's records
+//!   ([`sync`]), with the answers routed here from River's response handler
+//!   the way `discover_index` and `public_room` claim theirs
+//!   ([`deliver_state`], [`deliver_update`], [`deliver_not_found`],
+//!   [`claims`]);
+//! - mirrors room categories and River deputies into index records when
+//!   this client is the owner or an admin ([`writer`]);
+//! - holds the sample board's and the example data's index, built from
+//!   `freetalk_index_core::fixtures` ([`example`]); those are local and
+//!   never synced.
+
+pub mod example;
+pub mod protocol;
+pub mod sync;
+pub mod writer;
+
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex};
+
+use dioxus::prelude::*;
+use ed25519_dalek::VerifyingKey;
+use freetalk_index_core::{AuthorityView, IndexState, Key};
+use river_core::room_state::content::DecodedContent;
+use river_core::room_state::member::MemberId;
+
+use crate::room_data::RoomData;
+use writer::{RoomCategory, RoomFacts};
+
+/// Where a board's index came from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Source {
+    /// Synced with the network. `on_network`: `None` until the first answer,
+    /// then whether the network holds the index at all.
+    Network { on_network: Option<bool> },
+    /// The sample board's or the example data's: built locally, never synced.
+    Local,
+}
+
+/// One board's index as the views read it.
+#[derive(Clone, PartialEq, Debug)]
+pub struct BoardIndex {
+    pub owner: VerifyingKey,
+    pub state: IndexState,
+    pub view: AuthorityView,
+    pub source: Source,
+}
+
+impl BoardIndex {
+    pub fn new(owner: VerifyingKey, state: IndexState, source: Source) -> Self {
+        let view = state.materialize(&owner);
+        BoardIndex {
+            owner,
+            state,
+            view,
+            source,
+        }
+    }
+
+    /// The signer of a held record.
+    pub fn signer_of(&self, id: &freetalk_index_core::RecordId) -> Option<VerifyingKey> {
+        self.state.records().get(id).map(|r| r.signer.0)
+    }
+}
+
+/// The synced boards' indexes, as last published by [`sync`]. Written only
+/// from `defer`.
+pub static BOARD_INDEXES: GlobalSignal<HashMap<VerifyingKey, Arc<BoardIndex>>> =
+    Global::new(HashMap::new);
+
+/// Local indexes (sample board, example data). Set before the board enters
+/// `ROOMS` and never changed after, so a plain lock is enough and nothing
+/// here needs to be reactive.
+static LOCAL: Mutex<Vec<Arc<BoardIndex>>> = Mutex::new(Vec::new());
+
+/// Registers a local, never-synced index for `owner`'s board.
+pub fn set_local(owner: VerifyingKey, state: IndexState) {
+    let ix = Arc::new(BoardIndex::new(owner, state, Source::Local));
+    let mut local = LOCAL.lock().unwrap_or_else(|e| e.into_inner());
+    local.retain(|i| i.owner != owner);
+    local.push(ix);
+}
+
+/// The local index of `owner`'s board, if it has one.
+pub fn local_index(owner: &VerifyingKey) -> Option<Arc<BoardIndex>> {
+    LOCAL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|i| i.owner == *owner)
+        .cloned()
+}
+
+/// `owner`'s board index for a render: the local one, else the synced one.
+/// A contended read nudges a re-render (dioxus-signal-safety.md) and reads
+/// as no index this time.
+pub fn index_for(owner: &VerifyingKey) -> Option<Arc<BoardIndex>> {
+    if let Some(ix) = local_index(owner) {
+        return Some(ix);
+    }
+    match BOARD_INDEXES.try_read() {
+        Ok(map) => map.get(owner).cloned(),
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            None
+        }
+    }
+}
+
+/// What [`writer`] needs from a board's room: River's deputies (by key) and
+/// the categories the owner or a deputy posted, with River edits applied.
+#[cfg_attr(feature = "no-sync", allow(dead_code))]
+pub fn room_facts(room: &RoomData) -> RoomFacts {
+    let state = &room.room_state;
+    let owner_id = MemberId::from(&room.owner_vk);
+    let deputy_ids = state.member_info.deputies_of(owner_id).to_vec();
+    let deputies: BTreeSet<Key> = deputy_ids
+        .iter()
+        .filter_map(|id| {
+            state
+                .members
+                .members
+                .iter()
+                .find(|m| m.member.id() == *id)
+                .map(|m| Key(m.member.member_vk))
+        })
+        .collect();
+    let private = room.is_private();
+    let msgs = &state.recent_messages;
+    let categories = if private {
+        Vec::new()
+    } else {
+        msgs.messages
+            .iter()
+            .filter_map(|m| {
+                let author = m.message.author;
+                if author != owner_id && !deputy_ids.contains(&author) {
+                    return None;
+                }
+                let DecodedContent::Category(original) = m.message.content.decode_content()? else {
+                    return None;
+                };
+                let id = m.id();
+                let current = match msgs.edited_category(&id, &deputy_ids) {
+                    Some(e) => river_core::room_state::content::CategoryContentV1 {
+                        name: e.new_name.clone(),
+                        description: e.new_description.clone(),
+                        icon: e.new_icon.clone(),
+                        color: e.new_color.clone(),
+                        parent_category_id: original.parent_category_id.clone(),
+                    },
+                    None => original.clone(),
+                };
+                Some(RoomCategory {
+                    deleted: msgs.is_deleted(&id),
+                    id,
+                    original,
+                    current,
+                })
+            })
+            .collect()
+    };
+    RoomFacts {
+        owner: room.owner_vk,
+        deputies,
+        categories,
+        private,
+    }
+}
+
+/// Whether `vk` is one of River's deputies of the board owner (an admin).
+#[cfg_attr(feature = "no-sync", allow(dead_code))]
+pub fn room_facts_deputy(room: &RoomData, vk: &VerifyingKey) -> bool {
+    let owner_id = MemberId::from(&room.owner_vk);
+    room.room_state
+        .member_info
+        .deputies_of(owner_id)
+        .contains(&MemberId::from(vk))
+}
+
+/// Whether `id` is a board index (current or legacy key) this client syncs.
+pub fn claims(id: &freenet_stdlib::prelude::ContractInstanceId) -> bool {
+    sync::claims(id)
+}
+
+/// Route a GET response. `true` if it was a board index's.
+pub fn deliver_state(id: &freenet_stdlib::prelude::ContractInstanceId, bytes: &[u8]) -> bool {
+    sync::deliver(id, sync::Answer::State(bytes))
+}
+
+/// Route a `NotFound`. `true` if it was a board index's.
+pub fn deliver_not_found(id: &freenet_stdlib::prelude::ContractInstanceId) -> bool {
+    sync::deliver(id, sync::Answer::NotFound)
+}
+
+/// Route an update notification. `true` if it was a board index's.
+pub fn deliver_update(
+    id: &freenet_stdlib::prelude::ContractInstanceId,
+    update: &freenet_stdlib::prelude::UpdateData,
+) -> bool {
+    use freenet_stdlib::prelude::UpdateData;
+    match update {
+        UpdateData::State(s) => sync::deliver(id, sync::Answer::State(s.as_ref())),
+        UpdateData::Delta(d) => sync::deliver(id, sync::Answer::Delta(d.as_ref())),
+        UpdateData::StateAndDelta { state, .. } => {
+            sync::deliver(id, sync::Answer::State(state.as_ref()))
+        }
+        _ => claims(id),
+    }
+}
+
+/// Route a `PutResponse`. `true` if it was a board index's.
+pub fn deliver_put(id: &freenet_stdlib::prelude::ContractInstanceId) -> bool {
+    sync::deliver(id, sync::Answer::Put)
+}
+
+/// Route a `SubscribeResponse`. `true` if it was a board index's (River then
+/// neither re-PUTs nor GETs it as a room).
+pub fn deliver_subscribed(
+    id: &freenet_stdlib::prelude::ContractInstanceId,
+    subscribed: bool,
+) -> bool {
+    sync::deliver(id, sync::Answer::Subscribed(subscribed))
+}
+
+#[cfg(all(test, debug_assertions))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn room_facts_read_deputies_and_authorized_categories() {
+        let (room, ex) = crate::sample_board::build_sample_board_and_index();
+        let facts = room_facts(&room);
+        assert_eq!(facts.owner, room.owner_vk);
+        assert_eq!(facts.deputies, [Key(ex.admin.verifying_key())].into());
+        assert!(!facts.private);
+        let general = facts
+            .categories
+            .iter()
+            .find(|c| c.id == ex.general)
+            .unwrap();
+        assert_eq!(general.original.name, "General");
+        assert_eq!(general.current.name, "General discussion");
+        assert_eq!(facts.categories.len(), 4);
+        assert!(room_facts_deputy(&room, &ex.admin.verifying_key()));
+        assert!(!room_facts_deputy(&room, &ex.revoked_admin.verifying_key()));
+    }
+
+    #[test]
+    fn the_owner_mirrors_the_sample_board_once_and_keeps_index_edits() {
+        let (room, ex) = crate::sample_board::build_sample_board_and_index();
+        let facts = room_facts(&room);
+        let mut state = ex.state.clone();
+        let (written, stop) = writer::write_all(&facts, &ex.owner, &mut state);
+        assert_eq!(stop, None);
+        // Help and Build problems are not in the index yet; General and
+        // Announcements are, with index edits that the room must not revert;
+        // Alice is already an admin.
+        assert_eq!(written.len(), 2, "{written:?}");
+        let view = state.materialize(&room.owner_vk);
+        assert_eq!(
+            view.categories[&ex.general].content.as_ref().unwrap().name,
+            "General chat"
+        );
+        assert_eq!(
+            view.categories[&ex.announcements]
+                .content
+                .as_ref()
+                .unwrap()
+                .name,
+            "News"
+        );
+        assert!(writer::write_all(&facts, &ex.owner, &mut state)
+            .0
+            .is_empty());
+        // Alice (an admin) has nothing left to write either.
+        let mut again = state.clone();
+        assert!(writer::write_all(&facts, &ex.admin, &mut again)
+            .0
+            .is_empty());
+        assert_eq!(again, state);
+    }
+}

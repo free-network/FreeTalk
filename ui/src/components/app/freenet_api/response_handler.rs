@@ -129,6 +129,7 @@ impl ResponseHandler {
                         && !is_pointer
                         && !crate::public_room::is_viewers(key.id())
                         && !crate::discover_index::is_discover(key.id())
+                        && !crate::board_index::claims(key.id())
                     {
                         // Fetch current contract state after successful subscribe.
                         // On reconnect, rooms loaded from delegate storage may be stale.

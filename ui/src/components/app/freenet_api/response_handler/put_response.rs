@@ -15,6 +15,10 @@ pub async fn handle_put_response(
 ) -> Result<(), SynchronizerError> {
     let contract_id = key.id();
     info!("Received PutResponse for contract ID: {}", contract_id);
+    // FreeTalk: a board index, not a room.
+    if crate::board_index::deliver_put(contract_id) {
+        return Ok(());
+    }
 
     // Get the owner VK first, then release the read lock
     let owner_vk_opt = {
