@@ -23,6 +23,15 @@ fn Syncing() -> Element {
     }
 }
 
+/// A category's icon for the breadcrumbs, 📁 when it has none.
+fn crumb_icon(crumb: &super::ForumMessage) -> String {
+    crumb
+        .category
+        .as_ref()
+        .and_then(|c| c.icon.clone())
+        .unwrap_or_else(|| "📁".to_string())
+}
+
 #[component]
 fn Empty(text: String) -> Element {
     rsx! {
@@ -75,12 +84,12 @@ pub fn PostsView(category_id: Option<String>) -> Element {
                         for (i, crumb) in path.iter().enumerate() {
                             span { class: "text-text-muted", "/" }
                             if i + 1 == path.len() {
-                                span { class: "text-text font-medium", "{crumb.title}" }
+                                span { class: "text-text font-medium", "{crumb_icon(crumb)} {crumb.title}" }
                             } else {
                                 Link {
                                     to: Route::Category { board_id: board_id.clone(), category_id: crumb.id_string() },
                                     class: "text-accent",
-                                    "{crumb.title}"
+                                    "{crumb_icon(crumb)} {crumb.title}"
                                 }
                             }
                         }

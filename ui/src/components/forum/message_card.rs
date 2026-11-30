@@ -90,6 +90,15 @@ pub fn MessageCard(
 
     let time = crate::util::format_utc_as_local_time(msg.time.timestamp_millis());
     let full_time = crate::util::format_utc_as_full_datetime(msg.time.timestamp_millis());
+    // A future-dated message is shown at "now", marked as approximate.
+    let (time, full_time) = if msg.time_clamped {
+        (
+            format!("~{time}"),
+            format!("{full_time} (sender's clock may be incorrect)"),
+        )
+    } else {
+        (time, full_time)
+    };
     let (shown, cut) = if style == CardStyle::Summary {
         truncate(&msg.text, 8, 512)
     } else {

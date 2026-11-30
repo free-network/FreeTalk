@@ -49,11 +49,17 @@ fn ColorPicker(color: Signal<String>) -> Element {
     }
 }
 
+/// Longest category name accepted in create and edit (FreeTalk's limit).
+const MAX_CATEGORY_NAME_CHARS: usize = 50;
+
 /// Name, description, icon and color fields shared by create and edit.
 /// Returns an error message for invalid input.
 fn validate(name: &str, icon: &str) -> Result<(), &'static str> {
     if name.trim().is_empty() {
         return Err("Name cannot be empty");
+    }
+    if name.trim().chars().count() > MAX_CATEGORY_NAME_CHARS {
+        return Err("Name must be at most 50 characters");
     }
     if !super::icon_is_valid(icon) {
         return Err("Icon must be a single emoji");
@@ -120,6 +126,7 @@ pub fn CategoryCard(
                             input {
                                 "data-testid": "category-edit-name",
                                 class: "flex-1 px-2 py-1 bg-surface border border-border rounded text-text font-semibold",
+                                maxlength: MAX_CATEGORY_NAME_CHARS as i64,
                                 value: "{name}",
                                 oninput: move |e| name.set(e.value()),
                             }
@@ -271,6 +278,7 @@ pub fn CreateCategoryModal() -> Element {
                         "data-testid": "create-category-name",
                         class: "flex-1 px-3 py-2 bg-surface border border-border rounded-lg text-text",
                         placeholder: "Category name",
+                        maxlength: MAX_CATEGORY_NAME_CHARS as i64,
                         value: "{name}",
                         oninput: move |e| name.set(e.value()),
                     }
@@ -324,5 +332,17 @@ pub fn CreateCategoryModal() -> Element {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn category_names_are_capped_at_50_characters() {
+        assert!(validate(&"é".repeat(50), "").is_ok());
+        assert!(validate(&"é".repeat(51), "").is_err());
+        assert!(validate("   ", "").is_err());
     }
 }

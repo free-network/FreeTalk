@@ -6,6 +6,7 @@ use super::compose::open_compose;
 use super::routes::Route;
 use super::{current_board, parse_id};
 use crate::components::app::MEMBER_INFO_MODAL;
+use crate::components::conversation::avatar;
 use crate::room_data::SendMessageError;
 use dioxus::prelude::*;
 
@@ -22,27 +23,40 @@ pub fn TopBar() -> Element {
         _ => None,
     };
     let board_id = board.board_id();
-    let (self_name, can_post, banned) = {
+    let (self_name, self_hue, can_post, banned) = {
         let rooms = crate::components::app::ROOMS.try_read();
         match rooms.as_ref().ok().and_then(|r| r.map.get(&board.owner_vk)) {
             Some(room) => {
-                let name = room
-                    .self_verifying_key()
+                let self_vk = room.self_verifying_key();
+                let name = self_vk
                     .map(|vk| crate::components::conversation::own_display_name(room, &vk))
                     .unwrap_or_default();
+                // The same salted hue your posts' avatars use (message_card.rs).
+                let hue = self_vk.and_then(|vk| {
+                    crate::avatar_salt::salt_for_render(&room.owner_vk.to_bytes())
+                        .map(|salt| avatar::display_hue(&salt, &vk.to_bytes()))
+                });
                 let p = room.can_participate();
                 (
                     name,
+                    hue,
                     p.is_ok(),
                     matches!(p, Err(SendMessageError::UserBanned)),
                 )
             }
             None => {
                 crate::util::signal_guard::schedule_nudge();
-                (String::new(), false, false)
+                (String::new(), None, false, false)
             }
         }
     };
+    let avatar_class = if self_hue.is_some() {
+        "msg-avatar msg-avatar-hued msg-avatar-self"
+    } else {
+        "msg-avatar msg-avatar-self"
+    };
+    let avatar_style = avatar::avatar_style(self_hue);
+    let initials = avatar::initials(&self_name);
     let self_id = board.self_id;
     let nav_link = "flex items-center gap-2 px-4 py-2.5 bg-surface hover:bg-surface-hover text-text font-medium rounded-xl";
     let links = rsx! {
@@ -77,6 +91,15 @@ pub fn TopBar() -> Element {
                         crate::util::defer(move || MEMBER_INFO_MODAL.with_mut(|m| m.member = Some(id)));
                     }
                 },
+                if self_id.is_some() {
+                    span {
+                        "aria-hidden": "true",
+                        "data-testid": "forum-self-avatar",
+                        class: avatar_class,
+                        style: avatar_style,
+                        "{initials}"
+                    }
+                }
                 span { class: "text-2xl font-medium text-text truncate", "{self_name}" }
                 if board.is_admin {
                     span { class: "text-lg", title: if board.is_owner { "Board owner" } else { "Admin" }, "👑" }

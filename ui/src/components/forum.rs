@@ -63,6 +63,8 @@ pub struct ForumMessage {
     pub title: String,
     pub text: String,
     pub time: DateTime<Utc>,
+    /// The sender's timestamp was in the future and `time` is clamped to now
+    pub time_clamped: bool,
     pub edited: bool,
     pub reactions: HashMap<String, Vec<MemberId>>,
     /// The post/reply/category this one answers (for a category: its parent)
@@ -276,7 +278,9 @@ pub fn board_view(room: &RoomData) -> BoardView {
                 .map(|vk| crate::components::conversation::avatar::display_hue(&salt, &vk))
             });
             let now = Utc::now();
-            let time = crate::util::utc_datetime(msg.message.time).min(now);
+            let raw_time = crate::util::utc_datetime(msg.message.time);
+            let time_clamped = raw_time > now;
+            let time = raw_time.min(now);
             Some(ForumMessage {
                 // Only an edit `edited_category` applies counts: anyone can
                 // send a category edit, but readers ignore unauthorized ones.
@@ -292,6 +296,7 @@ pub fn board_view(room: &RoomData) -> BoardView {
                 title,
                 text,
                 time,
+                time_clamped,
                 parent,
                 category,
             })
