@@ -23,6 +23,13 @@ use dioxus_free_icons::{
 /// A non-list state of "Your boards": loading, migrating, empty or failed.
 const STATE: &str = "w-full p-6 rounded-xl border border-dashed border-border flex flex-col items-center gap-3 text-center text-text-muted";
 
+/// Boards advertised on the front page: (owner key in base58, name, blurb).
+const FEATURED_BOARDS: &[(&str, &str, &str)] = &[(
+    "22BYL4sQEvjQ7r9frDELnyvuaS9zg6fivdGGprDZecgQ",
+    "FreeTalk Board",
+    "The community board for FreeTalk",
+)];
+
 const ACTION: &str = "flex-1 min-w-[10rem] flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-border bg-panel hover:bg-surface text-text font-medium transition-colors";
 
 #[component]
@@ -67,6 +74,40 @@ pub fn FrontPage() -> Element {
                     }
                     h1 { class: "text-5xl sm:text-6xl font-bold text-text tracking-tight", "FreeTalk" }
                     p { class: "text-lg text-text-muted", "A forum on Freenet" }
+                }
+
+                // Featured boards
+                section { class: "w-full", "data-testid": "front-page-featured",
+                    h2 { class: "text-lg font-semibold text-text-muted mb-3", "Featured" }
+                    div { class: "flex flex-col gap-2",
+                        for (key, name, blurb) in FEATURED_BOARDS.iter() {
+                            {
+                                let joined = boards.iter().any(|b| b.id == *key);
+                                let key = *key;
+                                rsx! {
+                                    button {
+                                        key: "{key}",
+                                        "data-testid": "featured-board-{key}",
+                                        class: "w-full flex items-center gap-4 px-5 py-4 rounded-xl bg-panel border border-accent/40 hover:border-accent hover:bg-surface text-left transition-colors",
+                                        // Opens it as its `?room=` link would: a board you
+                                        // belong to is switched to, any other opens
+                                        // read-only to join (`public_room::open_from_discover`).
+                                        onclick: move |_| crate::util::defer(move || {
+                                            crate::public_room::open_from_discover(key);
+                                        }),
+                                        img { src: asset!("/assets/freetalk_logo.svg"), class: "w-10 h-10 flex-shrink-0", alt: "" }
+                                        div { class: "flex-1 min-w-0",
+                                            div { class: "text-lg font-semibold text-text truncate", "{name}" }
+                                            div { class: "text-sm text-text-muted truncate", "{blurb}" }
+                                        }
+                                        span { class: "flex-shrink-0 text-sm text-accent",
+                                            if joined { "Open →" } else { "Visit →" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Boards
@@ -256,6 +297,19 @@ pub fn StatusBar() -> Element {
             span { class: "pr-2 whitespace-nowrap", "data-testid": "status-bar-build-info",
                 {"Built: "} {crate::components::room_list::format_build_time_local()}
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn featured_boards_are_valid_board_links() {
+        for (key, name, _) in super::FEATURED_BOARDS {
+            assert!(
+                crate::public_room::parse_room_param(key).is_ok(),
+                "{name}: {key} is not a board key"
+            );
         }
     }
 }
