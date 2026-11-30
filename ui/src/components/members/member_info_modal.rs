@@ -290,8 +290,9 @@ pub fn MemberInfoModal() -> Element {
         // there is no identity, so this lands on `false` — the same "hide the
         // action" answer a viewer with an empty subtree gets. Deputizing signs a
         // `member_info` record, so an offered button would fail anyway.
-        // FreeTalk: the owner's deputies are the board's admins, so the owner
-        // sees admin wording on the deputy chip and action.
+        // FreeTalk: the owner's deputies are the board's admins. Only the
+        // owner can appoint them, so only the owner sees admin wording on the
+        // action (`as_admin` below); the chip is `target_is_admin`.
         let viewer_is_owner = owner_key_signal
             .as_ref()
             .is_some_and(|k| MemberId::from(&*k) == self_member_id);
@@ -355,6 +356,25 @@ pub fn MemberInfoModal() -> Element {
             .as_ref()
             .map(super::DeputyBadge::tooltip)
             .unwrap_or_default();
+        // FreeTalk: a deputy of the OWNER is a board admin for every viewer
+        // (as `board_view`'s `admins`), so their chip reads "👑 Admin" whoever
+        // looks. Deputies appointed only by other members keep River's
+        // "Deputy" shield. Shown even with no viewer identity, where the
+        // viewer-relative shield has nothing to be relative to.
+        let target_is_admin = owner_key_signal.as_ref().is_some_and(|owner| {
+            let owner_id = MemberId::from(&*owner);
+            member_id != owner_id
+                && room_state
+                    .room_state
+                    .member_info
+                    .deputies_of(owner_id)
+                    .contains(&member_id)
+        });
+        let deputy_tooltip = if target_is_admin && deputy_tooltip.is_empty() {
+            "Board admin (appointed by the board owner)".to_string()
+        } else {
+            deputy_tooltip
+        };
         // Decrypted display nickname for the target (for the deputy action copy).
         let target_nickname = display_nickname(
             &member_info.member_info.preferred_nickname,
@@ -570,13 +590,13 @@ pub fn MemberInfoModal() -> Element {
                             // same tooltip. The tooltip counts the appointers
                             // rather than naming them; the names themselves are
                             // listed below.
-                            if deputy_badge.is_some() {
+                            if deputy_badge.is_some() || target_is_admin {
                                 span {
                                     "data-testid": "member-info-deputy-tag",
                                     class: "{TAG_CHIP_CLASS} text-text",
                                     title: "{deputy_tooltip}",
                                     "aria-label": "{deputy_tooltip}",
-                                    if viewer_is_owner {
+                                    if target_is_admin {
                                         "👑 Admin"
                                     } else {
                                         {chip_icon(SHIELD_ICON_PATH)}
@@ -1029,6 +1049,24 @@ mod ban_gate_tests {
             "the deputy chip's tooltip must come from `DeputyBadge::tooltip` \
              so the wording cannot drift between surfaces (#451)"
         );
+    }
+
+    /// FreeTalk: an owner's deputy is a board admin for EVERY viewer, so the
+    /// chip's "👑 Admin" keys on the target being the owner's deputy, not on
+    /// the viewer being the owner. The action wording stays owner-only.
+    #[test]
+    fn admin_chip_is_for_every_viewer_admin_action_for_the_owner() {
+        let source = include_str!("member_info_modal.rs");
+        let prod = &source[..source.find("#[cfg(test)]").unwrap()];
+        let chip = prod
+            .split_once("\"data-testid\": \"member-info-deputy-tag\"")
+            .unwrap()
+            .1;
+        let chip = &chip[..chip.find("\"👑 Admin\"").expect("the admin chip")];
+        assert!(chip.contains("if target_is_admin {"));
+        assert!(!chip.contains("viewer_is_owner"));
+        assert!(prod.contains(".deputies_of(owner_id)"));
+        assert!(prod.contains("as_admin: viewer_is_owner,"));
     }
 
     /// This modal is the only surface that shows appointer NAMES, and it must
