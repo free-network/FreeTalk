@@ -2,10 +2,12 @@
 //! as a full-width list of buttons under it, and the ways to get a board
 //! (create, discover, invite code, import an identity).
 
-use super::board_list::{board_entries, BoardButton, InjectSampleButton};
+use super::board_list::{board_entries, move_board, BoardButton, InjectSampleButton};
 use crate::components::app::chat_delegate::{retry_rooms_load, RoomsLoadState, ROOMS_LOAD_STATE};
 use crate::components::app::CREATE_ROOM_MODAL;
-use crate::components::icons::{line_icon, IMPORT_ICON_PATH, JOIN_ICON_PATH, SEARCH_ICON_PATH};
+use crate::components::icons::{
+    line_icon, IMPORT_ICON_PATH, JOIN_ICON_PATH, REORDER_ICON_PATH, SEARCH_ICON_PATH,
+};
 use crate::components::loading_dots::{SmallDots, WaveDots};
 use crate::components::members::ImportIdentityModal;
 use crate::components::room_list::join_with_code_modal::JoinWithCodeModal;
@@ -13,6 +15,10 @@ use crate::components::room_list::{
     current_restoring_more_rooms, room_list_display_state, RoomListDisplay,
 };
 use dioxus::prelude::*;
+use dioxus_free_icons::{
+    icons::fa_solid_icons::{FaChevronDown, FaChevronUp},
+    Icon,
+};
 
 /// A non-list state of "Your boards": loading, migrating, empty or failed.
 const STATE: &str = "w-full p-6 rounded-xl border border-dashed border-border flex flex-col items-center gap-3 text-center text-text-muted";
@@ -23,6 +29,9 @@ const ACTION: &str = "flex-1 min-w-[10rem] flex items-center justify-center gap-
 pub fn FrontPage() -> Element {
     let mut join_active = use_signal(|| false);
     let mut import_active = use_signal(|| false);
+    // River's touch-friendly reorder mode (room_list.rs, freenet/river#348):
+    // up/down per board, through the same persisted move as the rail.
+    let mut reorder = use_signal(|| false);
     let (boards, _) = board_entries();
     // River's room list states (room_list.rs, freenet/river#397): never "No
     // boards yet" while boards are loading, migrating, or failed to load. An
@@ -37,6 +46,14 @@ pub fn FrontPage() -> Element {
     };
     let display = room_list_display_state(load_state, boards.len());
     let restoring_more = current_restoring_more_rooms();
+    let reorder_now = match reorder.try_read() {
+        Ok(on) => *on,
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            false
+        }
+    };
+    let board_count = boards.len();
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-home",
@@ -56,11 +73,31 @@ pub fn FrontPage() -> Element {
                 section { class: "w-full",
                     div { class: "flex items-center justify-between mb-3",
                         h2 { class: "text-lg font-semibold text-text-muted", "Your boards" }
+                        div { class: "flex items-center gap-2",
+                        // With one board there is nothing to reorder, but the
+                        // toggle stays while reordering so it can be turned off.
+                        if board_count > 1 || reorder_now {
+                            button {
+                                r#type: "button",
+                                "data-testid": "front-page-reorder-toggle",
+                                class: if reorder_now { "flex items-center gap-2 px-3 py-2 rounded-xl text-link bg-accent-soft font-medium" } else { "flex items-center gap-2 px-3 py-2 rounded-xl text-text-muted hover:text-text hover:bg-surface font-medium" },
+                                title: if reorder_now { "Done reordering" } else { "Reorder boards" },
+                                "aria-pressed": "{reorder_now}",
+                                // Deferred: this component reads it while rendering.
+                                onclick: move |_| crate::util::defer(move || {
+                                    let next = !*reorder.peek();
+                                    reorder.set(next);
+                                }),
+                                {line_icon(REORDER_ICON_PATH, 15)}
+                                span { if reorder_now { "Done" } else { "Reorder" } }
+                            }
+                        }
                         button {
                             "data-testid": "front-page-create-board",
                             class: "px-4 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white font-medium",
                             onclick: move |_| crate::util::defer(|| CREATE_ROOM_MODAL.write().show = true),
                             "+ New board"
+                        }
                         }
                     }
                     div { class: "flex flex-col gap-2", "data-testid": "front-page-board-list",
@@ -108,11 +145,20 @@ pub fn FrontPage() -> Element {
                             },
                             RoomListDisplay::List => rsx! {},
                         }
-                        for board in boards {
-                            BoardButton {
-                                key: "{board.id}",
-                                class: "w-full flex items-center px-5 py-4 rounded-xl bg-panel border border-border hover:border-accent/50 hover:bg-surface text-left text-lg font-semibold text-text transition-colors",
-                                board: board.clone(),
+                        for (idx, board) in boards.into_iter().enumerate() {
+                            div { key: "{board.id}", class: "flex items-center gap-2",
+                                BoardButton {
+                                    class: "flex-1 min-w-0 flex items-center px-5 py-4 rounded-xl bg-panel border border-border hover:border-accent/50 hover:bg-surface text-left text-lg font-semibold text-text transition-colors",
+                                    board: board.clone(),
+                                }
+                                if reorder_now {
+                                    ReorderButtons {
+                                        board_id: board.id.clone(),
+                                        owner_vk: board.owner_vk,
+                                        first: idx == 0,
+                                        last: idx + 1 == board_count,
+                                    }
+                                }
                             }
                         }
                         // A migration is still bringing boards back under a
@@ -157,6 +203,44 @@ pub fn FrontPage() -> Element {
         }
         JoinWithCodeModal { is_active: join_active }
         ImportIdentityModal { is_active: import_active }
+    }
+}
+
+/// ↑/↓ for one board in reorder mode, disabled at the ends of the list.
+#[component]
+fn ReorderButtons(
+    board_id: String,
+    owner_vk: ed25519_dalek::VerifyingKey,
+    first: bool,
+    last: bool,
+) -> Element {
+    const ENABLED: &str =
+        "p-3 rounded-xl border border-border bg-panel text-text-muted hover:text-accent hover:bg-surface";
+    const DISABLED: &str =
+        "p-3 rounded-xl border border-border bg-panel text-text-muted/30 cursor-not-allowed";
+    rsx! {
+        div { class: "flex flex-col sm:flex-row flex-shrink-0 gap-1",
+            button {
+                r#type: "button",
+                "data-testid": "reorder-board-up-{board_id}",
+                class: if first { DISABLED } else { ENABLED },
+                disabled: first,
+                title: "Move up",
+                "aria-label": "Move board up",
+                onclick: move |_| move_board(owner_vk, true),
+                Icon { width: 14, height: 14, icon: FaChevronUp }
+            }
+            button {
+                r#type: "button",
+                "data-testid": "reorder-board-down-{board_id}",
+                class: if last { DISABLED } else { ENABLED },
+                disabled: last,
+                title: "Move down",
+                "aria-label": "Move board down",
+                onclick: move |_| move_board(owner_vk, false),
+                Icon { width: 14, height: 14, icon: FaChevronDown }
+            }
+        }
     }
 }
 

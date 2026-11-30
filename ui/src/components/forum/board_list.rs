@@ -101,6 +101,26 @@ pub fn board_entries() -> (Vec<BoardEntry>, Option<String>) {
     )
 }
 
+/// Move a board one place up or down in the saved order and persist it:
+/// River's reorder (`Rooms::move_room_up`/`move_room_down`, as the room
+/// list's reorder mode calls them). Deferred, so it is safe from a handler.
+pub(crate) fn move_board(owner_vk: VerifyingKey, up: bool) {
+    crate::util::defer(move || {
+        ROOMS.with_mut(|rooms| {
+            if up {
+                rooms.move_room_up(owner_vk);
+            } else {
+                rooms.move_room_down(owner_vk);
+            }
+        });
+        spawn(async move {
+            if let Err(e) = crate::components::app::chat_delegate::save_rooms_to_delegate().await {
+                dioxus::logger::tracing::error!("Failed to save board order: {}", e);
+            }
+        });
+    });
+}
+
 /// "Inject sample board" (crate::sample_board). Debug builds only, and only
 /// while disconnected from Freenet; release builds compile neither the
 /// button nor the generator.
