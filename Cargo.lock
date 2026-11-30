@@ -2552,6 +2552,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "freetalk-index-core"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "ciborium",
+ "ed25519-dalek",
+ "freenet-scaffold",
+ "proptest",
+ "river-core",
+ "serde",
+]
+
+[[package]]
 name = "fs2"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

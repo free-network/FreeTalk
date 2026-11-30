@@ -1,0 +1,23 @@
+[package]
+name = "freetalk-index-core"
+version = "0.1.0"
+edition.workspace = true
+description = "FreeTalk board index: signed record DAG, merge and the authority materializer"
+license = "LGPL-3.0-only"
+publish = false
+
+# Shared by the board-index contract (freetalk/index-contract) and, from phase
+# 0b, the UI. It reuses river-core's types (MessageId, CategoryContentV1,
+# SignatureBytes) and changes nothing under common/.
+[dependencies]
+ciborium.workspace = true
+serde.workspace = true
+ed25519-dalek.workspace = true
+blake3.workspace = true
+# FastHash, to build MessageIds (fixtures, tests); already a river-core dependency.
+freenet-scaffold.workspace = true
+river-core = { path = "../../common", default-features = false }
+
+[dev-dependencies]
+# The versions and features common/ already uses, so Cargo.lock gains no package.
+proptest = { version = "1.11", default-features = false, features = ["std", "bit-set"] }
