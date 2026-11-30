@@ -209,6 +209,26 @@ impl Tracked {
         }
     }
 
+    /// The key of this board's index (current or legacy) that `error_text`
+    /// names as a missing contract.
+    fn names_missing(&self, error_text: &str) -> Option<ContractInstanceId> {
+        std::iter::once(&self.key)
+            .chain(self.legacy.iter())
+            .map(|k| *k.id())
+            .find(|id| names_missing_contract(error_text, id))
+    }
+
+    /// Applies a `missing contract` error as that key's `NotFound`. Returns
+    /// whether `on_network` changed.
+    fn missing_contract(&mut self, error_text: &str) -> bool {
+        let Some(id) = self.names_missing(error_text) else {
+            return false;
+        };
+        let before = self.on_network;
+        self.answer(&id, Answer::NotFound);
+        self.on_network != before
+    }
+
     /// Queues an explicit write; applied by [`Tracked::step`] once allowed.
     pub fn queue(&mut self, body: IndexBody) {
         self.queued.push(body);
@@ -366,6 +386,41 @@ pub fn deliver(id: &ContractInstanceId, answer: Answer) -> bool {
         };
         let before = t.on_network;
         if t.answer(id, answer) || t.on_network != before {
+            publish(t);
+        }
+        true
+    })
+}
+
+/// Whether `error_text` is the node's `missing contract: <id>` for `id`
+/// (and not for a longer id that starts with it).
+fn names_missing_contract(error_text: &str, id: &ContractInstanceId) -> bool {
+    let needle = format!("missing contract: {id}");
+    error_text.match_indices(&needle).any(|(at, _)| {
+        !error_text[at + needle.len()..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+    })
+}
+
+/// Routes an error the node sent. A node that has never seen a contract
+/// answers its GET with the error `missing contract: <id>` instead of a
+/// `NotFound` (`freenet local` does), so for a board index that error is its
+/// `NotFound`: without it the index never counts as answered and nothing is
+/// ever written. `false` if the error names no tracked index.
+pub fn deliver_error(error_text: &str) -> bool {
+    if !error_text.contains("missing contract: ") {
+        return false;
+    }
+    with_tracked(|m| {
+        let Some(t) = m
+            .values_mut()
+            .find(|t| t.names_missing(error_text).is_some())
+        else {
+            return false;
+        };
+        if t.missing_contract(error_text) {
             publish(t);
         }
         true
@@ -689,6 +744,31 @@ mod tests {
         // Garbage is ignored, not fatal.
         assert!(!t.answer(&id, Answer::State(b"not cbor")));
         assert!(!t.answer(&id, Answer::Delta(b"not cbor")));
+    }
+
+    #[test]
+    fn a_missing_contract_error_for_the_index_reads_as_not_found() {
+        let t = Tracked::new(sk(1).verifying_key());
+        let id = *t.key.id();
+        let text = format!("client error: missing contract: {id}");
+        assert!(names_missing_contract(&text, &id));
+        assert!(!names_missing_contract(
+            &format!("client error: missing contract: {id}X"),
+            &id
+        ));
+        assert!(!names_missing_contract("missing contract parameters", &id));
+        assert!(!names_missing_contract(
+            &format!(
+                "client error: missing contract: {}",
+                *Tracked::new(sk(2).verifying_key()).key.id()
+            ),
+            &id
+        ));
+        let mut t = t;
+        assert!(!t.missing_contract("client error: missing delegate abc"));
+        assert!(t.missing_contract(&text));
+        assert_eq!(t.on_network, Some(false));
+        assert!(!t.missing_contract(&text), "already answered");
     }
 
     #[test]

@@ -887,6 +887,9 @@ impl FreenetSynchronizer {
                                     on_current_list_refused(&e.to_string());
                                 }
 
+                                // FreeTalk: a board index's "missing contract" is its NotFound.
+                                crate::board_index::deliver_error(&e.to_string());
+
                                 // Special handling for "not supported" errors
                                 if e.to_string().contains("not supported") {
                                     warn!("Detected 'not supported' WebSocket operation. This may indicate API version mismatch.");

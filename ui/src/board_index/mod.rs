@@ -204,6 +204,12 @@ pub fn deliver_not_found(id: &freenet_stdlib::prelude::ContractInstanceId) -> bo
     sync::deliver(id, sync::Answer::NotFound)
 }
 
+/// Route an error the node sent. `true` if it named a board index's
+/// contract as missing, which counts as its `NotFound`.
+pub fn deliver_error(error_text: &str) -> bool {
+    sync::deliver_error(error_text)
+}
+
 /// Route an update notification. `true` if it was a board index's.
 pub fn deliver_update(
     id: &freenet_stdlib::prelude::ContractInstanceId,
