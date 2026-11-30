@@ -78,6 +78,52 @@ pkill -f 'http.server 8391'
   `// FreeTalk:` reason; shared navigation lives in the spec helpers (`waitForApp`,
   `selectRoom` → `#/board/<id>/events`, `openRoomList` → `#/rooms`).
 
+## Smoke test against a local node
+
+`ui/tests/board-index-node.spec.ts` runs the board index against a real node; it skips
+unless `FREETALK_NODE_APP_URL` is set. Never use the user's node on 7509: start your own.
+
+```bash
+S=/tmp/claude-1000/ft-node; mkdir -p $S/{data,config,logs}
+freenet local --ws-api-port 7711 --ws-api-address 127.0.0.1 --data-dir $S/data \
+  --config-dir $S/config --log-dir $S/logs --disable-auto-update &        # run_in_background
+nix develop -c env RUSTC_WRAPPER= cargo build --release -p web-container-tool
+nix develop -c env RUSTC_WRAPPER= cargo build --release --target wasm32-unknown-unknown -p web-container-contract
+WCT=target/release/web-container-tool; WCC=target/wasm32-unknown-unknown/release/web_container_contract.wasm
+# Two web-container keys = two origins = two identities (the delegate is per origin).
+for n in 1 2; do
+  $WCT generate --output $S/keys$n.toml
+  echo x > $S/x && tar -cJf $S/x.tar.xz -C $S x
+  $WCT sign --input $S/x.tar.xz --output $S/m$n --parameters $S/p$n --key-file $S/keys$n.toml --version 1
+  fdev get-contract-id --code $WCC --parameters $S/p$n > $S/id$n
+done
+# Release build only: a debug river-ui_bg.wasm (~230 MiB) is over the gateway's 128 MiB file limit.
+cp ui/Dioxus.toml $S/Dioxus.toml.orig
+perl -pi -e "s|^#base_path\s*=\s*\".*\"|base_path = \"v1/contract/web/$(cat $S/id1)\"|" ui/Dioxus.toml
+nix develop -c env RUSTC_WRAPPER= dx build --release --package river-ui
+cp $S/Dioxus.toml.orig ui/Dioxus.toml; git checkout HEAD -- ui/public/contracts/ cli/contracts/
+(cd target/dx/river-ui/release/web/public && tar -cJf $S/webapp.tar.xz *)
+for n in 1 2; do   # the second origin loads its assets from the first's base_path; that works
+  $WCT sign --input $S/webapp.tar.xz --output $S/m$n --parameters $S/p$n --key-file $S/keys$n.toml --version $(( $(date +%s) / 60 ))
+  fdev --port 7711 execute put --code $WCC --parameters $S/p$n contract --webapp-archive $S/webapp.tar.xz --webapp-metadata $S/m$n
+done   # republishing within the same minute is refused ("version must be higher"): wait a minute
+cd ui/tests && FREETALK_NODE_APP_URL=http://127.0.0.1:7711/v1/contract/web/$(cat $S/id1)/ \
+  FREETALK_NODE_APP_URL_2=http://127.0.0.1:7711/v1/contract/web/$(cat $S/id2)/ \
+  PLAYWRIGHT_BROWSERS_PATH=<nix store playwright-browsers> npx playwright test board-index-node.spec.ts --project=chromium
+```
+
+- The gateway serves the app in a sandboxed iframe (`page.frameLocator("iframe")`, the
+  frame whose URL has `__sandbox`). A plain static server pointed at the node does not
+  work: delegate calls need the gateway's auth token ("missing message origin").
+- Boards persist in the node's delegate per origin: a fresh browser context restores
+  them and opens the last one, so the front page can vanish under a click.
+- `freenet local` 0.2.168 answers a GET of an unknown contract with the error
+  `missing contract: <id>`, not `NotFound`, and a GET with `subscribe: true` does not
+  subscribe (explicit `Subscribe` does). River's rooms use the subscribing GET, so on
+  this node a second client gets no live room updates; the board index subscribes
+  explicitly.
+- Stop the node afterwards (`kill` its PID) and delete `$S`.
+
 ## Desktop app
 
 ```bash
