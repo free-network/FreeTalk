@@ -159,7 +159,7 @@ pub(crate) mod tests {
         "**bold** _it_ ~~del~~ `code` > quote",
     ];
 
-    fn assert_inert(input: &str) {
+    pub(crate) fn assert_inert(input: &str) {
         let html = post_to_html(input);
         for (name, attrs) in tags(&html) {
             assert!(

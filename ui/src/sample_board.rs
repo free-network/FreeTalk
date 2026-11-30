@@ -23,6 +23,54 @@ use river_core::room_state::ChatRoomParametersV1;
 
 pub const SAMPLE_BOARD_NAME: &str = "Sample board";
 
+/// A post using every construct the composer's toolbar writes
+/// (`forum::markdown_toolbar`), plus the headings posts cap.
+pub const MARKDOWN_SHOWCASE: &str = "**Bold**, _italic_ and `inline code`, and a \
+[link to freenet.org](https://freenet.org).
+
+> A quoted line
+> and its second line
+
+- a list item
+- another item
+
+### A heading (the largest a post shows)
+
+# A level-one heading, capped
+
+```
+fenced code block
+```";
+
+/// Inputs that must render inert (`forum::render` tests pin the rules): no
+/// script runs, nothing loads from elsewhere, no attribute is injected. The
+/// payloads would set `window.__freetalkXss` if they ever ran.
+pub const HOSTILE_SAMPLE: &str =
+    "Each line below is hostile markdown and must show as harmless text or a plain link.
+
+<script>window.__freetalkXss = 1</script>
+
+<img src=x onerror=\"window.__freetalkXss = 2\">
+
+<iframe src=\"https://evil.invalid/frame\"></iframe>
+
+[a javascript: link](javascript:window.__freetalkXss=3)
+
+[a data: link](data:text/html,<script>window.__freetalkXss=4</script>)
+
+[an attribute breakout](https://a.invalid/\"onmouseover=\"window.__freetalkXss=5)
+
+![a tracking pixel](https://tracker.invalid/pixel.png)
+
+<style>body { background: url(https://tracker.invalid/bg.png) }</style>";
+
+/// What Alice answers Bob's question with (quoted later in the thread).
+const ANSWER: &str = "`dx serve --features example-data,no-sync` serves it offline.";
+/// Carol's follow-up.
+const FOLLOW_UP: &str = "Does that need Tailwind built first?";
+/// Bob's answer to it: the reply the "Where to start" post's permalink names.
+const FIX: &str = "Yes: `cd ui && npm run build:css` once.";
+
 /// Whether a sample board may be injected now: only while the node is not
 /// fully connected, so the injection cannot race a sync sweep that is
 /// already running. `Connecting` and `Error` count as disconnected.
@@ -246,22 +294,88 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
     );
 
     // A threaded reply chain under Bob's question.
-    let answer = w.add(
-        &alice,
-        titled_reply(
-            &question,
-            "",
-            "`dx serve --features example-data,no-sync` serves it offline.",
-        ),
-    );
-    let follow_up = w.add(
-        &carol,
-        titled_reply(&answer, "", "Does that need Tailwind built first?"),
-    );
-    w.add(
-        &bob,
-        titled_reply(&follow_up, "", "Yes: `cd ui && npm run build:css` once."),
-    );
+    let answer = w.add(&alice, titled_reply(&question, "", ANSWER));
+    let follow_up = w.add(&carol, titled_reply(&answer, "", FOLLOW_UP));
+    let fix = w.add(&bob, titled_reply(&follow_up, "", FIX));
+
+    // Quotes, permalinks, edit history and markdown (forum::quote,
+    // forum::permalink, forum::edit_history, forum::markdown_toolbar).
+    {
+        use crate::components::forum::permalink::Permalink;
+        use crate::components::forum::quote::{quote_markdown, quotes_markdown, Quote};
+        let quote =
+            |id: &river_core::room_state::message::MessageId, author: &str, text: &str| Quote {
+                id: id.clone(),
+                author: author.to_string(),
+                text: text.to_string(),
+                link: Permalink::new(owner_vk, question.clone(), Some(id.clone())),
+            };
+        // A quoted reply: Dave quotes Alice's answer.
+        w.add(
+            &dave,
+            titled_reply(
+                &question,
+                "",
+                &format!(
+                    "{}\nThanks, that worked for me too.",
+                    quote_markdown(&quote(&answer, "Alice Admin", ANSWER))
+                ),
+            ),
+        );
+        // A multi-quote: Alice quotes Carol and Bob in one reply.
+        w.add(
+            &alice,
+            titled_reply(
+                &question,
+                "",
+                &format!(
+                    "{}Summing this thread up for the FAQ.",
+                    quotes_markdown(&[
+                        quote(&follow_up, "Carol Writer", FOLLOW_UP),
+                        quote(&fix, "Bob Builder", FIX),
+                    ])
+                ),
+            ),
+        );
+        // A reply targeted by a permalink.
+        w.add(
+            &owner_sk,
+            titled_reply(
+                &announcements,
+                "Where to start",
+                &format!(
+                    "New here? Read [Bob's answer about Tailwind]({}) first.",
+                    Permalink::new(owner_vk, question.clone(), Some(fix.clone())).fragment()
+                ),
+            ),
+        );
+        // A post with several edits, one of them retitling it.
+        let notes = w.add(
+            &carol,
+            RoomMessageBody::public_post("Draft notes".into(), "Version one.".into()),
+        );
+        w.add(
+            &carol,
+            edit_post(&notes, "", "Version two, with more detail."),
+        );
+        w.add(
+            &carol,
+            edit_post(
+                &notes,
+                "Edited notes",
+                "Version three: retitled, **bold** at last.",
+            ),
+        );
+        // Every toolbar construct, and hostile markdown that must render inert.
+        w.add(
+            &alice,
+            titled_reply(&general, "Markdown showcase", MARKDOWN_SHOWCASE),
+        );
+        w.add(
+            &dave,
+            titled_reply(&general, "Hostile markdown (renders inert)", HOSTILE_SAMPLE),
+        );
+    }
 
     // A deleted message.
     let oops = w.add(
@@ -525,6 +639,67 @@ mod tests {
             "the banned member is no longer a member"
         );
         assert!(content.iter().any(|(_, c)| c.is_event()), "a join event");
+    }
+
+    #[test]
+    fn the_sample_board_shows_quotes_permalinks_edits_and_markdown() {
+        let room = build_sample_board();
+        let state = &room.room_state;
+        let content = decoded(state);
+        let text_of = |c: &DecodedContent| match c {
+            DecodedContent::Text(t) => Some(t.text.clone()),
+            DecodedContent::Reply(r) => Some(r.text.clone()),
+            _ => None,
+        };
+        let texts: Vec<String> = content.iter().filter_map(|(_, c)| text_of(c)).collect();
+        // A quote, and a multi-quote (two blockquotes in one reply).
+        assert!(texts
+            .iter()
+            .any(|t| t.matches("[wrote](#/board/").count() == 1));
+        assert!(texts
+            .iter()
+            .any(|t| t.matches("[wrote](#/board/").count() == 2));
+        // A permalink to a reply, and it names one on this board.
+        let link = texts
+            .iter()
+            .find_map(|t| {
+                let at = t.find("](#/board/")?;
+                let end = t[at..].find(')')? + at;
+                crate::components::forum::permalink::Permalink::parse(&t[at + 2..end])
+            })
+            .expect("a permalink in a post");
+        assert_eq!(link.board, room.owner_vk);
+        let reply = link.reply.expect("to a reply");
+        assert!(content.iter().any(|(id, _)| *id == reply));
+        // A post with several edits.
+        let history = crate::components::forum::edit_history::revisions(&room);
+        assert!(
+            history.values().any(|v| v.len() >= 3),
+            "a post edited twice"
+        );
+        assert!(history.values().flatten().all(|r| r.verified()));
+        // Markdown: every toolbar construct, and hostile input, all inert.
+        assert!(texts.iter().any(|t| t == MARKDOWN_SHOWCASE));
+        assert!(texts.iter().any(|t| t == HOSTILE_SAMPLE));
+        for t in &texts {
+            crate::components::forum::render::tests::assert_inert(t);
+        }
+        let html = crate::components::forum::render::post_to_html(MARKDOWN_SHOWCASE);
+        for tag in [
+            "<strong>",
+            "<em>",
+            "<code>",
+            "<a ",
+            "<blockquote>",
+            "<li>",
+            "<h3>",
+            "<pre>",
+        ] {
+            assert!(html.contains(tag), "{tag} missing: {html}");
+        }
+        let hostile = crate::components::forum::render::post_to_html(HOSTILE_SAMPLE);
+        assert!(!hostile.contains("<img") && !hostile.contains("<script"));
+        assert!(!hostile.contains("javascript:window"), "{hostile}");
     }
 
     #[test]
