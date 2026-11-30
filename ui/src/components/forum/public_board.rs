@@ -51,6 +51,11 @@ pub fn viewed_public_state() -> Option<(VerifyingKey, ChatRoomStateV1)> {
     }
 }
 
+/// The viewed board's owner, without subscribing (read once, in hooks).
+fn viewed_owner() -> Option<VerifyingKey> {
+    VIEWED_ROOM.try_peek().ok()?.as_ref()?.owner_vk
+}
+
 /// Whether the viewed board's public state has arrived (cheap: no clone).
 pub fn viewed_is_public() -> bool {
     crate::util::signal_guard::anchor();
@@ -123,11 +128,43 @@ fn visitor_room_data(owner_vk: VerifyingKey, room_state: ChatRoomStateV1) -> Roo
 #[component]
 pub fn PublicBoard() -> Element {
     use_context_provider(|| PublicBoardView);
-    let mut place = use_signal(|| Place::Root);
+    use_hook(super::permalink::install_permalink_click_interceptor);
+    // A permalink in the page's fragment (`?room=<board>#/board/<board>/post/...`)
+    // opens its post, and its reply highlighted.
+    let start = use_hook(|| {
+        let link = super::permalink::current_fragment()?;
+        (Some(link.board) == viewed_owner()).then_some(link)
+    });
+    let mut place = use_signal(|| match &start {
+        Some(link) => Place::Post(link.post.clone()),
+        None => Place::Root,
+    });
+    let mut highlight = use_signal(|| start.as_ref().and_then(|l| l.reply.clone()));
     // Nothing here is deletable (a visitor can act on nothing); MessageCard
     // wants the handle.
     let pending_delete: PendingDelete = use_signal(|| None);
-    let on_open = use_callback(move |id: MessageId| place.set(Place::Post(id)));
+    let on_open = use_callback(move |id: MessageId| {
+        highlight.set(None);
+        place.set(Place::Post(id));
+    });
+    // A permalink clicked inside a post (forum::permalink) opens here.
+    use_effect(move || {
+        crate::util::signal_guard::anchor();
+        let request = match super::permalink::PERMALINK_REQUEST.try_read() {
+            Ok(r) => r.clone(),
+            Err(_) => {
+                crate::util::signal_guard::schedule_nudge();
+                return;
+            }
+        };
+        let Some(link) = request else { return };
+        // Cleared here, synchronously (dioxus-signal-safety.md).
+        *super::permalink::PERMALINK_REQUEST.write() = None;
+        if Some(link.board) == viewed_owner() {
+            highlight.set(link.reply);
+            place.set(Place::Post(link.post));
+        }
+    });
     let Some((owner_vk, state)) = viewed_public_state() else {
         return rsx! { div { class: "flex-1" } };
     };
@@ -138,7 +175,9 @@ pub fn PublicBoard() -> Element {
 
     let body = match place() {
         Place::Post(id) => match board.find(&id).cloned() {
-            Some(post) => rsx! { PublicPost { board: board.clone(), post, pending_delete, place } },
+            Some(post) => {
+                rsx! { PublicPost { board: board.clone(), post, pending_delete, place, highlight: highlight() } }
+            }
             None => rsx! { Empty { text: "Post not found." } },
         },
         Place::Category(id) => match board.find(&id).filter(|m| m.is_category()).cloned() {
@@ -173,7 +212,12 @@ pub fn PublicBoard() -> Element {
                     button {
                         "data-testid": "public-board-close",
                         class: "px-4 py-2.5 bg-surface hover:bg-surface-hover text-text rounded-xl",
-                        onclick: move |_| crate::public_room::close(),
+                        onclick: move |_| {
+                            // The router must not then open a post of a board
+                            // the visitor is not a member of.
+                            super::permalink::clear_fragment();
+                            crate::public_room::close();
+                        },
                         "Close"
                     }
                 }
@@ -284,6 +328,8 @@ fn PublicPost(
     post: ForumMessage,
     pending_delete: PendingDelete,
     place: Signal<Place>,
+    /// A permalink's reply, highlighted
+    highlight: Option<MessageId>,
 ) -> Element {
     let back = match post.parent.as_ref().and_then(|p| board.find(p)) {
         Some(c) if c.is_category() => Place::Category(c.id.clone()),
@@ -317,6 +363,7 @@ fn PublicPost(
                             message: reply.clone(),
                             style: CardStyle::Reply,
                             pending_delete,
+                            highlight: highlight.clone(),
                         }
                     }
                 }

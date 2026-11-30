@@ -30,6 +30,9 @@ pub enum Route {
         Category { board_id: String, category_id: String },
         #[route("/board/:board_id/post/:post_id")]
         Post { board_id: String, post_id: String },
+        // A reply's permalink: the post, scrolled to the reply (forum::permalink).
+        #[route("/board/:board_id/post/:post_id/reply/:reply_id")]
+        PostReply { board_id: String, post_id: String, reply_id: String },
         #[route("/board/:board_id/members")]
         Members { board_id: String },
         #[route("/board/:board_id/events")]
@@ -50,6 +53,7 @@ fn board_route_of(route: &Route) -> Option<&str> {
         Route::Board { board_id }
         | Route::Category { board_id, .. }
         | Route::Post { board_id, .. }
+        | Route::PostReply { board_id, .. }
         | Route::Members { board_id }
         | Route::Events { board_id }
         | Route::Admin { board_id } => Some(board_id),
@@ -78,8 +82,27 @@ fn is_front_page(route: &Route) -> bool {
 fn ForumLayout() -> Element {
     // FreeTalk: sync board indexes (crate::board_index) for the whole session.
     use_hook(crate::board_index::sync::start);
+    use_hook(super::permalink::install_permalink_click_interceptor);
     let route = use_route::<Route>();
     let nav = navigator();
+
+    // A permalink clicked inside a post (forum::permalink) opens here.
+    use_effect(move || {
+        crate::util::signal_guard::anchor();
+        let request = match super::permalink::PERMALINK_REQUEST.try_read() {
+            Ok(r) => r.clone(),
+            Err(_) => {
+                crate::util::signal_guard::schedule_nudge();
+                return;
+            }
+        };
+        let Some(link) = request else { return };
+        // Cleared here, synchronously (dioxus-signal-safety.md).
+        *super::permalink::PERMALINK_REQUEST.write() = None;
+        if let Ok(route) = link.route().parse::<Route>() {
+            nav.push(route);
+        }
+    });
     // The URL's board as of the latest render. The effects below read it
     // without subscribing: the CURRENT_ROOM -> URL effect must run on room
     // selections only, never on navigation, or leaving a board (Home,
@@ -147,7 +170,10 @@ fn ForumLayout() -> Element {
     // reader comes back. "Latest events" is left to the history's own read
     // rule, which is what it shows.
     let viewed_board = match route {
-        Route::Board { .. } | Route::Category { .. } | Route::Post { .. } => url_board,
+        Route::Board { .. }
+        | Route::Category { .. }
+        | Route::Post { .. }
+        | Route::PostReply { .. } => url_board,
         _ => None,
     };
     use_effect(use_reactive!(|viewed_board| {
@@ -282,6 +308,11 @@ fn Category(board_id: String, category_id: String) -> Element {
 #[component]
 fn Post(board_id: String, post_id: String) -> Element {
     rsx! { BoardGuard { board_id, PostView { post_id } } }
+}
+
+#[component]
+fn PostReply(board_id: String, post_id: String, reply_id: String) -> Element {
+    rsx! { BoardGuard { board_id, PostView { post_id, reply_id } } }
 }
 
 #[component]

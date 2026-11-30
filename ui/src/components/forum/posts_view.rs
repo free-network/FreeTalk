@@ -206,9 +206,10 @@ fn back_of(board: &BoardView, post: &ForumMessage) -> (Route, String) {
     }
 }
 
-/// One post, expanded, with its threaded replies.
+/// One post, expanded, with its threaded replies. `reply_id` (a reply's
+/// permalink) is scrolled to and highlighted.
 #[component]
-pub fn PostView(post_id: String) -> Element {
+pub fn PostView(post_id: String, #[props(default)] reply_id: Option<String>) -> Element {
     let pending_delete = use_signal(|| None::<(MessageId, DeleteKind)>);
     let on_reply = use_callback(move |id: MessageId| open_compose(Some(id)));
     let nav = navigator();
@@ -247,6 +248,7 @@ pub fn PostView(post_id: String) -> Element {
     };
     let (back, back_label) = back_of(&board, &post);
     let replies = board.replies_to(&post.id);
+    let highlight = reply_id.as_deref().and_then(parse_id);
 
     rsx! {
         div { class: "flex-1 overflow-y-auto", "data-testid": "forum-post-view",
@@ -288,6 +290,7 @@ pub fn PostView(post_id: String) -> Element {
                                 style: CardStyle::Reply,
                                 pending_delete,
                                 on_reply,
+                                highlight: highlight.clone(),
                             }
                         }
                     }

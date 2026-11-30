@@ -20,6 +20,7 @@ pub mod history;
 pub mod index_panel;
 pub mod members_view;
 pub mod message_card;
+pub mod permalink;
 pub mod posts_view;
 pub mod public_board;
 pub mod render;
@@ -142,6 +143,8 @@ pub struct BoardView {
     /// (`RoomData::is_awaiting_initial_sync`): show a syncing notice instead
     /// of "No content yet", and offer no compose, category or reply actions.
     pub awaiting_sync: bool,
+    /// A public board: anyone can read it through its `?room=` link
+    pub is_public: bool,
 }
 
 impl BoardView {
@@ -411,6 +414,7 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
         messages,
         reactor_names,
         awaiting_sync: room.is_awaiting_initial_sync(),
+        is_public: config.privacy_mode == river_core::room_state::privacy::PrivacyMode::Public,
     }
 }
 
@@ -766,7 +770,7 @@ pub fn toggle_reaction(board: &BoardView, target: MessageId, emoji: String) -> R
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -786,7 +790,7 @@ mod tests {
         assert!(!title_is_valid("a\rb", 10));
     }
 
-    fn msg(id: i64, parent: Option<i64>, category: bool) -> ForumMessage {
+    pub(crate) fn msg(id: i64, parent: Option<i64>, category: bool) -> ForumMessage {
         let mid = |h| MessageId(freenet_scaffold::util::FastHash(h));
         ForumMessage {
             id: mid(id),
@@ -805,7 +809,7 @@ mod tests {
         }
     }
 
-    fn board(messages: Vec<ForumMessage>) -> BoardView {
+    pub(crate) fn board(messages: Vec<ForumMessage>) -> BoardView {
         BoardView {
             owner_vk: ed25519_dalek::SigningKey::from_bytes(&[1; 32]).verifying_key(),
             self_id: None,
@@ -819,6 +823,7 @@ mod tests {
             messages,
             reactor_names: HashMap::new(),
             awaiting_sync: false,
+            is_public: true,
         }
     }
 

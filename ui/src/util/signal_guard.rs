@@ -192,8 +192,12 @@ mod tests {
             include_str!("../components/toast.rs"),
         ),
         (
-            "forum/routes.rs CURRENT_ROOM -> URL, board read",
+            "forum/routes.rs CURRENT_ROOM -> URL, board read, permalink click",
             include_str!("../components/forum/routes.rs"),
+        ),
+        (
+            "forum/public_board.rs permalink click",
+            include_str!("../components/forum/public_board.rs"),
         ),
         (
             "forum/top_bar.rs DM inbox closes on thread open",
@@ -335,13 +339,14 @@ mod tests {
         // overflow effects from freenet/river#718, the member-panel
         // toggle's reading-row restore, and the post-render scroll effect's
         // outbox subscription), toast.rs 1 (the banner-clearance effect),
-        // forum/routes.rs 2 (CURRENT_ROOM -> URL, and marking a viewed
-        // board read).
+        // forum/routes.rs 3 (CURRENT_ROOM -> URL, marking a viewed board
+        // read, and opening a permalink clicked in a post),
+        // forum/public_board.rs 1 (the same permalink click).
         assert_fallible_hooks_are_guarded(
             GUARDED_EFFECT_SITES,
             "use_effect(",
             "freenet/river#559",
-            17,
+            19,
         );
     }
 

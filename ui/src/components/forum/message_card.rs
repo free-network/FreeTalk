@@ -209,8 +209,13 @@ pub fn MessageCard(
     #[props(default)]
     on_reply: Option<EventHandler<MessageId>>,
     #[props(default)] on_open: Option<EventHandler<MessageId>>,
+    /// The reply a permalink points at: scrolled to and highlighted
+    #[props(default)]
+    highlight: Option<MessageId>,
 ) -> Element {
     let mut editing = use_signal(|| false);
+    // "copied!" on the copy-link button until the pointer leaves it.
+    let mut link_copied = use_signal(|| false);
     let mut edit_title = use_signal(String::new);
     let mut edit_text = use_signal(String::new);
     let mut picker_open = use_signal(|| false);
@@ -221,7 +226,13 @@ pub fn MessageCard(
     let author_id = msg.author_id;
     // On a public board's read-only view the board is not in ROOMS, so the
     // member modal (which reads CURRENT_ROOM) would show the wrong member.
-    let member_info = try_consume_context::<super::public_board::PublicBoardView>().is_none();
+    let visitor = try_consume_context::<super::public_board::PublicBoardView>().is_some();
+    let member_info = !visitor;
+    let highlighted = highlight.as_ref() == Some(&id);
+    // A visitor's link always opens the read-only view; a member's does on a
+    // public board, for readers who are not members.
+    let share_url =
+        super::permalink::permalink_for(&board, &id).share_url(visitor || board.is_public);
 
     let time = crate::util::format_utc_as_local_time(msg.time.timestamp_millis());
     let full_time = crate::util::format_utc_as_full_datetime(msg.time.timestamp_millis());
@@ -437,6 +448,8 @@ pub fn MessageCard(
             }
             div {
                 class: "prose dark:prose-invert max-w-none text-text",
+                "data-forum-body": "true",
+                "data-quote-source": "{msg.id_string()}",
                 dangerous_inner_html: "{html}",
             }
             if cut {
@@ -490,7 +503,7 @@ pub fn MessageCard(
         // The hover menu, as FreeTalk had it: top-right of the card, shown on
         // hover (always on small touch screens, which have no hover), and kept
         // open while the emoji picker is.
-        if can_act && !editing() {
+        if !editing() {
             div {
                 "data-testid": "forum-action-menu",
                 class: if picker_open() {
@@ -499,47 +512,64 @@ pub fn MessageCard(
                     "absolute right-2 top-2 z-30 flex md:hidden md:group-hover:flex items-center gap-1 bg-panel rounded-lg shadow border border-border px-1 py-0.5"
                 },
                 onclick: move |e| e.stop_propagation(),
-                div { class: "relative",
-                    button {
-                        "data-testid": "forum-react-button",
-                        class: "text-sm text-text-muted hover:text-accent px-1",
-                        onclick: move |e| {
+                button {
+                    "data-testid": "forum-copy-link-button",
+                    class: "text-sm text-text-muted hover:text-accent px-1",
+                    title: "Copy a link to this",
+                    onclick: {
+                        let url = share_url.clone();
+                        move |e: MouseEvent| {
                             e.stop_propagation();
-                            picker_open.set(!picker_open());
-                        },
-                        "+😀"
-                    }
-                    if picker_open() {
-                        // Click-outside backdrop: closes the picker, and keeps
-                        // the click from opening the post under it.
-                        div {
-                            "data-testid": "forum-react-backdrop",
-                            class: "fixed inset-0 z-40",
+                            crate::util::copy_to_clipboard(&url);
+                            link_copied.set(true);
+                        }
+                    },
+                    onmouseleave: move |_| link_copied.set(false),
+                    "{super::permalink::copy_label(link_copied())}"
+                }
+                if can_act {
+                    div { class: "relative",
+                        button {
+                            "data-testid": "forum-react-button",
+                            class: "text-sm text-text-muted hover:text-accent px-1",
                             onclick: move |e| {
                                 e.stop_propagation();
-                                picker_open.set(false);
+                                picker_open.set(!picker_open());
                             },
+                            "+😀"
                         }
-                        div {
-                            class: "absolute right-0 top-full mt-1 p-2 bg-panel rounded-lg shadow-lg border border-border z-50 grid grid-cols-4 gap-1 w-max",
-                            onclick: move |e| e.stop_propagation(),
-                            for emoji in FREQUENT_EMOJIS.iter() {
-                                {
-                                    let e = emoji.to_string();
-                                    let target = id.clone();
-                                    let board = board.clone();
-                                    rsx! {
-                                        button {
-                                            key: "{emoji}",
-                                            "data-testid": "forum-react-option-{emoji}",
-                                            class: "w-10 h-10 flex items-center justify-center rounded-lg hover:bg-surface text-xl leading-none",
-                                            onclick: move |_| {
-                                                if let Err(err) = super::toggle_reaction(&board, target.clone(), e.clone()) {
-                                                    action_error.set(Some(format!("Failed to react: {err}")));
-                                                }
-                                                picker_open.set(false);
-                                            },
-                                            "{emoji}"
+                        if picker_open() {
+                            // Click-outside backdrop: closes the picker, and keeps
+                            // the click from opening the post under it.
+                            div {
+                                "data-testid": "forum-react-backdrop",
+                                class: "fixed inset-0 z-40",
+                                onclick: move |e| {
+                                    e.stop_propagation();
+                                    picker_open.set(false);
+                                },
+                            }
+                            div {
+                                class: "absolute right-0 top-full mt-1 p-2 bg-panel rounded-lg shadow-lg border border-border z-50 grid grid-cols-4 gap-1 w-max",
+                                onclick: move |e| e.stop_propagation(),
+                                for emoji in FREQUENT_EMOJIS.iter() {
+                                    {
+                                        let e = emoji.to_string();
+                                        let target = id.clone();
+                                        let board = board.clone();
+                                        rsx! {
+                                            button {
+                                                key: "{emoji}",
+                                                "data-testid": "forum-react-option-{emoji}",
+                                                class: "w-10 h-10 flex items-center justify-center rounded-lg hover:bg-surface text-xl leading-none",
+                                                onclick: move |_| {
+                                                    if let Err(err) = super::toggle_reaction(&board, target.clone(), e.clone()) {
+                                                        action_error.set(Some(format!("Failed to react: {err}")));
+                                                    }
+                                                    picker_open.set(false);
+                                                },
+                                                "{emoji}"
+                                            }
                                         }
                                     }
                                 }
@@ -547,7 +577,7 @@ pub fn MessageCard(
                         }
                     }
                 }
-                if let Some(on_reply) = on_reply {
+                if let Some(on_reply) = on_reply.filter(|_| can_act) {
                     button {
                         "data-testid": "forum-reply-button",
                         class: "text-sm text-text-muted hover:text-accent px-1",
@@ -561,7 +591,7 @@ pub fn MessageCard(
                         "reply"
                     }
                 }
-                if msg.is_self {
+                if msg.is_self && can_act {
                     button {
                         "data-testid": "forum-edit-button",
                         class: "text-sm text-text-muted hover:text-text px-1",
@@ -611,8 +641,23 @@ pub fn MessageCard(
             rsx! {
                 div { class: "{indent}", "data-testid": "forum-reply-item-{msg.id_string()}",
                     div {
-                        class: "relative group border-l-2 border-border pl-4 pr-2 py-2",
+                        class: if highlighted {
+                            "relative group border-l-2 border-border pl-4 pr-2 py-2 rounded-r-lg bg-accent/10 ring-2 ring-accent scroll-mt-24"
+                        } else {
+                            "relative group border-l-2 border-border pl-4 pr-2 py-2"
+                        },
+                        "data-permalink-target": highlighted.then_some("true"),
                         style: "{border}",
+                        // A permalink's reply: bring it into view once it exists
+                        // (also when it arrives after the board's first sync).
+                        onmounted: move |cx| {
+                            if highlighted {
+                                let element = cx.data();
+                                crate::util::safe_spawn_local(async move {
+                                    let _ = element.scroll_to(ScrollBehavior::Smooth).await;
+                                });
+                            }
+                        },
                         {body}
                     }
                     for reply in replies {
@@ -624,6 +669,7 @@ pub fn MessageCard(
                             depth: depth + 1,
                             pending_delete,
                             on_reply,
+                            highlight: highlight.clone(),
                         }
                     }
                 }
