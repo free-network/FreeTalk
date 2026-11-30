@@ -6,6 +6,8 @@ made up of the computers of the people who run it. The network caches and serves
 nodes near whoever is asking, so a busy room gets *more* capacity as it gets more popular. In the
 server model, that traffic is a bill someone has to pay.
 
+> This branch carries FreeTalk, a forum built on River rooms: see [FREETALK.md](FREETALK.md).
+
 ![Screenshot of chat interface](screenshot.png)
 
 ## Contents

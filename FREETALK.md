@@ -1,0 +1,67 @@
+# FreeTalk
+
+FreeTalk is a forum for Freenet. It runs on River: each forum ("board") is an
+ordinary River room, and the forum is just another view of the room's state.
+This tree is River with the FreeTalk patchset on top.
+
+## Development
+
+```sh
+nix develop                          # toolchain, dx, wasm-bindgen, deploy-tool
+cd ui && npm ci && npm run build:css # once; or `cargo make watch-tailwind` beside dx
+dx serve --package river-ui          # add --features example-data,no-sync to run offline
+```
+
+The UI embeds the committed contract and delegate WASM
+(`ui/public/contracts/`), so there is no separate delegate build step.
+River's `cargo make` tasks and `AGENTS.md` rules all still apply.
+
+FreeTalk used `cargo.sh`/`setup-deps.sh` to patch freenet-stdlib in `/tmp`.
+They are not ported: this tree uses freenet-stdlib 0.12.2 from crates.io, and
+River works around the `ErrorEvent.filename` bug in
+`ui/src/components/app/freenet_api/connection_manager.rs`.
+
+## Deploying
+
+`deploy-tool deploy` (from
+[freenet-shared](https://github.com/free-network/freenet-shared)) reads
+`deploy.toml`, builds `river-ui` with `dx` and publishes it to FreeTalk's web
+contract. Its keys live in `~/.config/freetalk/`; run
+`deploy-tool initial-web-deploy` once on a new machine. Build the CSS first.
+This is separate from River's own `cargo make publish-river`.
+
+## How it maps onto River
+
+| FreeTalk | River |
+|---|---|
+| Board | Room |
+| Post | Titled text message |
+| Reply | Reply message targeting the post or reply it answers |
+| Category | Message of content type 5 (`CONTENT_TYPE_CATEGORY`); posts and subcategories name it as their parent |
+| Admin | One of the room owner's deputies (`member_info.deputies_of(owner)`) |
+
+Posting goes through River's outbox, so signing, private-room sealing and
+pending messages behave as in the chat view. The code is in
+`ui/src/components/forum.rs` and `ui/src/components/forum/`.
+
+Routes are hash routes (`ui/src/components/forum/routes.rs`):
+
+| Route | View |
+|---|---|
+| `#/` | Home |
+| `#/rooms` | River's room list |
+| `#/board/<id>` | A board's posts (`<id>` is the base58 owner key) |
+| `#/board/<id>/category/<id>` | A category |
+| `#/board/<id>/post/<id>` | A post and its replies |
+| `#/board/<id>/members` | Members |
+| `#/board/<id>/chat` | The room as River chat |
+| `#/board/<id>/admin` | Board administration |
+
+## Patchset workflow
+
+- Branch `freetalk` sits on top of River `main`. To update, fetch River and
+  run `git rebase main`.
+- Keep commits small and self-contained, with Conventional Commit subjects,
+  so they rebase cleanly. Prefer new files over edits to River's files.
+- Never `git add -A`, `.` or `-u`: they pick up rebuilt WASM, which re-keys
+  the contract and delegate. Add files by name (`.claude/rules/wasm-safety.md`).
