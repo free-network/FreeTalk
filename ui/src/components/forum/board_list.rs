@@ -138,12 +138,50 @@ pub fn BoardList() -> Element {
                 img { src: asset!("/assets/freetalk_logo.svg"), class: "w-8 h-8", alt: "" }
                 span { class: "hidden sm:inline", "FreeTalk" }
             }
-            button {
-                "data-testid": "board-list-toggle",
-                class: "flex-1 max-w-xl flex items-center justify-between gap-2 px-4 py-2 rounded-xl bg-surface hover:bg-surface-hover text-text text-lg font-semibold",
-                onclick: move |_| open.set(!open()),
-                span { class: "truncate", "{current_name}" }
-                span { class: "text-text-muted", if open() { "▲" } else { "▼" } }
+            // The dropdown is anchored to the toggle, so it opens right under it.
+            div { class: "relative flex-1 max-w-xl min-w-0",
+                button {
+                    "data-testid": "board-list-toggle",
+                    class: "w-full flex items-center justify-between gap-2 px-4 py-2 rounded-xl bg-surface hover:bg-surface-hover text-text text-lg font-semibold",
+                    onclick: move |_| open.set(!open()),
+                    span { class: "truncate", "{current_name}" }
+                    span { class: "text-text-muted", if open() { "▲" } else { "▼" } }
+                }
+                if open() {
+                    div { class: "fixed inset-0 z-30", onclick: move |_| open.set(false) }
+                    div {
+                        "data-testid": "board-list",
+                        class: "absolute left-0 right-0 top-full mt-1 bg-panel border border-border rounded-xl shadow-lg z-40 max-h-[60vh] overflow-y-auto",
+                        if boards.is_empty() {
+                            p { class: "p-4 text-text-muted", "No boards yet. Create one or accept an invitation." }
+                        }
+                        for board in boards {
+                            BoardButton {
+                                key: "{board.id}",
+                                class: if Some(&board.id) == current_id.as_ref() { "w-full text-left px-4 py-3 bg-surface text-accent font-semibold" } else { "w-full text-left px-4 py-3 hover:bg-surface text-text" },
+                                board: board.clone(),
+                                on_click: move |_| open.set(false),
+                            }
+                        }
+                        // Restoring an identity must work on a fresh node with
+                        // no boards, so it lives here rather than with the board.
+                        div { class: "border-t border-border p-2",
+                            button {
+                                "data-testid": "board-list-import-id-button",
+                                class: "w-full text-left px-4 py-2 rounded-lg hover:bg-surface text-text-muted hover:text-text text-sm",
+                                onclick: move |_| {
+                                    open.set(false);
+                                    import_active.set(true);
+                                },
+                                "⇩ Import ID"
+                            }
+                            InjectSampleButton {
+                                class: "w-full text-left px-4 py-2 rounded-lg hover:bg-surface text-text-muted hover:text-text text-sm",
+                                on_click: move |_| open.set(false),
+                            }
+                        }
+                    }
+                }
             }
             div { class: "flex gap-2",
                 button {
@@ -152,41 +190,6 @@ pub fn BoardList() -> Element {
                     title: "Create board",
                     onclick: move |_| crate::util::defer(|| CREATE_ROOM_MODAL.write().show = true),
                     "+"
-                }
-            }
-            if open() {
-                div { class: "fixed inset-0 z-30", onclick: move |_| open.set(false) }
-                div {
-                    "data-testid": "board-list",
-                    class: "absolute left-1/2 -translate-x-1/2 top-full mt-1 w-full max-w-xl bg-panel border border-border rounded-xl shadow-lg z-40 max-h-[60vh] overflow-y-auto",
-                    if boards.is_empty() {
-                        p { class: "p-4 text-text-muted", "No boards yet. Create one or accept an invitation." }
-                    }
-                    for board in boards {
-                        BoardButton {
-                            key: "{board.id}",
-                            class: if Some(&board.id) == current_id.as_ref() { "w-full text-left px-4 py-3 bg-surface text-accent font-semibold" } else { "w-full text-left px-4 py-3 hover:bg-surface text-text" },
-                            board: board.clone(),
-                            on_click: move |_| open.set(false),
-                        }
-                    }
-                    // Restoring an identity must work on a fresh node with
-                    // no boards, so it lives here rather than with the board.
-                    div { class: "border-t border-border p-2",
-                        button {
-                            "data-testid": "board-list-import-id-button",
-                            class: "w-full text-left px-4 py-2 rounded-lg hover:bg-surface text-text-muted hover:text-text text-sm",
-                            onclick: move |_| {
-                                open.set(false);
-                                import_active.set(true);
-                            },
-                            "⇩ Import ID"
-                        }
-                        InjectSampleButton {
-                            class: "w-full text-left px-4 py-2 rounded-lg hover:bg-surface text-text-muted hover:text-text text-sm",
-                            on_click: move |_| open.set(false),
-                        }
-                    }
                 }
             }
         }
