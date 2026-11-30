@@ -185,6 +185,19 @@ pub fn TopBar() -> Element {
 #[component]
 fn DmInbox() -> Element {
     let mut open = use_signal(|| false);
+    // Opening a thread from the list shows River's thread modal; close the
+    // dropdown so it is not left open behind it. Keyed on OPEN_DM_THREAD
+    // rather than on row clicks, so archiving or "Archived (N)" keep it open.
+    use_effect(move || {
+        crate::util::signal_guard::anchor();
+        let Ok(thread) = crate::components::direct_messages::OPEN_DM_THREAD.try_read() else {
+            crate::util::signal_guard::schedule_nudge();
+            return;
+        };
+        if thread.is_some() && *open.peek() {
+            open.set(false);
+        }
+    });
     let counts = use_memo(dm_inbox_counts);
     let (threads, unread, archived) = *counts.read();
     let label = if unread > 0 {

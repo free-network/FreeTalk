@@ -195,6 +195,10 @@ mod tests {
             "forum/routes.rs CURRENT_ROOM -> URL, board read",
             include_str!("../components/forum/routes.rs"),
         ),
+        (
+            "forum/top_bar.rs DM inbox closes on thread open",
+            include_str!("../components/forum/top_bar.rs"),
+        ),
     ];
 
     /// Body of each `<prefix>(...)` call (e.g. `use_memo(` or `use_effect(`),
@@ -337,7 +341,7 @@ mod tests {
             GUARDED_EFFECT_SITES,
             "use_effect(",
             "freenet/river#559",
-            16,
+            17,
         );
     }
 
