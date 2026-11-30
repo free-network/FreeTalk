@@ -86,7 +86,8 @@ Append-only. It holds about 2 MiB or 2,000 messages, whichever comes first
 ArchiveSegmentV1 {
     owner_info: Option<AuthorizedMemberInfo>,                 // owner-signed; names the deputies; highest version wins
     members: BTreeMap<MemberId, AuthorizedMember>,            // only those the held messages' chains need
-    batches: BTreeMap<BatchId, AuthorizedArchiveBatch>,       // archivist-signed lists of (MessageId, digest)
+    batches: BTreeMap<BatchId, AuthorizedArchiveBatch>,       // archivist-signed lists of (MessageId, digest), chained per archivist
+    revocations: BTreeMap<MemberId, AuthorizedArchivistRevocation>, // owner-signed frontiers, see "Revoking an archivist"
     messages: BTreeMap<MessageId, AuthorizedMessageV1>,       // the room's own signed records, unchanged
     tombstones: BTreeMap<MessageId, AuthorizedTombstone>,     // moderator removals: drop the body, keep the id
     sealed: Option<AuthorizedSeal>,                           // archivist: segment full, continue at segment + 1
@@ -102,7 +103,7 @@ and migrating to a new contract key stays permissionless.
 |---|---|
 | Member | Invite chain back to `board_owner` (the parameter) |
 | Owner info | Signed by `board_owner`. It names the deputies |
-| Batch, header, seal, tombstone | Signed by the owner, or by a deputy named in the held owner info |
+| Batch, header, seal, tombstone | Signed by the owner, or by a deputy named in the held owner info. A signer the owner info no longer names counts only through a frontier revocation (below); until one arrives, that signer's records are ignored |
 | Message | Author signature verifies, the author's chain is held, **and** a held batch lists its id and digest |
 
 The batch requirement is what stops injection. Without it, a banned or
@@ -118,14 +119,51 @@ deterministic rank:
 - the cap is decided in cleanup over sorted batches (`(archived_at, BatchId)`,
   keeping batches until the cap). Nothing depends on arrival order.
 
-Per `merge-laws.md`, a validly signed record that is not admitted is skipped
-and dropped, never an `Err`. Examples: a message no batch lists, or a batch
-from a revoked deputy. Summaries are `BTreeSet`s of ids, with digests for
-ranked records (`contract-summary-determinism.md`).
+### Reject only what the record alone decides
 
-Revoking a deputy drops that deputy's batches, and with them the messages
-they admitted. The owner's client therefore re-signs a revoked deputy's
-batches when it sees the revocation. This is cheap: a batch is a list of ids.
+The archive follows `merge-laws.md` (memvault's DESIGN.md §5–6 states the same
+rule):
+
+- **Rejected (`Err`)** only for what the record decides by itself: a bad
+  signature or a malformed record.
+- **Ignored** for anything that depends on other records: a message no held
+  batch lists, a batch whose signer has been revoked (see below), a record
+  over a cap. It is skipped on arrival and dropped where held, by the same
+  rule in both places, so peers that saw records in different orders end
+  with the same state. The UI keeps the reason for debugging, like memvault's
+  `Materialized::ignored`.
+- **Waiting:** a message whose batch has not arrived yet is ignored now and
+  admitted when the batch arrives. A merge never `Err`s because of an
+  ordering gap.
+
+Summaries are `BTreeSet`s of ids, with digests for ranked records
+(`contract-summary-determinism.md`).
+
+### Revoking an archivist: frontiers, not timestamps
+
+Signed times are claims. A contract has no clock, so it must never decide
+authority by comparing them. Plaza does this, and a revoked admin or a
+banned member can backdate records to before the revocation. The archive
+takes memvault's **frontier** rule instead (DESIGN.md §6):
+
+- **Chained batches.** Every batch carries `prev`, the digest of its
+  archivist's previous batch (`None` for the first), so each archivist's
+  batches form a hash chain.
+- **Revocation.** When the owner removes a deputy, the owner's client writes
+  an `ArchivistRevocation { archivist, frontier }`. The frontier is the set
+  of that archivist's chain heads the owner holds (several if the chain
+  forked). It also lists the authority-log heads the owner had seen, so the
+  revocation is judged only by its own causal past.
+- **The rule.** A batch from a revoked archivist counts only if it is at or
+  below a frontier head in its signer's chain. Earlier batches stay valid,
+  so the archive keeps its history. A new batch cannot be placed below a
+  frontier that already exists, so backdating is useless. Batches the owner
+  had not seen yet are ignored; that is accepted, since the archivist was
+  being revoked.
+- **Deterministic.** Validity depends only on the batches and revocations
+  held, never on arrival order or claimed time.
+
+A revoked archivist's earlier batches therefore never need re-signing.
 
 ## Who archives, and when
 
@@ -167,10 +205,22 @@ Messages are stored as they were signed: ciphertext under secret version
 `v`. A member who holds version `v` in their delegate can read them. A member
 who joins later cannot read them today, and has the same limit in the room.
 
-Fixing that means **secret escrow** in the board index: the owner or a deputy
-re-seals old secret versions to current members, using the same ECIES blob
-format as `AuthorizedEncryptedSecretForMember`. This is phase 4. Until then,
-private-board archives work for members who were present.
+Fixing that takes **chained secrets** (memvault's key epochs, DESIGN.md §6),
+kept in the board index so River's room state is untouched:
+
+- On every rotation to version `v`, the owner's client writes a record
+  holding secret `v-1` encrypted under secret `v`, signed by the owner.
+  Whoever holds the current secret can therefore walk back and unlock the
+  whole history. A new member needs only the current secret, which River
+  already hands them.
+- Each record **names its basis**: the authority state it was written
+  against. A member removed before that basis is never handed a key through
+  it, even by a peer that has not yet seen the removal.
+- Removing a member already rotates the secret in River, so that member
+  never learns later secrets, and the chain only ever points backwards.
+
+This is phase 4. Until then, private-board archives are readable only by
+members who were present when the messages were sent.
 
 ## Upgrades
 
@@ -187,9 +237,9 @@ client can copy an old archive's state to the new key.
    contract kind, archivist for category records only.
 2. **Category indexes and segments.** Thread archiving and the reader union
    in `BoardView`.
-3. **Moderation.** Tombstones, re-batching after a deputy revocation, ban
+3. **Moderation.** Tombstones, frontier revocation of archivists, ban
    policy.
-4. **Private boards.** Secret escrow.
+4. **Private boards.** Chained secrets in the board index.
 5. **Headless archivist** (`riverctl archive`) for boards whose owner is
    rarely online.
 
@@ -204,4 +254,7 @@ client can copy an old archive's state to the new key.
   could be proposed to River, so FreeTalk carries only the category index.
 - **Authorized archivists.** Should the owner be able to name archivists who
   are not deputies, for example a bot key? That needs an owner-signed list in
-  the board index; deputies cover v1.
+  the board index, revoked by the same frontier rule; deputies cover v1. If
+  FreeTalk later ports Plaza's roles, model them as memvault-style groups
+  (DESIGN.md §9: a grant names a key, a role or a group; group owners manage
+  membership; removal carries a frontier), and archivists become one group.
