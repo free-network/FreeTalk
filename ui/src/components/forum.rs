@@ -265,8 +265,12 @@ pub fn board_view(room: &RoomData) -> BoardView {
                 .get(&id)
                 .cloned()
                 .unwrap_or(text);
+            // The contract checks titles on posts, not on edits (actions are
+            // applied by readers), so an edited title is held to the same rule here.
+            let max_title = config.effective_max_title_size();
             let title = messages_state
                 .edited_title(&id)
+                .filter(|t| title_is_valid(t, max_title))
                 .map(str::to_string)
                 .unwrap_or(title);
             let author_hue = salt.and_then(|salt| {
@@ -345,6 +349,11 @@ fn open_content(
             }
         }
     }
+}
+
+/// The contract's post-title rule: at most `max` bytes, no line breaks.
+pub fn title_is_valid(title: &str, max: usize) -> bool {
+    title.len() <= max && !title.contains(['\n', '\r'])
 }
 
 /// Normalize a category icon to its first grapheme cluster; empty -> None.
@@ -551,6 +560,14 @@ mod tests {
         assert!(!icon_is_valid("ab"));
         assert_eq!(normalize_icon(" 🎯x "), Some("🎯".into()));
         assert_eq!(normalize_icon("  "), None);
+    }
+
+    #[test]
+    fn edited_titles_follow_the_contract_rule() {
+        assert!(title_is_valid("ok", 2));
+        assert!(!title_is_valid("too long", 3));
+        assert!(!title_is_valid("a\nb", 10));
+        assert!(!title_is_valid("a\rb", 10));
     }
 
     #[test]
