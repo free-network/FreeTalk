@@ -48,6 +48,7 @@ use crate::room_data::RoomData;
 use chrono::{DateTime, Utc};
 use dioxus::logger::tracing::warn;
 use dioxus::prelude::*;
+use freetalk_index_core::CategoryLayout;
 use river_core::room_state::content::{
     ActionContentV1, CategoryContentV1, CategoryEditPayload, DecodedContent, ReplyContentV1,
     TextContentV1, CATEGORY_CONTENT_VERSION, CONTENT_TYPE_ACTION, CONTENT_TYPE_CATEGORY,
@@ -160,6 +161,29 @@ pub struct BoardView {
     /// The time (ms) of the message River's read marker names, 0 without
     /// one: where `unread` starts a board it has not seen before.
     pub river_read_ms: i64,
+    /// The board's name (River's room name), for the breadcrumbs
+    pub name: String,
+    /// The home-page groups the board index names, in display order, empty
+    /// ones included (`layout.rs`)
+    pub groups: Vec<BoardGroup>,
+    /// Categories' layout from the board index: group and order
+    pub layouts: HashMap<MessageId, CategoryLayout>,
+}
+
+/// A home-page group: a heading over the top-level categories that name it
+/// (`CategoryLayout::group`). Index-only; it holds no posts.
+#[derive(Clone, PartialEq, Debug)]
+pub struct BoardGroup {
+    pub id: MessageId,
+    pub name: String,
+    pub description: Option<String>,
+    pub order: Option<i32>,
+}
+
+/// Sorts by explicit order first (ascending), then the rest in their
+/// natural order: what `CategoryLayout::order` promises.
+fn order_key(order: Option<i32>) -> (bool, i32) {
+    (order.is_none(), order.unwrap_or(0))
 }
 
 impl BoardView {
@@ -211,7 +235,8 @@ impl BoardView {
         }
     }
 
-    /// Categories (sorted oldest first) directly under `parent`.
+    /// Categories directly under `parent`: those the board index orders
+    /// first, by their order, then the rest oldest first.
     pub fn categories_in(&self, parent: Option<&MessageId>) -> Vec<ForumMessage> {
         let mut v: Vec<_> = self
             .messages
@@ -219,8 +244,44 @@ impl BoardView {
             .filter(|m| m.is_category() && self.is_under(m.parent.as_ref(), parent))
             .cloned()
             .collect();
-        v.sort_by_key(|m| m.time);
+        v.sort_by_key(|m| (order_key(self.layout_of(&m.id).order), m.time, m.id.0 .0));
         v
+    }
+
+    /// A category's layout (empty when the index gives it none).
+    pub fn layout_of(&self, id: &MessageId) -> CategoryLayout {
+        self.layouts.get(id).cloned().unwrap_or_default()
+    }
+
+    /// The top-level categories by home-page group: every group in order
+    /// (an empty one too), then the categories in no group, or in a group
+    /// that does not exist, under `None`. Without groups, one `None` entry.
+    pub fn grouped_top_level(&self) -> Vec<(Option<BoardGroup>, Vec<ForumMessage>)> {
+        let top = self.categories_in(None);
+        let mut out: Vec<(Option<BoardGroup>, Vec<ForumMessage>)> = self
+            .groups
+            .iter()
+            .map(|g| {
+                let members = top
+                    .iter()
+                    .filter(|c| self.layout_of(&c.id).group.as_ref() == Some(&g.id))
+                    .cloned()
+                    .collect();
+                (Some(g.clone()), members)
+            })
+            .collect();
+        let rest: Vec<ForumMessage> = top
+            .into_iter()
+            .filter(|c| {
+                self.layout_of(&c.id)
+                    .group
+                    .is_none_or(|g| !self.groups.iter().any(|x| x.id == g))
+            })
+            .collect();
+        if !rest.is_empty() || out.is_empty() {
+            out.push((None, rest));
+        }
+        out
     }
 
     /// Posts (newest first) directly under `category` (`None`: top level).
@@ -413,9 +474,11 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
             })
         })
         .collect();
-    if let Some(index) = index {
-        apply_index(&mut messages, index, self_id, &name_of, salt.as_ref());
-    }
+    let (groups, layouts) = match index {
+        Some(index) => apply_index(&mut messages, index, self_id, &name_of, salt.as_ref()),
+        None => (Vec::new(), HashMap::new()),
+    };
+    break_category_cycles(&mut messages);
     for m in &mut messages {
         for who in m.reactions.values_mut() {
             who.sort();
@@ -443,6 +506,44 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
         is_public: config.privacy_mode == river_core::room_state::privacy::PrivacyMode::Public,
         revisions,
         river_read_ms: river_read_ms(room),
+        name: room.display_name(),
+        groups,
+        layouts,
+    }
+}
+
+/// A category whose parent chain loops (the index can name any parent)
+/// would be under nothing and vanish: the loop's category with the lowest id
+/// moves to the top level. Deterministic, so every reader shows the same.
+fn break_category_cycles(messages: &mut [ForumMessage]) {
+    let parent_of: HashMap<MessageId, Option<MessageId>> = messages
+        .iter()
+        .filter(|m| m.is_category())
+        .map(|m| (m.id.clone(), m.parent.clone()))
+        .collect();
+    let mut cut: std::collections::HashSet<MessageId> = std::collections::HashSet::new();
+    for start in parent_of.keys() {
+        let mut seen = vec![start.clone()];
+        let mut cur = parent_of.get(start).cloned().flatten();
+        while let Some(p) = cur {
+            if !parent_of.contains_key(&p) || cut.contains(&p) {
+                break;
+            }
+            if let Some(pos) = seen.iter().position(|s| *s == p) {
+                let lowest = seen[pos..]
+                    .iter()
+                    .min_by_key(|id| id.0 .0)
+                    .cloned()
+                    .expect("a loop has members");
+                cut.insert(lowest);
+                break;
+            }
+            seen.push(p.clone());
+            cur = parent_of.get(&p).cloned().flatten();
+        }
+    }
+    for m in messages.iter_mut().filter(|m| cut.contains(&m.id)) {
+        m.parent = None;
     }
 }
 
@@ -466,14 +567,40 @@ fn river_read_ms(room: &RoomData) -> i64 {
 }
 
 /// Folds the board index's categories into the room's (`board_view`).
+/// Returns the board's home-page groups, in display order, and the
+/// categories' layouts.
 fn apply_index(
     messages: &mut Vec<ForumMessage>,
     index: &crate::board_index::BoardIndex,
     self_id: Option<MemberId>,
     name_of: &dyn Fn(MemberId) -> String,
     salt: Option<&[u8; 32]>,
-) {
+) -> (Vec<BoardGroup>, HashMap<MessageId, CategoryLayout>) {
     let categories = &index.view.categories;
+    let is_group = |v: &freetalk_index_core::CategoryView| {
+        v.content.is_some() && v.layout.as_ref().is_some_and(|l| l.is_group)
+    };
+    let mut groups: Vec<BoardGroup> = categories
+        .iter()
+        .filter(|(_, v)| is_group(v))
+        .filter_map(|(id, v)| {
+            let c = v.content.as_ref()?;
+            Some(BoardGroup {
+                id: id.clone(),
+                name: c.name.clone(),
+                description: c.description.clone(),
+                order: v.layout.as_ref().and_then(|l| l.order),
+            })
+        })
+        .collect();
+    groups.sort_by(|a, b| {
+        (order_key(a.order), &a.name, a.id.0 .0).cmp(&(order_key(b.order), &b.name, b.id.0 .0))
+    });
+    let layouts: HashMap<MessageId, CategoryLayout> = categories
+        .iter()
+        .filter(|(_, v)| v.content.is_some() && !is_group(v))
+        .filter_map(|(id, v)| Some((id.clone(), v.layout.clone()?)))
+        .collect();
     // Overrides and retirements of categories the room holds.
     messages.retain_mut(|m| {
         if !m.is_category() {
@@ -482,6 +609,9 @@ fn apply_index(
         let Some(v) = categories.get(&m.id) else {
             return true;
         };
+        if is_group(v) {
+            return false;
+        }
         match &v.content {
             None => false,
             Some(c) => {
@@ -506,7 +636,7 @@ fn apply_index(
         messages.iter().map(|m| m.id.clone()).collect();
     for (id, v) in categories {
         let Some(c) = &v.content else { continue };
-        if held.contains(id) {
+        if held.contains(id) || is_group(v) {
             continue;
         }
         let signer = index.signer_of(&v.record).unwrap_or(index.owner);
@@ -534,6 +664,7 @@ fn apply_index(
         set_category(&mut m, c);
         messages.push(m);
     }
+    (groups, layouts)
 }
 
 fn set_category(m: &mut ForumMessage, c: &CategoryContentV1) {
@@ -1032,7 +1163,75 @@ pub(crate) mod tests {
             is_public: true,
             revisions: HashMap::new(),
             river_read_ms: 0,
+            name: "Board".into(),
+            groups: Vec::new(),
+            layouts: HashMap::new(),
         }
+    }
+
+    #[test]
+    fn groups_order_and_cycles_lay_the_categories_out() {
+        let mid = |h| MessageId(freenet_scaffold::util::FastHash(h));
+        let ids = |v: &[ForumMessage]| v.iter().map(|m| m.id.0 .0).collect::<Vec<_>>();
+        // Top-level categories 10..=13; 13 names a group that does not exist.
+        let mut b = board(vec![
+            msg(10, None, true),
+            msg(11, None, true),
+            msg(12, None, true),
+            msg(13, None, true),
+        ]);
+        let group = |id, order| BoardGroup {
+            id: mid(id),
+            name: format!("g{id}"),
+            description: None,
+            order,
+        };
+        b.groups = vec![group(90, Some(1)), group(91, Some(2))];
+        let layout = |group: Option<i64>, order| CategoryLayout {
+            group: group.map(mid),
+            order,
+            is_group: false,
+        };
+        b.layouts = [
+            (mid(10), layout(Some(90), Some(2))),
+            (mid(11), layout(Some(90), Some(1))),
+            (mid(13), layout(Some(99), None)),
+        ]
+        .into();
+        assert_eq!(
+            ids(&b.categories_in(None)),
+            vec![11, 10, 12, 13],
+            "ordered first"
+        );
+        let grouped = b.grouped_top_level();
+        assert_eq!(grouped.len(), 3);
+        assert_eq!(grouped[0].0.as_ref().map(|g| g.id.0 .0), Some(90));
+        assert_eq!(ids(&grouped[0].1), vec![11, 10]);
+        assert_eq!(grouped[1].0.as_ref().map(|g| g.id.0 .0), Some(91));
+        assert!(grouped[1].1.is_empty(), "an empty group still shows");
+        assert!(grouped[2].0.is_none());
+        assert_eq!(
+            ids(&grouped[2].1),
+            vec![12, 13],
+            "ungrouped and a missing group"
+        );
+        // No groups: one list.
+        b.groups.clear();
+        assert_eq!(b.grouped_top_level().len(), 1);
+
+        // 20 -> 21 -> 22 -> 20 loops; 23 sits under 22. The loop's lowest id
+        // moves to the top level, the rest hang under it.
+        let mut m = vec![
+            msg(20, Some(22), true),
+            msg(21, Some(20), true),
+            msg(22, Some(21), true),
+            msg(23, Some(22), true),
+        ];
+        break_category_cycles(&mut m);
+        let b = board(m);
+        assert_eq!(ids(&b.categories_in(None)), vec![20]);
+        assert_eq!(ids(&b.categories_in(Some(&mid(22)))), vec![23]);
+        assert_eq!(b.category_path(&mid(23)).len(), 4, "20 > 21 > 22 > 23");
     }
 
     #[test]

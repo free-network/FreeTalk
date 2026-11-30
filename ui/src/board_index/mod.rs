@@ -288,6 +288,41 @@ mod tests {
         assert!(!room_facts_deputy(&room, &ex.revoked_admin.verifying_key()));
     }
 
+    /// The example index's layout reaches the board: two groups in order
+    /// (Archive empty), News then General chat in Community, Orphaned (its
+    /// parent never existed) at the top level in no group, three levels
+    /// under General chat, and a group is never a category.
+    #[test]
+    fn the_sample_board_shows_the_index_layout() {
+        let (room, ex) = crate::sample_board::build_sample_board_and_index();
+        let ix = BoardIndex::new(room.owner_vk, ex.state.clone(), Source::Local);
+        // board_view reads the avatar salt signal: it needs a runtime.
+        let dom = VirtualDom::new(|| rsx! {});
+        let b = dom.in_scope(ScopeId::ROOT, || {
+            crate::components::forum::board_view(&room, Some(&ix))
+        });
+        let names: Vec<&str> = b.groups.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(names, ["Community", "Archive"]);
+        assert!(
+            b.find(&ex.community_group).is_none(),
+            "a group is no category"
+        );
+        let grouped = b.grouped_top_level();
+        let titles = |v: &[crate::components::forum::ForumMessage]| {
+            v.iter().map(|m| m.title.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(titles(&grouped[0].1), ["News", "General chat"]);
+        assert!(grouped[1].1.is_empty());
+        assert!(grouped[2].0.is_none());
+        assert!(titles(&grouped[2].1).contains(&"Orphaned".to_string()));
+        let path: Vec<String> = b
+            .category_path(&ex.retro)
+            .iter()
+            .map(|c| c.title.clone())
+            .collect();
+        assert_eq!(path, ["General chat", "Off-topic", "Retro computing"]);
+    }
+
     #[test]
     fn the_owner_mirrors_the_sample_board_once_and_keeps_index_edits() {
         let (room, ex) = crate::sample_board::build_sample_board_and_index();
