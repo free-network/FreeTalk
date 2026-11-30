@@ -5,12 +5,11 @@
 use super::category::open_create_category;
 use super::compose::open_compose;
 use super::routes::Route;
-use super::{current_board, parse_id};
+use super::{current_board, parse_id, PostBlock};
 use crate::components::app::{EDIT_ROOM_MODAL, MEMBER_INFO_MODAL, NOTIFICATION_MODAL};
 use crate::components::back_to_chat::CountBadge;
 use crate::components::conversation::avatar;
 use crate::components::room_list::dm_rail_section::{dm_inbox_counts, DmRailSection};
-use crate::room_data::SendMessageError;
 use dioxus::prelude::*;
 
 #[component]
@@ -26,12 +25,13 @@ pub fn TopBar() -> Element {
         _ => None,
     };
     let board_id = board.board_id();
-    let (self_name, self_hue, can_post, banned) = {
+    let (self_name, self_hue) = {
         let rooms = crate::components::app::ROOMS.try_read();
         match rooms.as_ref().ok().and_then(|r| r.map.get(&board.owner_vk)) {
             Some(room) => {
                 let self_vk = room.self_verifying_key();
                 let name = self_vk
+                    .filter(|_| board.self_id.is_some())
                     .map(|vk| crate::components::conversation::own_display_name(room, &vk))
                     .unwrap_or_default();
                 // The same salted hue your posts' avatars use (message_card.rs).
@@ -39,20 +39,21 @@ pub fn TopBar() -> Element {
                     crate::avatar_salt::salt_for_render(&room.owner_vk.to_bytes())
                         .map(|salt| avatar::display_hue(&salt, &vk.to_bytes()))
                 });
-                let p = room.can_participate();
-                (
-                    name,
-                    hue,
-                    p.is_ok(),
-                    matches!(p, Err(SendMessageError::UserBanned)),
-                )
+                (name, hue)
             }
             None => {
                 crate::util::signal_guard::schedule_nudge();
-                (String::new(), None, false, false)
+                (String::new(), None)
             }
         }
     };
+    // A non-member (or a name still being decrypted) is "You", not a blank.
+    let self_name = if self_name.trim().is_empty() {
+        "You".to_string()
+    } else {
+        self_name
+    };
+    let post_block = board.post_block_reason().err();
     let avatar_class = if self_hue.is_some() {
         "msg-avatar msg-avatar-hued msg-avatar-self"
     } else {
@@ -154,7 +155,7 @@ pub fn TopBar() -> Element {
                 }
                 if board.awaiting_sync {
                     span { class: "px-4 py-2 text-sm text-text-muted", "data-testid": "forum-top-bar-syncing", "Syncing…" }
-                } else if can_post {
+                } else if post_block.is_none() {
                     button {
                         "data-testid": "compose-post-button",
                         class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl",
@@ -162,8 +163,17 @@ pub fn TopBar() -> Element {
                         onclick: move |_| open_compose(category.clone()),
                         "✎ Post"
                     }
-                } else if banned {
-                    span { class: "px-4 py-2 text-sm text-red-500", "You have been banned from this board." }
+                } else if post_block == Some(PostBlock::Banned) {
+                    span { class: "px-4 py-2 text-sm text-red-500", "data-testid": "forum-top-bar-banned", "You have been banned from this board." }
+                } else if let Some(reason) = post_block {
+                    button {
+                        "data-testid": "compose-post-button-disabled",
+                        class: "px-4 py-2.5 bg-surface text-text-muted rounded-xl cursor-not-allowed",
+                        disabled: true,
+                        title: post_block_tooltip(reason),
+                        "aria-label": "Post: {post_block_tooltip(reason)}",
+                        "✎ Post"
+                    }
                 }
             }
         }
@@ -209,5 +219,17 @@ fn DmInbox() -> Element {
                 }
             }
         }
+    }
+}
+
+/// Why the Post button is disabled, as its tooltip.
+fn post_block_tooltip(reason: PostBlock) -> &'static str {
+    match reason {
+        PostBlock::NotMember => "You're not a member of this board yet. A member has to invite you.",
+        PostBlock::Banned => "You have been banned from this board.",
+        PostBlock::MissingSecret => {
+            "This private board's key hasn't reached this device yet, so you can't post until it does."
+        }
+        PostBlock::NoKey => "This device doesn't hold your key for this board, so you can't post here.",
     }
 }
