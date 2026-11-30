@@ -69,6 +69,10 @@ pkill -f 'http.server 8391'
 - `cargo make test-ui-playwright-setup` cannot install browsers on NixOS; use the Nix store
   browsers above (find a current one with `ls -d /nix/store/*playwright-browsers*`).
 - WebKit / mobile-safari cannot start here ("Could not create EGL display"); skip them.
+- Specs on the sample board (e.g. `board-index.spec.ts`'s second test) skip on the release
+  build, which has no inject button. To run them, build debug:
+  `nix develop -c env RUSTC_WRAPPER= dx build --package river-ui --features example-data,no-sync`
+  and serve `target/dx/river-ui/debug/web/public` on its own port.
 - Port 8082 is shared with other worktrees; use your own port.
 - Specs for River's three-pane layout that FreeTalk does not have are `test.skip` with a
   `// FreeTalk:` reason; shared navigation lives in the spec helpers (`waitForApp`,

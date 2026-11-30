@@ -99,6 +99,16 @@ Follow the command sequence in `git show -s $WASM` exactly. Key points:
 - `pointer-records.toml` comes from `$WASM` (keeps versions and FreeTalk's author key
   `river:v1:vk:3Ah7Cwj…`, key file `~/.config/river/web-container-keys.toml`, mode 600).
 - Update the `chat_delegate_wasm_is_byte_identical` pin with `b3sum` of the new delegate.
+- **FreeTalk's board index contract** (`ui/public/contracts/freetalk_index_contract.wasm`)
+  is rebuilt by `scripts/freetalk-sync-wasm.sh`, which `sync-wasm` runs last, in its own
+  cargo invocation (so River's co-build stays as River has it). Its legacy list is
+  `freetalk/index_contracts.toml`, the analogue of `common/legacy_room_contracts.toml`:
+  every index key derives from (parameters, WASM), so a new index WASM moves every board's
+  index, and the UI (`ui/src/board_index/protocol.rs`) finds old ones by the listed code
+  hashes and copies them forward. Before `sync-wasm`, with the OLD WASM restored, run
+  `scripts/freetalk-add-index-migration.sh 1 I<n> "<what changed>"` (it does nothing when the
+  hash is already listed); after it, if `b3sum` shows the index WASM unchanged, drop the
+  new row again (only previous generations belong there). Add both files to the commit.
 - Commit with `git commit -F <(git show -s --format=%B $WASM)`.
 
 If River's `common/` changes do not affect the WASM, `sync-wasm` still re-keys (new
@@ -132,13 +142,16 @@ git checkout -b restack $REB^
 for c in $(git rev-list --reverse $WASM..$TIP); do git cherry-pick -X theirs $c; done
 python3 scripts/freetalk-rebrand.py && git add $(git diff --name-only) && git commit -F <(git show -s --format=%B $REB)
 git checkout $TIP -- ui/public/contracts/room_contract.wasm ui/public/contracts/chat_delegate.wasm \
-  cli/contracts/room_contract.wasm pointer-records.toml legacy_delegates.toml \
+  cli/contracts/room_contract.wasm ui/public/contracts/freetalk_index_contract.wasm \
+  freetalk/index_contracts.toml pointer-records.toml legacy_delegates.toml \
   common/legacy_room_contracts.toml scripts/legacy-delegate-gate/manifest.txt \
   ui/src/components/app/chat_delegate.rs
 git commit -F <(git show -s --format=%B $WASM)
 git diff $TIP                             # must be empty (or rustfmt-only from the script)
 ```
 
-Only valid when the moved commits do not touch `common/`, `contracts/`, `delegates/`, or the
-root `Cargo.toml`/`Cargo.lock`; otherwise regenerate the WASM instead of copying it.
-Check: build `room-contract`/`chat-delegate` for wasm32 and `cmp` against `ui/public/contracts/`.
+Only valid when the moved commits do not touch `common/`, `contracts/`, `delegates/`,
+`freetalk/index-core`, `freetalk/index-contract`, or the root `Cargo.toml`/`Cargo.lock`;
+otherwise regenerate the WASM instead of copying it, or prove the copy right: run
+`scripts/sync-wasm.sh` with the system cargo (`freetalk-dev-env` skill) and check
+`git diff --stat ui/public/contracts/ cli/contracts/` is empty.

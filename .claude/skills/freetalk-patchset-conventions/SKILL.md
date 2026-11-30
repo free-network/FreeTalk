@@ -17,7 +17,8 @@ authorized state, deterministic summaries, signal safety).
 | Post title | optional `title` on `TextContentV1`/`ReplyContentV1`/`EditPayload`, `serde(default, skip_serializing_if = "String::is_empty")`, appended last | `common/src/room_state/content.rs` |
 | Post in a category / reply | `ReplyContentV1` whose target is the category / post | `ui/src/components/forum.rs` |
 | Category | `CONTENT_TYPE_CATEGORY = 5` (4 is River's join event); edits via `ACTION_TYPE_EDIT_CATEGORY = 5` | `content.rs`, `message.rs` |
-| Admin | The room owner's deputies (`member_info.deputies_of(owner)`, `RoomData::apply_deputy_change`) | no new state field |
+| Admin | The room owner's deputies (`member_info.deputies_of(owner)`, `RoomData::apply_deputy_change`); the owner's client mirrors them into the board index's admins | no new state field |
+| Board index (control plane) | A FreeTalk contract per board, key from (owner, committed `freetalk_index_contract.wasm`); categories live there too, so pruned ones survive | `freetalk/index-core`, `ui/src/board_index/` |
 | Forum caps | `Configuration::forum()` (raises `max_recent_messages`/`max_members`; pruning is load-bearing for River's retention horizon, never remove it) | `configuration.rs` |
 | Title limit | `Configuration::max_title_size: Option<usize>` (appended last, byte-neutral); contract drops over-long/multi-line titles; readers check edited titles | `configuration.rs`, `message.rs`, `forum.rs` |
 | Web app | contract `Dr6q4B1…` (`published-contract/contract-id.txt`) | links, grants |
@@ -71,7 +72,12 @@ Old pre-port FreeTalk boards cannot migrate (different signed schema); don't try
   `/category/<id>`, `/post/<id>`, `/members`, `/events`, `/admin`); hash history keeps the
   query string (`forum/history.rs`); `#river-processed=` is not a route.
 - Board data per render: `forum::current_board()` → `BoardView` (`post_block_reason()`,
-  `categories_in`, `posts_in`, `replies_to`, `category_path`).
+  `categories_in`, `posts_in`, `replies_to`, `category_path`), from
+  `board_view(room, index)`: room categories ∪ board index categories, index wins.
+- Board index: `ui/src/board_index/` (`protocol.rs` keys and dispatch, `sync.rs` GET/subscribe
+  and push, `writer.rs` what the owner/admin client mirrors, `example.rs` sample data);
+  admin view's read-only panel `forum/index_panel.rs`. Contract WASM and its legacy list
+  `freetalk/index_contracts.toml` belong to the generated WASM commit (`freetalk-rebase`).
 - Sending: `forum::{send_post, send_category, edit_post, edit_category, delete_message, toggle_reaction}` through River's outbox (`outbox_commit::submit_now`, `SealInput::Raw` for private boards).
 - Public `?room=` links: `forum/public_board.rs` (read-only forum; River's viewer stays mounted hidden and does the fetching).
 - Featured boards on the front page: `FEATURED_BOARDS` in `forum/front_page.rs`.

@@ -1,7 +1,7 @@
 # Porting FreeTalk Plaza onto FreeTalk (River base, memvault patterns)
 
-Status: plan for discussion. Phase 0a (the board index contract) is
-implemented; see "Phase 0 decisions".
+Status: plan for discussion. Phase 0a (the board index contract) and 0b
+(the index in the app) are implemented; see "Phase 0 decisions".
 
 FreeTalk Plaza (github.com/HostFat/FreeTalk-Plaza) is a fork of the
 pre-port FreeTalk. It has about 480 commits and 114k lines, with its own board
@@ -418,12 +418,80 @@ grant, and a pending owner record.
 4 ms. The contract WASM is 440 KB and imports only `__frnt__fill_buffer`, as
 the room contract does.
 
-**Left for phase 0b:** the UI dependency and the sample board; the client
-that mirrors room categories and keeps River deputies in sync with index
-admins; deriving the index key and subscribing; the contract WASM in the
-generated WASM commit, with `sync-wasm` building it and a legacy list; the
-`protocol` dispatch table; how a room post's position is placed against the
-index DAG for the later powers.
+**Phase 0b** (the index in the app, `ui/src/board_index/`) filled these gaps:
+
+- **WASM and keys.** The contract is committed as
+  `ui/public/contracts/freetalk_index_contract.wasm`, built by
+  `scripts/freetalk-sync-wasm.sh`, which `scripts/sync-wasm.sh` runs last in
+  a cargo invocation of its own: cargo unifies features across one
+  invocation, so building it beside River's co-build could move River's
+  bytes. It lands in the generated WASM commit. The UI embeds it
+  (`include_bytes!`) and the web build also serves it from `public/`, about
+  440 KB each. A board's index key is
+  `ContractKey::from_params_and_code(IndexParamsV1 { protocol, owner, None,
+  0 }, code)`.
+- **Dispatch and legacy generations.** `PROTOCOLS` maps protocol to code and
+  carries only the current protocol's WASM. Earlier generations are listed by
+  code hash in `freetalk/index_contracts.toml` (empty today), mirroring
+  `common/legacy_room_contracts.toml`, and appended by
+  `scripts/freetalk-add-index-migration.sh` before a rebuild. The UI parses
+  it with a line parser (it has no `toml` dependency; a test keeps the file
+  valid). When the current key answers NotFound, the client GETs the legacy
+  keys once and pushes what they hold to the current key: any client may,
+  every record being self-authorizing.
+- **Sync.** Every board in `ROOMS` (local-only boards and local example
+  indexes excluded) is GET with `subscribe` while connected, and asked again
+  after a reconnect. The client keeps `remote`, the union of what the network
+  has shown it, and pushes the held state's difference as an UPDATE delta, or
+  a PUT of the whole state when the index does not exist yet, then re-reads
+  after 8 s and resends with backoff (15 s doubling to 5 min) until a read
+  confirms it. Anti-entropy instead of a request queue, because the node's
+  errors carry no request id. A 3 s timer drives it, outside every signal;
+  the views read snapshots written from `defer`. Answers reach it through
+  guarded early returns in River's response handler, as `discover_index`'s
+  do.
+- **Writers.** Nothing is written before the index answered (so the client
+  knows what the network holds), nor while disconnected, nor for local
+  boards. The owner's client adds River's deputies as index admins and
+  removes index admins who are no longer deputies, with the heads of their
+  records it holds as the frontier. The owner's, an admin's or a
+  `ManageCategories` holder's client mirrors the room's authorized categories
+  that the index lacks. A River category edit is mirrored only while the
+  index still holds the category's original content, so an index-native edit
+  is never reverted by an older room version; a category deleted in the room
+  is retired, and a retired one is never re-created from the room. A
+  category edited in this UI is written to the index as well as the room.
+  Every rule compares the effect with the index first, so the writer is
+  idempotent (`write_all` runs it to a fixed point; tests run it twice).
+  **Private boards mirror no categories:** the index is a public contract
+  and their category names are sealed in the room.
+- **Signing.** Records are signed with the room's `self_sk` in the UI. The
+  chat delegate has no generic signer (each `Sign*` request is typed), and
+  adding one changes the delegate WASM, so a device whose key lives only in
+  the delegate writes nothing to the index.
+- **Materializer.** `board_view(room, index)`: categories are the room's ∪
+  the index's by id; where the index names one, its winning record decides
+  name, description, icon, color and parent and marks it edited if that
+  differs from the room's; a retired one is hidden (its posts go to the
+  root); an index-only category is ordered by its oldest post (the index has
+  no time), else the epoch. The output is sorted by (time, id) and reactors
+  are sorted, so it is a pure function of the room state and the record set;
+  `board_view_is_order_independent` shuffles the room's messages and delivers
+  the records in random orders and partitions.
+- **Example data.** The sample board's index is the fixture signed with the
+  board's own keys (a new member, Rita, is the revoked admin) and overrides
+  the room's General and Announcements; Off-topic exists only in the index,
+  with a room post filed under it. The example data's forum board gets the
+  fixture with its owner and deputy but keeps the fixture's category ids, so
+  all its index categories are index-only and the room's keep their names.
+  Both are local indexes, never synced and never written.
+
+Still open after 0b: how a room post's position is placed against the index
+DAG for the later powers; a board opened read-only by `?room=` link reads no
+index (it is not in `ROOMS`); editing or deleting an index-only category in
+the UI sends a room action for a message the room does not hold (the index
+edit applies, the delete does nothing); an index whose heads exceed 64
+stops this client's writes until folds exist.
 
 ## Open questions
 
