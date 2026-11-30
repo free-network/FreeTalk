@@ -379,7 +379,7 @@ impl Tracked {
                             .and_then(|c| c.parent_category_id.as_ref())
                             .is_some_and(|p| view.has_power(&me, Power::ManageCategories, Some(p)))
                 }
-                _ => false,
+                body => may_queue(&view, &me, body),
             };
             let effect_present = matches!(&body, IndexBody::Category { category, content, layout }
                 if view.categories.get(category).map(|v| (&v.content, &v.layout)) == Some((content, layout)));
@@ -421,6 +421,50 @@ impl Tracked {
         let heads: Vec<[u8; 32]> = self.state.heads().iter().map(|h| h.0).collect();
         self.last_plan = Some((fingerprint, heads));
         changed
+    }
+}
+
+/// Whether `me` may write a record from this client's UI other than a
+/// category (phase 2): moderation when it holds a moderation power somewhere
+/// (the materializer judges the post's category at the record's position),
+/// roles (groups, grants and their removals) when it is the owner or an
+/// admin, or a group's owner for its members.
+fn may_queue(
+    view: &freetalk_index_core::AuthorityView,
+    me: &freetalk_index_core::Key,
+    body: &IndexBody,
+) -> bool {
+    let privileged = *me == view.owner || view.admins.contains(me);
+    match body {
+        IndexBody::Moderate { .. } => {
+            privileged
+                || view.grants.values().any(|g| {
+                    g.powers.iter().any(|p| {
+                        matches!(
+                            p,
+                            Power::EditPosts
+                                | Power::HidePosts
+                                | Power::ClosePosts
+                                | Power::PinPosts
+                                | Power::MovePosts
+                                | Power::ManageTrash
+                        )
+                    }) && view.contains(&g.principal, me, &mut Default::default())
+                })
+        }
+        IndexBody::GroupAdd { group, role, .. } | IndexBody::GroupRemove { group, role, .. } => {
+            privileged
+                || (*role == freetalk_index_core::GroupRole::Member
+                    && view.groups.get(group).is_some_and(|g| {
+                        g.owners
+                            .iter()
+                            .any(|o| view.contains(o, me, &mut Default::default()))
+                    }))
+        }
+        IndexBody::GroupCreate { .. } | IndexBody::Grant { .. } | IndexBody::GrantRevoke { .. } => {
+            privileged
+        }
+        _ => false,
     }
 }
 
@@ -935,6 +979,42 @@ mod tests {
         assert!(t.missing_contract(&text));
         assert_eq!(t.on_network, Some(false));
         assert!(!t.missing_contract(&text), "already answered");
+    }
+
+    #[test]
+    fn queued_roles_and_moderation_need_standing() {
+        use freetalk_index_core::{ModAction, ModReason, Principal, ReasonCode};
+        let owner = sk(1);
+        let bob = sk(3);
+        let mut t = Tracked::new(owner.verifying_key());
+        let mut net = FakeNet::default();
+        t.answer(&t.key.id().clone(), Answer::State(&[]));
+        let f = facts(&owner);
+        let facts_fn = || f.clone();
+        let hide = IndexBody::Moderate {
+            action: ModAction::Hide {
+                post: MessageId(freenet_scaffold::util::FastHash(77)),
+            },
+            reason: ModReason::new(ReasonCode::Spam, ""),
+        };
+        let role = IndexBody::GroupCreate {
+            name: "Mods".into(),
+            owners: Default::default(),
+            members: [Principal::Key(Key(bob.verifying_key()))].into(),
+        };
+        // Bob holds nothing: neither is written.
+        t.queue(hide.clone());
+        t.queue(role.clone());
+        t.step(0.0, Some((1, &facts_fn, &bob)), &mut net);
+        assert!(t.state.is_empty());
+        assert_eq!(t.sync_status().refused, 2);
+        // The owner may write both.
+        t.queue(role);
+        t.queue(hide);
+        t.step(1.0, Some((1, &facts_fn, &owner)), &mut net);
+        let kinds: Vec<_> = t.state.records().values().map(|r| r.body.kind()).collect();
+        assert!(kinds.contains(&freetalk_index_core::Kind::Group));
+        assert!(kinds.contains(&freetalk_index_core::Kind::Moderation));
     }
 
     #[test]
