@@ -1305,6 +1305,11 @@ fn add_forum_content(room: &mut CreatedRoom) {
              names it, so this post stays filed under it.",
         ),
     );
+    // Phase 3: your threads in a category that needs approval (the board
+    // index approves one and rejects one; the third waits).
+    let moderated = crate::forum_fixture::add_moderated_threads(
+        &mut w, &owner_sk, &self_sk, &self_sk, &self_sk,
+    );
 
     w.finish();
 
@@ -1312,7 +1317,12 @@ fn add_forum_content(room: &mut CreatedRoom) {
     // deputy. Its categories are all index-only here, so the room's own
     // (Announcements, Development) keep their names; the sample board shows
     // index records overriding room categories.
-    crate::board_index::example::register_example_board(&owner_sk, &deputy_sk);
+    crate::board_index::example::register_example_board(
+        &owner_sk,
+        &deputy_sk,
+        freetalk_index_core::Key(self_sk.verifying_key()),
+        &moderated,
+    );
 
     // FreeTalk's browser-local records for this board: drafts, read marks,
     // a followed category and an action in each feedback state.
@@ -1962,6 +1972,51 @@ mod tests {
     /// The forum example room carries what the forum views need: a nested
     /// owner category, posts inside categories, a reply thread and a reaction,
     /// all in a state that verifies.
+    #[test]
+    fn the_example_forum_board_shows_your_pending_thread_and_a_warning() {
+        use crate::components::forum::queue::Approval;
+        let rooms = create_example_rooms();
+        let room = rooms
+            .map
+            .values()
+            .find(|r| {
+                crate::components::forum::room_records::collect(r)
+                    .reports
+                    .is_empty()
+                    && r.room_state.recent_messages.messages.iter().any(|m| {
+                        m.message
+                            .content
+                            .decode_content()
+                            .and_then(|c| c.as_category().map(|c| c.name == "Introductions"))
+                            .unwrap_or(false)
+                    })
+            })
+            .expect("the forum board has Introductions");
+        let ix = crate::board_index::local_index(&room.owner_vk).expect("its local index");
+        use dioxus::prelude::*;
+        let dom = VirtualDom::new(|| rsx! {});
+        let b = dom.in_scope(ScopeId::ROOT, || {
+            crate::components::forum::board_view(room, Some(&ix))
+        });
+        let state = |t: &str| {
+            b.messages
+                .iter()
+                .find(|m| m.title == t)
+                .and_then(|m| b.queue.approval(&m.id))
+        };
+        assert_eq!(
+            state("Hi, I'm new (waiting for approval)"),
+            Some(Approval::Pending)
+        );
+        assert_eq!(
+            state("Cheap tokens here (rejected)"),
+            Some(Approval::Rejected)
+        );
+        assert_eq!(state("Hello, I build things (approved)"), None);
+        assert!(!b.queue.is_moderator && b.queue.report_epoch.is_some());
+        assert_eq!(b.queue.warnings_for(b.self_id).len(), 1);
+    }
+
     #[test]
     fn example_forum_room_has_categories_posts_and_a_thread() {
         use river_core::room_state::content::DecodedContent;

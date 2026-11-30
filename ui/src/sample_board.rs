@@ -140,6 +140,9 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
     let rita = SigningKey::generate(&mut csprng);
     // A trash moderator whose grant the index revokes (phase 2).
     let trent = SigningKey::generate(&mut csprng);
+    // Suspended (phase 3): banned in River, with an end date in the index
+    // that has not come yet.
+    let eve = SigningKey::generate(&mut csprng);
     let id = |sk: &SigningKey| MemberId::from(&sk.verifying_key());
 
     // Alice is the admin: the owner's member_info names her a deputy.
@@ -164,6 +167,7 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
         (&mallory, &bob, "Mallory Spammer"),
         (&rita, &alice, "Rita Revoked"),
         (&trent, &alice, "Trent Trashman"),
+        (&eve, &alice, "Eve Suspended"),
     ] {
         state.members.members.push(AuthorizedMember::new(
             Member {
@@ -463,43 +467,193 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
             "Click my link for free tokens!!!".to_string(),
         ),
     );
-    let posts = moderation_posts(&mut w, spam);
-    let banned_at = signed_time(w.next_time_ms());
-    w.finish();
-    state.bans.0.push(AuthorizedUserBan::new(
-        UserBan {
-            owner_member_id: owner_id,
-            banned_at,
-            banned_user: id(&mallory),
-        },
-        owner_id,
-        &owner_sk,
-    ));
+    let posts = moderation_posts(&mut w, spam.clone());
 
-    // Canonical form: what cleanup would make of it (Mallory moves to the ban
-    // evidence), so the room contract's validate_state accepts it.
+    // Phase 3. The board index first: reports are sealed to its key epochs.
+    let mut index = freetalk_index_core::fixtures::example_index_with(
+        freetalk_index_core::fixtures::ExampleKeys {
+            owner: owner_sk.clone(),
+            admin: alice.clone(),
+            revoked_admin: rita.clone(),
+            moderator: bob.clone(),
+            helper: carol.clone(),
+        },
+        freetalk_index_core::fixtures::ExampleCategories {
+            general: general.clone(),
+            announcements: announcements.clone(),
+            off_topic: pruned,
+        },
+    );
+    let moderation =
+        freetalk_index_core::fixtures::add_example_moderation(&mut index, &trent, &posts);
+    let dave_key = freetalk_index_core::Key(dave.verifying_key());
+    let epochs = freetalk_index_core::fixtures::add_example_epochs(&mut index, &dave_key);
+    let phase3 = add_phase3_room(
+        &mut w,
+        &index,
+        &epochs,
+        Phase3Keys {
+            owner: &owner_sk,
+            alice: &alice,
+            bob: &bob,
+            carol: &carol,
+            dave: &dave,
+            rita: &rita,
+        },
+        &general,
+        &question,
+        &spam,
+        &posts.outside_scope,
+    );
+    let banned_at = w.next_time_ms();
+    w.finish();
+    // A second apart: the room orders bans by time.
+    for (n, banned) in [&mallory, &eve].into_iter().enumerate() {
+        state.bans.0.push(AuthorizedUserBan::new(
+            UserBan {
+                owner_member_id: owner_id,
+                banned_at: signed_time(banned_at + n as u64 * 1000),
+                banned_user: id(banned),
+            },
+            owner_id,
+            &owner_sk,
+        ));
+    }
+
+    // Canonical form: what cleanup would make of it (the banned members move
+    // to the ban evidence), so the room contract's validate_state accepts it.
     let params = ChatRoomParametersV1 { owner: owner_vk };
     room.room_state = room
         .room_state
         .normalized(&params)
         .expect("the sample board normalizes");
     room.room_state.recent_messages.rebuild_actions_state();
-    let mut index = freetalk_index_core::fixtures::example_index_with(
-        freetalk_index_core::fixtures::ExampleKeys {
-            owner: owner_sk,
-            admin: alice,
-            revoked_admin: rita,
-            moderator: bob,
-            helper: carol,
-        },
-        freetalk_index_core::fixtures::ExampleCategories {
-            general,
-            announcements,
-            off_topic: pruned,
+    let now_secs = now_ms() / 1000;
+    freetalk_index_core::fixtures::add_example_phase3(
+        &mut index,
+        &trent,
+        &freetalk_index_core::fixtures::ExamplePhase3Input {
+            moderated: phase3.threads.category.clone(),
+            moderated_content: crate::forum_fixture::introductions_content(),
+            pending: phase3.threads.pending.clone(),
+            approved: phase3.threads.approved.clone(),
+            rejected: phase3.threads.rejected.clone(),
+            resolved_report: phase3.resolved_report.clone(),
+            resolved_link: Some(moderation.notice),
+            open_report: phase3.open_report.clone(),
+            warned: dave_key,
+            suspended_due: freetalk_index_core::Key(mallory.verifying_key()),
+            due_until: now_secs.saturating_sub(3 * 86_400),
+            suspended_later: freetalk_index_core::Key(eve.verifying_key()),
+            later_until: now_secs + 7 * 86_400,
         },
     );
-    freetalk_index_core::fixtures::add_example_moderation(&mut index, &trent, &posts);
     (room, index)
+}
+
+/// Who writes the sample board's phase 3 room records.
+struct Phase3Keys<'a> {
+    owner: &'a SigningKey,
+    alice: &'a SigningKey,
+    bob: &'a SigningKey,
+    carol: &'a SigningKey,
+    dave: &'a SigningKey,
+    rita: &'a SigningKey,
+}
+
+/// The sample board's phase 3 room records, by what they show.
+struct Phase3Room {
+    threads: crate::forum_fixture::ModeratedThreads,
+    resolved_report: river_core::room_state::message::MessageId,
+    open_report: river_core::room_state::message::MessageId,
+}
+
+/// The room side of phase 3: "Introductions" (moderated in the index) with
+/// a pending, an approved and a rejected thread; four reports (one sealed
+/// to the old epoch, one resolved about a banned member's purged post, one
+/// open, one sealed to an epoch the board ignores, so nobody here opens
+/// it); and a thread whose author hid a reply, with an ignored hide by
+/// someone else.
+#[allow(clippy::too_many_arguments)]
+fn add_phase3_room(
+    w: &mut ForumWriter<'_>,
+    index: &freetalk_index_core::fixtures::ExampleIndex,
+    epochs: &freetalk_index_core::fixtures::ExampleEpochs,
+    k: Phase3Keys<'_>,
+    general: &river_core::room_state::message::MessageId,
+    question: &river_core::room_state::message::MessageId,
+    spam: &river_core::room_state::message::MessageId,
+    outside_scope: &river_core::room_state::message::MessageId,
+) -> Phase3Room {
+    use crate::components::forum::room_records::TopicModAction;
+    use crate::forum_fixture::{add_report, add_topic_mod, epoch_of};
+    use freetalk_index_core::ReasonCode;
+    let threads = crate::forum_fixture::add_moderated_threads(w, k.owner, k.dave, k.carol, k.rita);
+    let old = epoch_of(index, epochs.old_epoch);
+    let new = epoch_of(index, epochs.new_epoch);
+    let stray = epoch_of(index, epochs.unauthorized_epoch);
+    add_report(
+        w,
+        k.dave,
+        old,
+        question,
+        ReasonCode::Duplicate,
+        "Sealed to the old key: asked before in Help.",
+    );
+    let resolved_report = add_report(
+        w,
+        k.carol,
+        new,
+        spam,
+        ReasonCode::Spam,
+        "Token spam from a new member.",
+    );
+    let open_report = add_report(
+        w,
+        k.dave,
+        new,
+        outside_scope,
+        ReasonCode::OffTopic,
+        "This reads like an advertisement.",
+    );
+    add_report(
+        w,
+        k.rita,
+        stray,
+        question,
+        ReasonCode::Other,
+        "Sealed to an epoch the board ignores.",
+    );
+    // A thread whose author hides a reply in it.
+    let ama = w.add(
+        k.alice,
+        titled_reply(
+            general,
+            "Ask me anything (author-moderated)",
+            "I can hide replies in this thread that go off the rails.",
+        ),
+    );
+    let kept = w.add(
+        k.bob,
+        titled_reply(&ama, "", "How did you start with Freenet?"),
+    );
+    let rant = w.add(
+        k.dave,
+        titled_reply(
+            &ama,
+            "",
+            "Off-topic rant about tokens, hidden by the thread's author.",
+        ),
+    );
+    add_topic_mod(w, k.alice, &ama, TopicModAction::OptIn { enabled: true });
+    add_topic_mod(w, k.alice, &ama, TopicModAction::Hide { reply: rant });
+    // Ignored: Dave is not the thread's author.
+    add_topic_mod(w, k.dave, &ama, TopicModAction::Hide { reply: kept });
+    Phase3Room {
+        threads,
+        resolved_report,
+        open_report,
+    }
 }
 
 /// Builds the sample board, registers it local-only, adds it to `ROOMS` and
@@ -716,8 +870,9 @@ mod tests {
             .iter()
             .any(|(id, _)| msgs.reactions(id).is_some_and(|r| r.len() >= 2)));
 
-        // A ban that survives normalization, and a join event.
-        assert_eq!(state.bans.0.len(), 1, "a ban");
+        // Bans that survive normalization (Mallory, and Eve, suspended), and
+        // a join event.
+        assert_eq!(state.bans.0.len(), 2, "two bans");
         let banned = state.bans.0[0].ban.banned_user;
         assert!(
             !state

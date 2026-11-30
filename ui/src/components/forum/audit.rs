@@ -178,6 +178,15 @@ pub fn log_rows(
                     };
                     (Some(text), frontier, ignored, true)
                 }
+                IndexBody::Member { reason, .. } | IndexBody::Resolve { reason, .. } => {
+                    let text = if reason.text.is_empty() {
+                        reason_code_text(&reason.code).to_string()
+                    } else {
+                        format!("{}: {}", reason_code_text(&reason.code), reason.text)
+                    };
+                    let ignored = ix.view.ignored.get(id).map(reason_text);
+                    (Some(text), None, ignored, true)
+                }
                 body => {
                     let frontier = body.frontier().map(|f| {
                         let n = f.entries.len();
@@ -438,7 +447,9 @@ mod tests {
         assert_eq!(close.frontier.as_deref(), Some("2 replies counted"));
         assert_eq!(close.reason.as_deref(), Some("Resolved: Answered"));
         let ignored: Vec<&&LogRow> = moderation.iter().filter(|r| r.ignored.is_some()).collect();
-        assert_eq!(ignored.len(), 4);
+        // Phase 2's four; phase 3's approval, warning, suspension and
+        // resolution by signers without the authority.
+        assert_eq!(ignored.len(), 8);
         let scope = ignored
             .iter()
             .find(|r| r.who == "Carol")
@@ -449,7 +460,9 @@ mod tests {
                 .iter()
                 .filter(|r| r.ignored.as_ref().unwrap().starts_with("Revoked"))
                 .count()
-                == 2
+                == 4,
+            "two of phase 2, and the revoked admin's warning and the revoked \
+             trash moderator's resolution"
         );
         // Newest first: the last record written is the first row.
         assert_eq!(rows[0].id, short(ex.state.topological().last().unwrap()));

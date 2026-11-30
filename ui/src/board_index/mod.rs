@@ -359,8 +359,9 @@ mod tests {
             .unwrap();
         assert_eq!(general.original.name, "General");
         assert_eq!(general.current.name, "General discussion");
-        // Announcements, General, Help, Build problems and Long threads.
-        assert_eq!(facts.categories.len(), 5);
+        // Announcements, General, Help, Build problems, Long threads and
+        // Introductions (phase 3).
+        assert_eq!(facts.categories.len(), 6);
         assert!(room_facts_deputy(&room, &ex.admin.verifying_key()));
         assert!(!room_facts_deputy(&room, &ex.revoked_admin.verifying_key()));
     }
@@ -452,7 +453,102 @@ mod tests {
         assert_eq!(b.notices_in(None).len(), 1, "the purged spam's notice");
         let v = b.moderation.view.as_ref().unwrap();
         let ignored = v.verdicts.values().filter(|r| r.is_err()).count();
-        assert_eq!(ignored, 4, "{:?}", v.verdicts);
+        // Phase 2's four, and phase 3's unauthorized approval.
+        assert_eq!(ignored, 5, "{:?}", v.verdicts);
+    }
+
+    /// Phase 3 on the sample board, as its owner (a moderator) sees it.
+    #[test]
+    fn the_sample_board_shows_phase3() {
+        let (room, ex) = crate::sample_board::build_sample_board_and_index();
+        let ix = BoardIndex::new(room.owner_vk, ex.state.clone(), Source::Local);
+        let dom = VirtualDom::new(|| rsx! {});
+        let b = dom.in_scope(ScopeId::ROOT, || {
+            crate::components::forum::board_view(&room, Some(&ix))
+        });
+        let q = &b.queue;
+        assert!(q.is_moderator);
+        assert!(q.report_epoch.is_some(), "a member can report");
+        let shown = |t: &str| b.messages.iter().any(|m| m.title == t);
+        // Approval: the approved thread shows, the others wait in the queue.
+        assert!(shown("Hello, I build things (approved)"));
+        assert!(!shown("Hi, I'm new (waiting for approval)"));
+        assert!(!shown("Cheap tokens here (rejected)"));
+        assert_eq!(q.pending.len(), 1);
+        assert_eq!(q.pending[0].title, "Hi, I'm new (waiting for approval)");
+        assert_eq!(q.rejected.len(), 1);
+        assert!(q.own.is_empty(), "none of them is yours");
+        // Reports: three open with this key, one sealed to an ignored epoch.
+        assert_eq!(q.reports.len(), 4);
+        let opened: Vec<_> = q.reports.iter().filter_map(|r| r.body.as_ref()).collect();
+        assert_eq!(opened.len(), 3, "{:?}", q.reports);
+        assert!(opened
+            .iter()
+            .any(|r| r.text.starts_with("Sealed to the old key")));
+        let resolved: Vec<_> = q.reports.iter().filter(|r| !r.is_open()).collect();
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(
+            resolved[0].resolution.as_ref().unwrap().action,
+            freetalk_index_core::ReportAction::Banned
+        );
+        assert_eq!(q.open_reports(), 3);
+        // The helper, removed from the moderators, opens the old report only.
+        let hers = freetalk_index_core::seal::Keyring::open(&ex.state, &ix.view, &ex.helper);
+        let records = crate::components::forum::room_records::collect(&room);
+        let readable = records
+            .reports
+            .iter()
+            .filter(|r| {
+                hers.get(&r.content.epoch)
+                    .and_then(|k| r.content.open(k))
+                    .is_some()
+            })
+            .count();
+        assert_eq!(readable, 1, "only the one sealed before her removal");
+        // A warning, and two suspensions: one due for lift, one not.
+        assert_eq!(q.warnings.len(), 1);
+        assert_eq!(q.warnings[0].member_name, "Dave Newcomer");
+        assert_eq!(q.suspensions.len(), 2);
+        let now = chrono::Utc::now().timestamp() as u64;
+        assert_eq!(q.suspensions.iter().filter(|s| s.due(now)).count(), 1);
+        assert!(q.suspensions.iter().all(|s| s.banned));
+        // The thread author hid one reply; Dave's hide of Bob's is ignored.
+        let ama = b
+            .messages
+            .iter()
+            .find(|m| m.title == "Ask me anything (author-moderated)")
+            .unwrap();
+        assert!(q.author_moderated.contains(&ama.id));
+        assert_eq!(q.author_hidden[&ama.id].len(), 1);
+        assert!(q.author_hidden[&ama.id][0]
+            .text
+            .starts_with("Off-topic rant"));
+        assert_eq!(b.replies_to(&ama.id).len(), 1, "Bob's reply stays");
+        // River's views skip the records.
+        assert!(room.room_state.recent_messages.messages.iter().any(|m| {
+            crate::components::forum::room_records::is_freetalk_record(&m.message.content)
+        }));
+    }
+
+    /// A member who is not a moderator sees none of the reports, and their
+    /// own threads in a moderated category with their state.
+    #[test]
+    fn a_member_sees_their_own_pending_thread_and_no_reports() {
+        let (mut room, ex) = crate::sample_board::build_sample_board_and_index();
+        let ix = BoardIndex::new(room.owner_vk, ex.state.clone(), Source::Local);
+        // Look through Carol's eyes (she wrote the approved thread).
+        room.self_sk = Some(ex.helper.clone());
+        room.self_vk = Some(ex.helper.verifying_key());
+        let dom = VirtualDom::new(|| rsx! {});
+        let b = dom.in_scope(ScopeId::ROOT, || {
+            crate::components::forum::board_view(&room, Some(&ix))
+        });
+        assert!(!b.queue.is_moderator);
+        assert!(b.queue.reports.is_empty() && b.queue.pending.is_empty());
+        assert!(b
+            .messages
+            .iter()
+            .any(|m| m.title == "Hello, I build things (approved)"));
     }
 
     #[test]

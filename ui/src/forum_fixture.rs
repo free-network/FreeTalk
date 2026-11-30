@@ -363,3 +363,130 @@ pub fn add_moderation_threads(
         purged_category: None,
     }
 }
+
+/// The moderated category the phase 3 examples file threads in.
+pub fn introductions_content() -> CategoryContentV1 {
+    CategoryContentV1::new(
+        "Introductions".to_string(),
+        Some("Say hello. New threads wait for a moderator's approval.".to_string()),
+        "#14b8a6".to_string(),
+    )
+    .with_icon(Some("\u{1F44B}".to_string()))
+}
+
+/// The room side of the phase 3 example's approval queue.
+pub struct ModeratedThreads {
+    pub category: MessageId,
+    pub pending: MessageId,
+    pub approved: MessageId,
+    pub rejected: MessageId,
+}
+
+/// "Introductions" (by `owner`), with a thread that waits, one a moderator
+/// approves and one a moderator rejects (the board index's records,
+/// `fixtures::add_example_phase3`, decide which is which).
+pub fn add_moderated_threads(
+    w: &mut ForumWriter<'_>,
+    owner: &SigningKey,
+    pending_author: &SigningKey,
+    approved_author: &SigningKey,
+    rejected_author: &SigningKey,
+) -> ModeratedThreads {
+    let category = w.add(owner, RoomMessageBody::category(introductions_content()));
+    let approved = w.add(
+        approved_author,
+        titled_reply(
+            &category,
+            "Hello, I build things (approved)",
+            "A moderator approved this introduction, so everyone sees it.",
+        ),
+    );
+    let rejected = w.add(
+        rejected_author,
+        titled_reply(
+            &category,
+            "Cheap tokens here (rejected)",
+            "A moderator rejected this: only its author sees it.",
+        ),
+    );
+    let pending = w.add(
+        pending_author,
+        titled_reply(
+            &category,
+            "Hi, I'm new (waiting for approval)",
+            "Nobody approved this yet: only its author and the moderators see it.",
+        ),
+    );
+    ModeratedThreads {
+        category,
+        pending,
+        approved,
+        rejected,
+    }
+}
+
+/// A report of `target` by `reporter`, sealed to the epoch `epoch`.
+pub fn add_report(
+    w: &mut ForumWriter<'_>,
+    reporter: &SigningKey,
+    epoch: (freetalk_index_core::RecordId, [u8; 32]),
+    target: &MessageId,
+    code: freetalk_index_core::ReasonCode,
+    text: &str,
+) -> MessageId {
+    use crate::components::forum::room_records::{
+        ReportBodyV1, ReportContentV1, CONTENT_TYPE_REPORT, RECORD_VERSION,
+    };
+    let content = ReportContentV1::seal(
+        epoch.0,
+        &epoch.1,
+        reporter,
+        &ReportBodyV1 {
+            target: target.clone(),
+            code,
+            text: text.to_string(),
+        },
+    );
+    w.add(
+        reporter,
+        RoomMessageBody::public_raw(CONTENT_TYPE_REPORT, RECORD_VERSION, content.encode()),
+    )
+}
+
+/// A thread author's moderation record (or anyone's, for an ignored one).
+pub fn add_topic_mod(
+    w: &mut ForumWriter<'_>,
+    author: &SigningKey,
+    topic: &MessageId,
+    action: crate::components::forum::room_records::TopicModAction,
+) -> MessageId {
+    use crate::components::forum::room_records::{
+        TopicModContentV1, CONTENT_TYPE_TOPIC_MOD, RECORD_VERSION,
+    };
+    let content = TopicModContentV1 {
+        topic: topic.clone(),
+        action,
+    };
+    w.add(
+        author,
+        RoomMessageBody::public_raw(CONTENT_TYPE_TOPIC_MOD, RECORD_VERSION, content.encode()),
+    )
+}
+
+/// The epoch `id` of `ex`'s index and its public key.
+pub fn epoch_of(
+    ex: &freetalk_index_core::fixtures::ExampleIndex,
+    id: freetalk_index_core::RecordId,
+) -> (freetalk_index_core::RecordId, [u8; 32]) {
+    match ex.state.records().get(&id).map(|r| &r.body) {
+        Some(freetalk_index_core::IndexBody::KeyEpoch { public, .. }) => (
+            id,
+            public
+                .0
+                .as_slice()
+                .try_into()
+                .expect("a 32-byte public key"),
+        ),
+        _ => panic!("not a key epoch"),
+    }
+}

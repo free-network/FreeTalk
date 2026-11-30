@@ -42,22 +42,59 @@ pub fn register(keys: ExampleKeys, general: MessageId, announcements: MessageId)
 /// owner and admin; the other roles use the fixture's fixed keys (they are
 /// not members of the room, so the Index panel shows their keys). The
 /// categories keep the fixture's ids, so all of them are index-only there.
+/// Phase 3: the moderators' key epochs (so you can report), "Introductions"
+/// moderated with your own pending, approved and rejected threads, and a
+/// warning addressed to you (`me`).
 #[cfg(feature = "example-data")]
 pub fn register_example_board(
     owner: &ed25519_dalek::SigningKey,
     deputy: &ed25519_dalek::SigningKey,
+    me: freetalk_index_core::Key,
+    threads: &crate::forum_fixture::ModeratedThreads,
 ) -> ExampleIndex {
+    use freetalk_index_core::fixtures::*;
     let fixed = ExampleKeys::fixed();
     let ids = ExampleCategories::fixed();
-    register(
+    let mut ex = example_index_with(
         ExampleKeys {
             owner: owner.clone(),
             admin: deputy.clone(),
             ..fixed
         },
-        ids.general,
-        ids.announcements,
-    )
+        ExampleCategories {
+            general: ids.general,
+            announcements: ids.announcements,
+            off_topic: pruned_category_id(),
+        },
+    );
+    let trash = example_trash_moderator();
+    let rec = add_example_moderation(&mut ex, &trash, &ExamplePosts::fixed());
+    add_example_epochs(&mut ex, &me);
+    let now = crate::forum_fixture::now_ms() / 1000;
+    let other = |b: u8| {
+        freetalk_index_core::Key(ed25519_dalek::SigningKey::from_bytes(&[b; 32]).verifying_key())
+    };
+    add_example_phase3(
+        &mut ex,
+        &trash,
+        &ExamplePhase3Input {
+            moderated: threads.category.clone(),
+            moderated_content: crate::forum_fixture::introductions_content(),
+            pending: threads.pending.clone(),
+            approved: threads.approved.clone(),
+            rejected: threads.rejected.clone(),
+            resolved_report: MessageId(freenet_scaffold::util::FastHash(4_301)),
+            resolved_link: Some(rec.notice),
+            open_report: MessageId(freenet_scaffold::util::FastHash(4_302)),
+            warned: me,
+            suspended_due: other(0xB1),
+            due_until: now.saturating_sub(86_400),
+            suspended_later: other(0xB2),
+            later_until: now + 7 * 86_400,
+        },
+    );
+    super::set_local(ex.owner.verifying_key(), ex.state.clone());
+    ex
 }
 
 /// [`register`], plus the example moderation (phase 2) on `posts`, signed by
