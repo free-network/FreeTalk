@@ -744,3 +744,64 @@ fn random_histories_cover_effects_and_ignores() {
     assert!(revoked > 0, "no revoked record");
     assert!(!v.places.is_empty() && !v.titles.is_empty());
 }
+
+/// The example moderation (sample board, example data) shows every state:
+/// each action takes effect, the concurrent moves resolve by record id, and
+/// the four ignored records are ignored for the reasons they illustrate.
+#[test]
+fn the_example_moderation_shows_every_state() {
+    use freetalk_index_core::fixtures::*;
+    let mut ex = example_index();
+    let posts = ExamplePosts::fixed();
+    let rec = add_example_moderation(&mut ex, &example_trash_moderator(), &posts);
+    let ov = ex.owner.verifying_key();
+    let (authority, v) = ex.state.materialize_board(&ov, &example_board_posts());
+    assert_eq!(authority, ex.state.materialize(&ov));
+    for ok in [
+        rec.pin,
+        rec.announce,
+        rec.close,
+        rec.reopen,
+        rec.move_by_owner,
+        rec.move_by_admin,
+        rec.merge,
+        rec.retitle,
+        rec.split,
+        rec.hide,
+        rec.restore,
+        rec.trash,
+        rec.notice,
+    ] {
+        assert_eq!(v.verdicts[&ok], Ok(()), "{ok:?}");
+    }
+    assert_eq!(
+        v.verdicts[&rec.unauthorized],
+        Err(Reason::MissingPower(Power::ManageTrash))
+    );
+    assert_eq!(v.verdicts[&rec.revoked_later], Err(Reason::Revoked));
+    assert_eq!(v.verdicts[&rec.revoked_admin_later], Err(Reason::Revoked));
+    assert_eq!(
+        v.verdicts[&rec.out_of_scope],
+        Err(Reason::MissingPower(Power::HidePosts))
+    );
+    assert_eq!(v.pinned.keys().collect::<Vec<_>>(), [&posts.pinned]);
+    assert_eq!(v.announced.keys().collect::<Vec<_>>(), [&posts.announced]);
+    assert_eq!(v.closed[&posts.closed].1, posts.closed_frontier);
+    assert!(!v.closed.contains_key(&posts.reopened));
+    let winner = rec.move_by_owner.max(rec.move_by_admin);
+    assert_eq!(v.places[&posts.moving].0, winner);
+    assert_eq!(
+        v.places[&posts.merged].1,
+        Place::Reply(posts.merge_target.clone())
+    );
+    assert_eq!(v.titles[&posts.merge_target].1, "Build tips (merged)");
+    assert_eq!(v.titles[&posts.split_reply].1, "A tangent (split off)");
+    assert!(
+        v.hidden.is_empty(),
+        "restored, and the ignored hides do nothing"
+    );
+    assert_eq!(v.trashed.keys().collect::<Vec<_>>(), [&posts.trashed]);
+    assert!(v.notices.contains_key(&posts.purged));
+    // The revocation left the trash moderator without a grant.
+    assert!(!authority.grants.contains_key(&rec.trash_grant));
+}
