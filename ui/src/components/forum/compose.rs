@@ -33,6 +33,8 @@ pub fn ComposeModal() -> Element {
     let mut show_emoji = use_signal(|| false);
     // Why the last Send failed; cleared on the next attempt.
     let mut error = use_signal(|| None::<String>);
+    // The body textarea, for the title field's Enter.
+    let mut body_el = use_signal(|| None::<std::rc::Rc<MountedData>>);
     let route = use_route::<super::routes::Route>();
 
     crate::util::signal_guard::anchor();
@@ -71,6 +73,15 @@ pub fn ComposeModal() -> Element {
     };
     let heading = match &target_msg {
         Some(m) if m.is_category() => format!("New post in {}", m.title),
+        // A reply to a post (whose parent is a category or none) vs. to a reply.
+        Some(m)
+            if m.parent
+                .as_ref()
+                .and_then(|p| board.find(p))
+                .is_none_or(|p| p.is_category()) =>
+        {
+            "Reply to Post".to_string()
+        }
         Some(m) => format!("Reply to {}", m.author_name),
         None => "New post".to_string(),
     };
@@ -161,6 +172,19 @@ pub fn ComposeModal() -> Element {
                             maxlength: max_title as i64,
                             value: "{title}",
                             oninput: move |e| title.set(e.value().replace(['\n', '\r'], "")),
+                            // Enter moves on to the body; Escape closes.
+                            onkeydown: move |e: KeyboardEvent| {
+                                if e.key() == Key::Enter {
+                                    e.prevent_default();
+                                    if let Some(el) = body_el.peek().clone() {
+                                        crate::util::safe_spawn_local(async move {
+                                            let _ = el.set_focus(true).await;
+                                        });
+                                    }
+                                } else if e.key() == Key::Escape {
+                                    close();
+                                }
+                            },
                         }
                     }
                     div { class: "space-y-1",
@@ -197,6 +221,7 @@ pub fn ComposeModal() -> Element {
                                 placeholder: "Type your post... (Markdown supported)",
                                 rows: "6",
                                 value: "{text}",
+                                onmounted: move |cx| body_el.set(Some(cx.data())),
                                 oninput: move |e| text.set(e.value()),
                                 onkeydown: move |e| {
                                     if e.key() == Key::Enter && (e.modifiers().ctrl() || e.modifiers().meta()) {
@@ -216,7 +241,7 @@ pub fn ComposeModal() -> Element {
                         e.prevent_default();
                         send2();
                     },
-                    span { class: "text-xs text-text-muted", "Ctrl+Enter to send" }
+                    span { class: "text-xs text-text-muted", "Press Ctrl+Enter to send" }
                     div { class: "flex gap-3",
                         button {
                             "data-testid": "compose-cancel-button",
@@ -230,7 +255,7 @@ pub fn ComposeModal() -> Element {
                             r#type: "submit",
                             class: "px-5 py-2 bg-accent hover:bg-accent-hover text-white rounded-lg disabled:opacity-50",
                             disabled: invalid,
-                            "Send"
+                            "Send Post"
                         }
                     }
                 }
