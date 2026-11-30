@@ -257,7 +257,7 @@ pub fn MessageCard(
                     }
                     if picker_open() {
                         div {
-                            class: "absolute left-0 top-full mt-1 p-1 bg-panel rounded shadow border border-border z-50 grid grid-cols-4 gap-1",
+                            class: "absolute left-0 top-full mt-1 p-2 bg-panel rounded-lg shadow-lg border border-border z-50 grid grid-cols-4 gap-1 w-max",
                             onclick: move |e| e.stop_propagation(),
                             for emoji in FREQUENT_EMOJIS.iter() {
                                 {
@@ -268,7 +268,7 @@ pub fn MessageCard(
                                         button {
                                             key: "{emoji}",
                                             "data-testid": "forum-react-option-{emoji}",
-                                            class: "p-1 rounded hover:bg-surface text-lg",
+                                            class: "w-10 h-10 flex items-center justify-center rounded-lg hover:bg-surface text-xl leading-none",
                                             onclick: move |_| {
                                                 super::toggle_reaction(&board, target.clone(), e.clone());
                                                 picker_open.set(false);
