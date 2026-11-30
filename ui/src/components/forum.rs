@@ -269,11 +269,11 @@ pub fn board_view(room: &RoomData) -> BoardView {
             let now = Utc::now();
             let time = crate::util::utc_datetime(msg.message.time).min(now);
             Some(ForumMessage {
+                // Only an edit `edited_category` applies counts: anyone can
+                // send a category edit, but readers ignore unauthorized ones.
                 edited: messages_state.is_edited(&id)
-                    || messages_state
-                        .actions_state
-                        .category_edits
-                        .contains_key(&id),
+                    || (category.is_some()
+                        && messages_state.edited_category(&id, &admins).is_some()),
                 reactions: messages_state.reactions(&id).cloned().unwrap_or_default(),
                 id,
                 author_id: author,
