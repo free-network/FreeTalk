@@ -145,7 +145,11 @@ fn main() {
     }
 
     // FreeTalk routes live in the URL fragment (`#/board/...`): the gateway
-    // serves the app from one path inside a sandboxed iframe.
+    // serves the app from one path inside a sandboxed iframe. The fragment
+    // also carries River's processed-invitation list; read it before the
+    // router can replace it (`seed_processed_cache`).
+    #[cfg(target_arch = "wasm32")]
+    crate::components::room_list::receive_invitation_modal::seed_processed_cache();
     #[cfg(target_arch = "wasm32")]
     LaunchBuilder::new()
         .with_cfg(

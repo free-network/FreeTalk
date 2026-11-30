@@ -67,6 +67,12 @@ const PROCESSED_HASH_PREFIX: &str = "#river-processed=";
 /// roughly 1.1 KB, well under the 8 KiB shell-bridge slice and any
 /// reasonable browser URL limit.
 const MAX_PROCESSED_INVITATIONS: usize = 32;
+/// localStorage mirror of the processed list, for unframed pages only
+/// (`dx serve`, non-sandboxed hosts). There the forum's hash router owns the
+/// fragment, so the first navigation replaces `#river-processed=...` with a
+/// route and a reload would forget the list. In the gateway iframe
+/// localStorage throws and this is never read or written (`storage_get`).
+const PROCESSED_STORAGE_KEY: &str = "river_processed_invitations";
 
 /// Cross-component request to surface a [`ReceiveInvitationModal`] for an
 /// invitation that did NOT arrive via the URL bar — currently used by the
@@ -488,6 +494,19 @@ fn invitation_fingerprint(encoded: &str) -> String {
 /// initialised from the iframe's URL hash on first call. See
 /// `PROCESSED_CACHE` for why an in-memory mirror is required for
 /// read-after-write consistency.
+/// Seed `PROCESSED_CACHE` now, from the URL the page loaded with. Called from
+/// `main` before the app launches: the forum's hash router rewrites the
+/// fragment with `#/board/...` routes as soon as it navigates, and a seed
+/// read after that finds no list. In the gateway that seeded an empty list,
+/// so the next mark (or a generation-watch reload) replaced the top-level
+/// `#river-processed=...` with a shorter one or a route, and an invitation
+/// accepted earlier re-prompted on reload from its `?invitation=` URL, which
+/// the sandboxed iframe cannot strip.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn seed_processed_cache() {
+    let _ = read_processed_list();
+}
+
 fn read_processed_list() -> Vec<String> {
     PROCESSED_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
@@ -507,10 +526,11 @@ fn read_processed_from_window_hash() -> Vec<String> {
     let Some(window) = web_sys::window() else {
         return Vec::new();
     };
-    let Ok(hash) = window.location().hash() else {
-        return Vec::new();
-    };
-    parse_processed_hash(&hash)
+    let hash = window.location().hash().unwrap_or_default();
+    merge_processed(
+        parse_processed_hash(&hash),
+        storage_get(PROCESSED_STORAGE_KEY).as_deref(),
+    )
 }
 
 /// Native fallback used by the host-runnable unit tests. `web_sys::window()`
@@ -519,6 +539,21 @@ fn read_processed_from_window_hash() -> Vec<String> {
 #[cfg(not(target_arch = "wasm32"))]
 fn read_processed_from_window_hash() -> Vec<String> {
     Vec::new()
+}
+
+/// The URL hash's list followed by any fingerprints only the unframed
+/// localStorage mirror has, deduplicated and capped like
+/// [`append_fingerprint`] (newest kept).
+fn merge_processed(mut list: Vec<String>, stored: Option<&str>) -> Vec<String> {
+    for fp in stored.unwrap_or_default().split(',') {
+        if !fp.is_empty() && !list.iter().any(|f| f == fp) {
+            list.push(fp.to_string());
+        }
+    }
+    if list.len() > MAX_PROCESSED_INVITATIONS {
+        list.drain(..list.len() - MAX_PROCESSED_INVITATIONS);
+    }
+    list
 }
 
 /// Pure helper for parsing the hash. Extracted so the hash format is
@@ -576,7 +611,9 @@ fn persist_processed_list(list: &[String]) {
         _ => {
             // No parent window: probably running in a standalone dx-serve dev
             // server, not inside the gateway shell. Mutate our own hash
-            // directly so behaviour is consistent across deployments.
+            // directly so behaviour is consistent across deployments, and
+            // keep the localStorage mirror the hash router cannot clobber.
+            storage_set(PROCESSED_STORAGE_KEY, &list.join(","));
             let _ = window.location().set_hash(&build_processed_hash(list));
             return;
         }
@@ -586,6 +623,7 @@ fn persist_processed_list(list: &[String]) {
     // window. If parent === self we have no shell to talk to and fall back
     // to the dx-serve path.
     if parent == window {
+        storage_set(PROCESSED_STORAGE_KEY, &list.join(","));
         let _ = window.location().set_hash(&build_processed_hash(list));
         return;
     }
@@ -2320,6 +2358,23 @@ mod tests {
         let hash = build_processed_hash(&original);
         assert!(hash.starts_with(PROCESSED_HASH_PREFIX));
         assert_eq!(parse_processed_hash(&hash), original);
+    }
+
+    #[test]
+    fn merge_keeps_hash_order_adds_stored_and_caps() {
+        let hash = vec!["a".to_string(), "b".to_string()];
+        assert_eq!(merge_processed(hash.clone(), None), hash);
+        assert_eq!(
+            merge_processed(hash, Some("b,c,,")),
+            vec!["a".to_string(), "b".to_string(), "c".to_string()]
+        );
+        let many: Vec<String> = (0..MAX_PROCESSED_INVITATIONS)
+            .map(|i| i.to_string())
+            .collect();
+        let merged = merge_processed(many, Some("new"));
+        assert_eq!(merged.len(), MAX_PROCESSED_INVITATIONS);
+        assert_eq!(merged.last().map(String::as_str), Some("new"));
+        assert_eq!(merged[0], "1");
     }
 
     #[test]
