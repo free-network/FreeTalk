@@ -795,6 +795,9 @@ pub fn MessageCard(
                         "delete"
                     }
                 }
+                if style == CardStyle::Reply {
+                    super::moderate::ModerateMenu { board: board.clone(), post: msg.clone(), thread: false }
+                }
             }
         }
     };

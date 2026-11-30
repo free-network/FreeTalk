@@ -175,6 +175,9 @@ pub fn AdminView() -> Element {
                     }
                 }
                 super::category_admin::CategoryLayoutEditor {}
+                super::roles::RolesEditor {}
+                super::audit::RemovedPosts {}
+                super::audit::ModerationLog {}
                 super::index_panel::IndexPanel {}
             }
         }

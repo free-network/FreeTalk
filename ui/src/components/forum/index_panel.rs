@@ -14,11 +14,11 @@ use river_core::room_state::member::MemberId;
 use river_core::room_state::message::MessageId;
 
 /// Hex of the first bytes of a record id (what `RecordId`'s `Debug` prints).
-fn short(id: &RecordId) -> String {
+pub fn short(id: &RecordId) -> String {
     format!("{id:?}")
 }
 
-fn key_short(k: &Key) -> String {
+pub fn key_short(k: &Key) -> String {
     bs58::encode(k.0.as_bytes()).into_string()[..8].to_string()
 }
 
@@ -29,12 +29,14 @@ pub fn reason_text(r: &Reason) -> String {
         Reason::Revoked => {
             "Revoked: written outside the frontier of the signer's revocation (backdated)".into()
         }
-        Reason::UnknownTarget => "Names a group or grant that is not in its past".into(),
+        Reason::UnknownTarget => {
+            "Names a group, grant, post or category that is not there (or not in its past)".into()
+        }
         Reason::BadFrontier => "Malformed revocation frontier".into(),
     }
 }
 
-fn power_text(p: &Power) -> &'static str {
+pub fn power_text(p: &Power) -> &'static str {
     match p {
         Power::EditPosts => "edit posts",
         Power::HidePosts => "hide posts",
@@ -95,50 +97,10 @@ pub fn panel_rows(ix: &BoardIndex, names: &HashMap<[u8; 32], String>) -> PanelRo
             .map(|c| c.name.clone())
             .unwrap_or_else(|| format!("category {}", crate::components::forum::id_string(c)))
     };
-    let describe = |body: &IndexBody| match body {
-        IndexBody::AdminAdd { key } => format!("Add admin {}", who(key)),
-        IndexBody::AdminRemove { key, .. } => format!("Remove admin {}", who(key)),
-        IndexBody::GroupCreate { name, .. } => format!("Create group {name}"),
-        IndexBody::GroupAdd {
-            group,
-            principal: p,
-            ..
-        } => {
-            format!("Add {} to {}", principal(p), group_name(group))
-        }
-        IndexBody::GroupRemove {
-            group,
-            principal: p,
-            ..
-        } => {
-            format!("Remove {} from {}", principal(p), group_name(group))
-        }
-        IndexBody::Grant { principal: p, .. } => format!("Grant to {}", principal(p)),
-        IndexBody::GrantRevoke { grant, .. } => format!("Revoke grant {}", short(grant)),
-        IndexBody::Category {
-            content: Some(c),
-            layout: Some(l),
-            ..
-        } if l.is_group => format!("Group \u{201C}{}\u{201D}", c.name),
-        IndexBody::Category {
-            content: Some(c),
-            layout,
-            ..
-        } => match layout {
-            Some(l) if !l.is_empty() => {
-                format!("Category \u{201C}{}\u{201D} with its place", c.name)
-            }
-            _ => format!("Category \u{201C}{}\u{201D}", c.name),
-        },
-        IndexBody::Category {
-            category,
-            content: None,
-            ..
-        } => {
-            format!("Retire {}", category_name(category))
-        }
-        IndexBody::FrontierPage { .. } => "Frontier page".to_string(),
-        IndexBody::Moderate { .. } => "Moderation record".to_string(),
+    let describe = |body: &IndexBody| {
+        describe_record(ix, names, body, &|p: &MessageId| {
+            format!("post {}", crate::components::forum::id_string(p))
+        })
     };
     let record = |id: &RecordId| ix.state.records().get(id);
     PanelRows {
@@ -232,6 +194,90 @@ pub fn panel_rows(ix: &BoardIndex, names: &HashMap<[u8; 32], String>) -> PanelRo
                 (short(id), what, reason_text(reason))
             })
             .collect(),
+    }
+}
+
+/// One line saying what a record does, for the panel and the moderation log
+/// (`audit.rs`). `post` names a room post.
+pub fn describe_record(
+    ix: &BoardIndex,
+    names: &HashMap<[u8; 32], String>,
+    body: &IndexBody,
+    post: &dyn Fn(&MessageId) -> String,
+) -> String {
+    let view = &ix.view;
+    let who = |k: &Key| {
+        names
+            .get(k.0.as_bytes())
+            .cloned()
+            .unwrap_or_else(|| format!("key {}", key_short(k)))
+    };
+    let group_name = |g: &RecordId| {
+        view.groups
+            .get(g)
+            .map(|v| format!("group {}", v.name))
+            .unwrap_or_else(|| format!("group {}", short(g)))
+    };
+    let principal = |p: &Principal| match p {
+        Principal::Key(k) => who(k),
+        Principal::Group(g) => group_name(g),
+    };
+    let category_name = |c: &MessageId| {
+        view.categories
+            .get(c)
+            .and_then(|v| v.content.as_ref())
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| format!("category {}", crate::components::forum::id_string(c)))
+    };
+    match body {
+        IndexBody::AdminAdd { key } => format!("Add admin {}", who(key)),
+        IndexBody::AdminRemove { key, .. } => format!("Remove admin {}", who(key)),
+        IndexBody::GroupCreate { name, .. } => format!("Create group {name}"),
+        IndexBody::GroupAdd {
+            group,
+            principal: p,
+            ..
+        } => {
+            format!("Add {} to {}", principal(p), group_name(group))
+        }
+        IndexBody::GroupRemove {
+            group,
+            principal: p,
+            ..
+        } => {
+            format!("Remove {} from {}", principal(p), group_name(group))
+        }
+        IndexBody::Grant { principal: p, .. } => format!("Grant to {}", principal(p)),
+        IndexBody::GrantRevoke { grant, .. } => format!("Revoke grant {}", short(grant)),
+        IndexBody::Category {
+            content: Some(c),
+            layout: Some(l),
+            ..
+        } if l.is_group => format!("Group \u{201C}{}\u{201D}", c.name),
+        IndexBody::Category {
+            content: Some(c),
+            layout,
+            ..
+        } => match layout {
+            Some(l) if !l.is_empty() => {
+                format!("Category \u{201C}{}\u{201D} with its place", c.name)
+            }
+            _ => format!("Category \u{201C}{}\u{201D}", c.name),
+        },
+        IndexBody::Category {
+            category,
+            content: None,
+            ..
+        } => {
+            format!("Retire {}", category_name(category))
+        }
+        IndexBody::FrontierPage { .. } => "Frontier page".to_string(),
+        IndexBody::Moderate { action, .. } => {
+            super::audit::action_text(action, post, &|c: &Option<MessageId>| match c {
+                Some(c) => category_name(c),
+                None => "the board root".to_string(),
+            })
+        }
     }
 }
 

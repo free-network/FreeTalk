@@ -334,6 +334,12 @@ pub fn ThreadRow(
             },
             div { class: "flex-1 min-w-0",
                 div { class: "flex items-center gap-2 min-w-0",
+                    if board.is_pinned(&post.id) {
+                        span { "data-testid": "forum-thread-pin-badge", title: "Pinned", "📌" }
+                    }
+                    if board.is_closed(&post.id) {
+                        span { "data-testid": "forum-thread-closed-badge", title: "Closed", "🔒" }
+                    }
                     span { "data-testid": "forum-thread-title", class: "font-medium text-text truncate", "{title}" }
                     if post.edited {
                         span { class: "text-xs text-text-muted", "(edited)" }

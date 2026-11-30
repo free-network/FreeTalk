@@ -12,6 +12,7 @@
 
 pub mod about;
 pub mod admin_view;
+pub mod audit;
 pub mod board_list;
 pub mod category;
 pub mod category_admin;
@@ -28,12 +29,15 @@ pub mod local_examples;
 pub mod markdown_toolbar;
 pub mod members_view;
 pub mod message_card;
+pub mod moderate;
+pub mod moderation;
 pub mod notify;
 pub mod permalink;
 pub mod posts_view;
 pub mod public_board;
 pub mod quote;
 pub mod render;
+pub mod roles;
 pub mod routes;
 pub mod search;
 pub mod store;
@@ -170,6 +174,10 @@ pub struct BoardView {
     pub groups: Vec<BoardGroup>,
     /// Categories' layout from the board index: group and order
     pub layouts: HashMap<MessageId, CategoryLayout>,
+    /// What the board index's moderation records do (phase 2): pinned,
+    /// announced and closed threads, hidden and trashed posts, purge
+    /// notices (`moderation.rs`)
+    pub moderation: moderation::BoardModeration,
 }
 
 /// A home-page group: a heading over the top-level categories that name it
@@ -296,8 +304,41 @@ impl BoardView {
             .filter(|m| !m.is_category() && self.is_under(m.parent.as_ref(), category))
             .cloned()
             .collect();
+        // Pinned threads first (phase 2), then newest first.
+        v.sort_by_key(|m| (!self.is_pinned(&m.id), std::cmp::Reverse(m.time)));
+        v
+    }
+
+    /// A thread pinned by the board index's moderation.
+    pub fn is_pinned(&self, id: &MessageId) -> bool {
+        self.moderation.pinned.contains(id)
+    }
+
+    /// A thread closed by the board index's moderation: no new replies.
+    pub fn is_closed(&self, id: &MessageId) -> bool {
+        self.moderation.closed.contains(id)
+    }
+
+    /// Announced threads (shown above every list), newest first.
+    pub fn announcements(&self) -> Vec<ForumMessage> {
+        let mut v: Vec<ForumMessage> = self
+            .moderation
+            .announced
+            .iter()
+            .filter_map(|id| self.find(id).cloned())
+            .collect();
         v.sort_by_key(|m| std::cmp::Reverse(m.time));
         v
+    }
+
+    /// Purge notices shown under `category` (`None`: the root).
+    pub fn notices_in(&self, category: Option<&MessageId>) -> Vec<moderation::PurgeNotice> {
+        self.moderation
+            .notices
+            .iter()
+            .filter(|n| self.is_under(n.category.as_ref(), category))
+            .cloned()
+            .collect()
     }
 
     /// Replies (oldest first) to `id`.
@@ -481,6 +522,14 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
         None => (Vec::new(), HashMap::new()),
     };
     break_category_cycles(&mut messages);
+    let moderation = match index {
+        Some(index) => {
+            let posts = moderation::board_posts(&messages);
+            let view = crate::board_index::moderation_for(index, &posts);
+            moderation::apply(&mut messages, view)
+        }
+        None => moderation::BoardModeration::default(),
+    };
     for m in &mut messages {
         for who in m.reactions.values_mut() {
             who.sort();
@@ -511,6 +560,7 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
         name: room.display_name(),
         groups,
         layouts,
+        moderation,
     }
 }
 
@@ -1168,6 +1218,7 @@ pub(crate) mod tests {
             name: "Board".into(),
             groups: Vec::new(),
             layouts: HashMap::new(),
+            moderation: Default::default(),
         }
     }
 

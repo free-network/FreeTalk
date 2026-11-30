@@ -106,7 +106,7 @@ fn parse_order(s: &str) -> Result<Option<i32>, String> {
 /// Hands `body` to the board index for `board`, signed with this device's
 /// key for the board. A synced board's write joins the feedback layer like
 /// a category edit's.
-fn write(board: &BoardView, body: IndexBody) -> Result<(), String> {
+pub(super) fn write(board: &BoardView, body: IndexBody) -> Result<(), String> {
     let sk = ROOMS.try_read().ok().and_then(|r| {
         r.map
             .get(&board.owner_vk)

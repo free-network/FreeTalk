@@ -83,6 +83,9 @@ pub fn TopBar() -> Element {
             },
             "ℹ Board details"
         }
+        if !board.is_admin && super::moderate::Powers::of(&board).moderates_anything() {
+            Link { to: Route::Admin { board_id: board_id.clone() }, class: nav_link, "data-testid": "moderator-admin-link", onclick: move |_| menu_open.set(false), "⚙ Moderation" }
+        }
         if board.is_admin {
             Link { to: Route::Admin { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "⚙ Admin" }
             if !board.awaiting_sync {

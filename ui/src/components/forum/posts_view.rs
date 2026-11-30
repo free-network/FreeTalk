@@ -127,6 +127,10 @@ pub fn PostsView(category_id: Option<String>, #[props(default = 1)] page: usize)
         .map(|p| layout::list_route(board_id.clone(), category_id.clone(), p))
         .collect();
     let stats = layout::thread_stats(&board);
+    // Announced threads head every list of the board (phase 2); purge
+    // notices stand where the removed post was.
+    let announcements = board.announcements();
+    let notices = board.notices_in(category.as_ref());
     let has_categories = !categories.is_empty() || has_groups;
     let marks = super::unread::marks_for(&board).unwrap_or_default();
     let counts = super::unread::counts(&board, &marks);
@@ -250,6 +254,33 @@ pub fn PostsView(category_id: Option<String>, #[props(default = 1)] page: usize)
                     }
                 }
                 super::feedback::UnsentPosts { owner_vk: board.owner_vk, targets: vec![category.clone()] }
+                if !announcements.is_empty() {
+                    h2 { class: "text-lg font-semibold text-text-muted mb-3", "Announcements" }
+                    div { class: "rounded-xl border border-border overflow-hidden mb-6", "data-testid": "forum-announcements",
+                        for post in announcements {
+                            layout::ThreadRow {
+                                key: "{post.id_string()}",
+                                board: board.clone(),
+                                post: post.clone(),
+                                stats: stats.get(&post.id).cloned().unwrap_or_default(),
+                                unread: counts.thread(&post.id),
+                                on_open,
+                            }
+                        }
+                    }
+                }
+                if !notices.is_empty() {
+                    div { class: "space-y-2 mb-6", "data-testid": "forum-purge-notices",
+                        for n in notices {
+                            p {
+                                key: "{super::id_string(&n.post)}",
+                                "data-testid": "forum-purge-notice-{super::id_string(&n.post)}",
+                                class: "px-3 py-2 rounded-xl border border-dashed border-border text-sm text-text-muted",
+                                "🗑 {n.text}"
+                            }
+                        }
+                    }
+                }
                 if !posts.is_empty() {
                     if has_categories {
                         h2 { class: "text-lg font-semibold text-text-muted mb-3", "Posts" }
@@ -370,6 +401,14 @@ pub fn PostView(
         };
     };
     let (back, back_label) = back_of(&board, &post);
+    let closed = board.is_closed(&post.id);
+    let late = board
+        .moderation
+        .late_replies
+        .get(&post.id)
+        .copied()
+        .unwrap_or(0);
+    let late_word = if late == 1 { "reply is" } else { "replies are" };
     let highlight = reply_id.as_deref().and_then(parse_id);
     let all_replies = board.replies_to(&post.id);
     let page = highlight
@@ -419,13 +458,32 @@ pub fn PostView(
                 layout::StickyHeader { board: board.clone(), trail,
                     Link { "data-testid": "forum-post-back", to: back, class: "text-accent text-sm", "{back_label}" }
                 }
+                if closed {
+                    div { "data-testid": "forum-thread-closed", class: "px-4 py-3 rounded-lg bg-surface text-sm text-text",
+                        "🔒 This thread is closed: no new replies."
+                        if late > 0 {
+                            span { "data-testid": "forum-thread-late-replies", class: "text-text-muted",
+                                " {late} later {late_word} not shown."
+                            }
+                        }
+                    }
+                }
                 if page == 1 {
                     MessageCard {
                         board: board.clone(),
                         message: post.clone(),
                         style: CardStyle::Full,
                         pending_delete,
-                        on_reply,
+                        on_reply: (!closed).then_some(on_reply),
+                    }
+                    div { class: "flex flex-wrap items-center gap-2",
+                        if board.is_pinned(&post.id) {
+                            span { "data-testid": "forum-thread-pinned", class: "text-xs px-2 py-0.5 rounded bg-surface text-text", "📌 Pinned" }
+                        }
+                        if board.moderation.announced.contains(&post.id) {
+                            span { "data-testid": "forum-thread-announced", class: "text-xs px-2 py-0.5 rounded bg-surface text-text", "📢 Announcement" }
+                        }
+                        super::moderate::ModerateMenu { board: board.clone(), post: post.clone(), thread: true }
                     }
                 } else {
                     p { "data-testid": "forum-post-continued", class: "text-sm text-text-muted",
@@ -436,7 +494,7 @@ pub fn PostView(
                 div {
                     div { class: "flex items-center justify-between border-b border-border pb-2 mb-4",
                         h3 { class: "text-lg font-semibold text-text-muted", "Replies" }
-                        if board.can_act() {
+                        if board.can_act() && !closed {
                             button {
                                 "data-testid": "forum-compose-reply-button",
                                 class: "px-4 py-2 bg-accent hover:bg-accent-hover text-text-inverse rounded-xl",
@@ -462,7 +520,7 @@ pub fn PostView(
                                 message: reply.clone(),
                                 style: CardStyle::Reply,
                                 pending_delete,
-                                on_reply,
+                                on_reply: (!closed).then_some(on_reply),
                                 highlight: highlight.clone(),
                                 new_after,
                             }

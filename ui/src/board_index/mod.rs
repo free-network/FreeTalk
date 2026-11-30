@@ -74,6 +74,41 @@ impl BoardIndex {
     }
 }
 
+thread_local! {
+    /// The last moderation view per board, keyed by a hash of the index's
+    /// records and the room's posts: `board_view` runs on every render.
+    static MODERATION: std::cell::RefCell<
+        HashMap<VerifyingKey, (u64, Arc<freetalk_index_core::ModerationView>)>,
+    > = std::cell::RefCell::new(HashMap::new());
+}
+
+/// What `ix`'s moderation records do to `posts` (phase 2), memoized per
+/// board: a pure function of the record set and the posts.
+pub fn moderation_for(
+    ix: &BoardIndex,
+    posts: &freetalk_index_core::BoardPosts,
+) -> Arc<freetalk_index_core::ModerationView> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    ix.state.len().hash(&mut h);
+    for id in ix.state.records().keys() {
+        id.0.hash(&mut h);
+    }
+    posts.hash(&mut h);
+    let key = h.finish();
+    if let Some(v) = MODERATION.with(|m| {
+        m.borrow()
+            .get(&ix.owner)
+            .filter(|(k, _)| *k == key)
+            .map(|(_, v)| v.clone())
+    }) {
+        return v;
+    }
+    let v = Arc::new(ix.state.moderate(&ix.owner, posts));
+    MODERATION.with(|m| m.borrow_mut().insert(ix.owner, (key, v.clone())));
+    v
+}
+
 /// The synced boards' indexes, as last published by [`sync`]. Written only
 /// from `defer`.
 pub static BOARD_INDEXES: GlobalSignal<HashMap<VerifyingKey, Arc<BoardIndex>>> =
