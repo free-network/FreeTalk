@@ -487,7 +487,19 @@ pub fn MessageCard(
                     }
                 }
             }
-            if can_act {
+        }
+        // The hover menu, as FreeTalk had it: top-right of the card, shown on
+        // hover (always on small touch screens, which have no hover), and kept
+        // open while the emoji picker is.
+        if can_act && !editing() {
+            div {
+                "data-testid": "forum-action-menu",
+                class: if picker_open() {
+                    "absolute right-2 top-2 z-30 flex items-center gap-1 bg-panel rounded-lg shadow border border-border px-1 py-0.5"
+                } else {
+                    "absolute right-2 top-2 z-30 flex md:hidden md:group-hover:flex items-center gap-1 bg-panel rounded-lg shadow border border-border px-1 py-0.5"
+                },
+                onclick: move |e| e.stop_propagation(),
                 div { class: "relative",
                     button {
                         "data-testid": "forum-react-button",
@@ -510,7 +522,7 @@ pub fn MessageCard(
                             },
                         }
                         div {
-                            class: "absolute left-0 top-full mt-1 p-2 bg-panel rounded-lg shadow-lg border border-border z-50 grid grid-cols-4 gap-1 w-max",
+                            class: "absolute right-0 top-full mt-1 p-2 bg-panel rounded-lg shadow-lg border border-border z-50 grid grid-cols-4 gap-1 w-max",
                             onclick: move |e| e.stop_propagation(),
                             for emoji in FREQUENT_EMOJIS.iter() {
                                 {
@@ -600,7 +612,7 @@ pub fn MessageCard(
             rsx! {
                 div { class: "{indent}", "data-testid": "forum-reply-item-{msg.id_string()}",
                     div {
-                        class: "relative border-l-2 border-border pl-4 py-2",
+                        class: "relative group border-l-2 border-border pl-4 pr-2 py-2",
                         style: "{border}",
                         {body}
                     }
@@ -622,9 +634,9 @@ pub fn MessageCard(
             div {
                 "data-testid": "forum-post-item-{msg.id_string()}",
                 class: if on_open.is_some() {
-                    "bg-panel rounded-2xl border border-border shadow-sm p-6 hover:border-accent/50 transition-colors cursor-pointer"
+                    "relative group bg-panel rounded-2xl border border-border shadow-sm p-6 hover:border-accent/50 transition-colors cursor-pointer"
                 } else {
-                    "bg-panel rounded-2xl border border-border shadow-sm p-8"
+                    "relative group bg-panel rounded-2xl border border-border shadow-sm p-8"
                 },
                 onclick: move |_| {
                     if let Some(open) = on_open {
