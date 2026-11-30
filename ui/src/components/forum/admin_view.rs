@@ -64,11 +64,17 @@ pub fn AdminView() -> Element {
                 .filter(|id| *id != owner && !admins.iter().any(|(a, _)| a == id))
                 .map(|id| (id, name(id)))
                 .collect();
-            let bans: Vec<(MemberId, String)> = state
+            let bans: Vec<(MemberId, String, String)> = state
                 .bans
                 .0
                 .iter()
-                .map(|b| (b.ban.banned_user, name(b.ban.banned_user)))
+                .map(|b| {
+                    (
+                        b.ban.banned_user,
+                        name(b.ban.banned_user),
+                        name(b.banned_by),
+                    )
+                })
                 .collect();
             (room.is_self_owner(), admins, candidates, bans)
         }),
@@ -132,8 +138,11 @@ pub fn AdminView() -> Element {
                         p { class: "bg-surface rounded-lg p-4 text-text-muted", "No admins yet." }
                     }
                     for (id, name) in admins {
-                        div { key: "{id}", class: "bg-surface rounded-lg p-3 mb-2 flex items-center justify-between",
-                            span { class: "text-text font-medium cursor-pointer", onclick: open_member(id), "👑 {name}" }
+                        div { key: "{id}", "data-testid": "admin-item-{id}", class: "bg-surface rounded-lg p-3 mb-2 flex items-center justify-between",
+                            div { class: "cursor-pointer min-w-0", onclick: open_member(id),
+                                p { class: "text-text font-medium", "👑 {name}" }
+                                p { class: "text-text-muted text-xs font-mono", "{id}" }
+                            }
                             if is_owner {
                                 button {
                                     "data-testid": "admin-remove-button",
@@ -150,8 +159,19 @@ pub fn AdminView() -> Element {
                     if bans.is_empty() {
                         p { class: "bg-surface rounded-lg p-4 text-text-muted", "No members have been banned." }
                     }
-                    for (id, name) in bans {
-                        div { key: "{id}", class: "bg-surface rounded-lg p-3 mb-2 text-text", "{name}" }
+                    for (id, name, banned_by) in bans {
+                        div { key: "{id}", "data-testid": "admin-ban-item-{id}", class: "bg-surface rounded-lg p-3 mb-2 flex items-center justify-between gap-3",
+                            div { class: "cursor-pointer min-w-0", onclick: open_member(id),
+                                p { class: "text-text font-medium", "{name}" }
+                                p { class: "text-text-muted text-xs font-mono", "{id}" }
+                            }
+                            p { class: "text-right text-xs text-text-muted", "Banned by: {banned_by}" }
+                        }
+                    }
+                }
+                if !is_owner {
+                    p { class: "bg-surface rounded-lg p-4 text-sm text-text-muted", "data-testid": "admin-owner-only-notice",
+                        "Only the board owner can add or remove admins."
                     }
                 }
             }
