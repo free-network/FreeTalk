@@ -741,6 +741,10 @@ fn group_messages(
 
     // Only iterate over displayable messages (non-deleted, non-action)
     for message in messages_state.display_messages() {
+        // FreeTalk: its own records (reports, thread moderation) are not posts.
+        if crate::components::forum::room_records::is_freetalk_record(&message.message.content) {
+            continue;
+        }
         let author_id = message.message.author;
         let message_id = message.id();
         let raw_time = crate::util::utc_datetime(message.message.time);

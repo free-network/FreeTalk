@@ -398,6 +398,7 @@ pub fn MessageCard(
             if let Some((outcome, record)) = outcome.clone() {
                 super::feedback::OutcomeBadge { outcome, record: Some(record) }
             }
+            super::reports::ApprovalBadge { board: board.clone(), id: id.clone() }
         }
         if *editing.read() {
             div {
@@ -795,7 +796,9 @@ pub fn MessageCard(
                         "delete"
                     }
                 }
+                super::reports::ReportButton { board: board.clone(), post: msg.clone() }
                 if style == CardStyle::Reply {
+                    super::reports::AuthorHideButton { board: board.clone(), reply: msg.clone() }
                     super::moderate::ModerateMenu { board: board.clone(), post: msg.clone(), thread: false }
                 }
             }

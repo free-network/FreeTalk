@@ -35,9 +35,12 @@ pub mod notify;
 pub mod permalink;
 pub mod posts_view;
 pub mod public_board;
+pub mod queue;
 pub mod quote;
 pub mod render;
+pub mod reports;
 pub mod roles;
+pub mod room_records;
 pub mod routes;
 pub mod search;
 pub mod store;
@@ -178,6 +181,9 @@ pub struct BoardView {
     /// announced and closed threads, hidden and trashed posts, purge
     /// notices (`moderation.rs`)
     pub moderation: moderation::BoardModeration,
+    /// Phase 3: the approval queue, thread authors' hidden replies, reports
+    /// (moderators only), warnings and suspensions (`queue.rs`)
+    pub queue: queue::BoardQueue,
 }
 
 /// A home-page group: a heading over the top-level categories that name it
@@ -530,6 +536,33 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
         }
         None => moderation::BoardModeration::default(),
     };
+    let is_public = config.privacy_mode == river_core::room_state::privacy::PrivacyMode::Public;
+    let queue = {
+        let member_key = |id: MemberId| {
+            crate::components::conversation::avatar::member_vk_bytes(state, &room.owner_vk, id)
+                .and_then(|b| ed25519_dalek::VerifyingKey::from_bytes(&b).ok())
+                .map(freetalk_index_core::Key)
+        };
+        queue::apply(
+            &mut messages,
+            queue::QueueInputs {
+                index,
+                moderation: moderation.view.as_deref(),
+                moderated: layouts
+                    .iter()
+                    .filter(|(_, l)| l.moderated)
+                    .map(|(id, _)| id.clone())
+                    .collect(),
+                records: room_records::collect(room),
+                self_id,
+                self_sk: room.signing_key(),
+                public: is_public,
+                member_key: &member_key,
+                name_of: &name_of,
+                banned: state.bans.0.iter().map(|b| b.ban.banned_user).collect(),
+            },
+        )
+    };
     for m in &mut messages {
         for who in m.reactions.values_mut() {
             who.sort();
@@ -554,13 +587,14 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
         messages,
         reactor_names,
         awaiting_sync: room.is_awaiting_initial_sync(),
-        is_public: config.privacy_mode == river_core::room_state::privacy::PrivacyMode::Public,
+        is_public,
         revisions,
         river_read_ms: river_read_ms(room),
         name: room.display_name(),
         groups,
         layouts,
         moderation,
+        queue,
     }
 }
 
@@ -1003,11 +1037,50 @@ pub fn perform(
             };
             send_action(owner, "reaction", vec![effect], content, action, replaces)
         }
+        A::Record {
+            label,
+            content_type,
+            data,
+            ..
+        } => {
+            let (public, seal) = room_records::bodies(content_type, data);
+            submit(
+                owner,
+                PendingKind::Action {
+                    label,
+                    effects: Vec::new(),
+                },
+                public,
+                seal,
+                action,
+                replaces,
+            )
+        }
         A::IndexWrite { .. } => {
             crate::board_index::sync::push_now(&owner);
             Ok(())
         }
     }
+}
+
+/// Sends a FreeTalk record (phase 3: `room_records`) to the open board.
+pub fn send_record(
+    label: &'static str,
+    content_type: u32,
+    data: Vec<u8>,
+    about: MessageId,
+) -> Result<(), String> {
+    let owner = current_owner().ok_or("No board is open.")?;
+    perform(
+        owner,
+        feedback::ForumAction::Record {
+            label,
+            content_type,
+            data,
+            about,
+        },
+        None,
+    )
 }
 
 /// Post (reply_to `None`), reply, or post into a category, on the open board.
@@ -1219,6 +1292,7 @@ pub(crate) mod tests {
             groups: Vec::new(),
             layouts: HashMap::new(),
             moderation: Default::default(),
+            queue: Default::default(),
         }
     }
 
@@ -1244,6 +1318,7 @@ pub(crate) mod tests {
             group: group.map(mid),
             order,
             is_group: false,
+            moderated: false,
         };
         b.layouts = [
             (mid(10), layout(Some(90), Some(2))),

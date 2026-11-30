@@ -485,6 +485,7 @@ pub fn PostView(
                         }
                         super::moderate::ModerateMenu { board: board.clone(), post: post.clone(), thread: true }
                     }
+                    super::reports::AuthorModeration { board: board.clone(), thread: post.clone() }
                 } else {
                     p { "data-testid": "forum-post-continued", class: "text-sm text-text-muted",
                         "Page {page} of the replies to "

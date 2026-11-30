@@ -945,7 +945,10 @@ pub(crate) fn survives_action_gate(
     room_secrets: &std::collections::HashMap<u32, [u8; 32]>,
     self_authored: &SelfAuthoredIndex<'_>,
 ) -> bool {
-    !msg.message.content.is_action() || action_notifies_self(msg, room_secrets, self_authored)
+    // FreeTalk: its own records (reports, thread moderation) never notify.
+    !crate::components::forum::room_records::is_freetalk_record(&msg.message.content)
+        && (!msg.message.content.is_action()
+            || action_notifies_self(msg, room_secrets, self_authored))
 }
 
 /// Lazily-built index of the ids of messages in `recent` authored by

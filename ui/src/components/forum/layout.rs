@@ -175,6 +175,8 @@ pub fn StickyHeader(board: BoardView, trail: Vec<Crumb>, children: Element) -> E
             Breadcrumbs { board, trail }
             {children}
         }
+        // Phase 3: warnings addressed to you, under every list's header.
+        super::reports::WarningBanner {}
     }
 }
 

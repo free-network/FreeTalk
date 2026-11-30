@@ -148,6 +148,18 @@ mod volatile_value_binding_audit {
         r#"components/forum/moderate.rs <select> f.category.as_ref().map(opt).unwrap_or_default()"#,
         r#"components/forum/moderate.rs <select> f.into.as_ref().map(opt).unwrap_or_default()"#,
         r#"components/forum/moderate.rs <select> format!("{:?}", f.code)"#,
+        // Phase 3: report, resolution, warning and suspension fields; each
+        // binds `oninput` to its local signal.
+        r#"components/forum/reports.rs <input> "{note}""#,
+        r#"components/forum/reports.rs <input> "{susp_days}""#,
+        r#"components/forum/reports.rs <input> "{susp_text}""#,
+        r#"components/forum/reports.rs <input> "{warn_text}""#,
+        r#"components/forum/reports.rs <select> "{action():?}""#,
+        r#"components/forum/reports.rs <select> "{code():?}""#,
+        r#"components/forum/reports.rs <select> "{susp_member}""#,
+        r#"components/forum/reports.rs <select> "{warn_code():?}""#,
+        r#"components/forum/reports.rs <select> "{warn_member}""#,
+        r#"components/forum/reports.rs <textarea> "{text}""#,
         r#"components/forum/roles.rs <input> "{new_name}""#,
         r#"components/forum/roles.rs <select> "{add_member}""#,
         r#"components/forum/roles.rs <select> "{grant_category}""#,

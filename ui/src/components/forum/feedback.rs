@@ -79,6 +79,14 @@ pub enum ForumAction {
         emoji: String,
         remove: bool,
     },
+    /// A FreeTalk record in the room (phase 3: a report, a thread author's
+    /// moderation), about `about`
+    Record {
+        label: &'static str,
+        content_type: u32,
+        data: Vec<u8>,
+        about: MessageId,
+    },
     /// Records written to the board index (category edits)
     IndexWrite {
         /// `IndexSync::refused` when the write was queued
@@ -97,6 +105,7 @@ impl ForumAction {
             ForumAction::Delete { .. } => "delete",
             ForumAction::Reaction { remove: true, .. } => "reaction removal",
             ForumAction::Reaction { .. } => "reaction",
+            ForumAction::Record { label, .. } => label,
             ForumAction::IndexWrite { .. } => "board index write",
         }
     }
@@ -107,7 +116,8 @@ impl ForumAction {
             ForumAction::Edit { target, .. }
             | ForumAction::CategoryEdit { target, .. }
             | ForumAction::Delete { target }
-            | ForumAction::Reaction { target, .. } => Some(target),
+            | ForumAction::Reaction { target, .. }
+            | ForumAction::Record { about: target, .. } => Some(target),
             ForumAction::Post { reply_to, .. } => reply_to.as_ref(),
             _ => None,
         }
