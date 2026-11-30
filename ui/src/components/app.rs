@@ -720,7 +720,7 @@ pub fn App() -> Element {
 
     rsx! {
         // Favicon
-        Link { rel: "icon", r#type: "image/svg+xml", href: asset!("/assets/river_logo.svg") }
+        Link { rel: "icon", r#type: "image/svg+xml", href: asset!("/assets/freetalk_logo.svg") }
         // Stylesheets
         Stylesheet { href: asset!("/assets/styles.css") }
         Stylesheet { href: asset!("/assets/main.css") }

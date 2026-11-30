@@ -104,10 +104,11 @@ fn set_document_title(title: &str) {
     }
 }
 
-/// River's logo SVG, embedded at compile time. This is the same asset the
-/// `<link rel="icon">` in `app.rs` points at (`asset!("/assets/river_logo.svg")`),
-/// so the shell tab and the in-iframe tab show an identical icon.
-const RIVER_LOGO_SVG: &str = include_str!("../../../assets/river_logo.svg");
+/// The favicon SVG (FreeTalk's logo), embedded at compile time. This is the
+/// same asset the `<link rel="icon">` in `app.rs` points at
+/// (`asset!("/assets/freetalk_logo.svg")`), so the shell tab and the
+/// in-iframe tab show an identical icon.
+const RIVER_LOGO_SVG: &str = include_str!("../../../assets/freetalk_logo.svg");
 
 /// Send River's favicon to the parent shell via the `__freenet_shell__`
 /// postMessage bridge.
