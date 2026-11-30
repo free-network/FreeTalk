@@ -1,0 +1,495 @@
+//! "Inject sample board" (debug builds only): a local board holding every kind
+//! of forum data, owned by you, for trying the forum views without a node.
+//!
+//! The whole module is `#[cfg(debug_assertions)]` (see `main.rs`), so release
+//! builds contain neither the generator nor the button that calls it.
+//!
+//! The board has a random owner key and must never reach the network, so it is
+//! registered with [`crate::local_only`] before it enters `ROOMS`; that module
+//! lists the paths that skip it.
+
+use crate::components::app::freenet_api::freenet_synchronizer::SynchronizerStatus;
+use crate::forum_fixture::{category, edit_post, now_ms, signed_time, titled_reply, ForumWriter};
+use crate::room_data::{RoomData, Rooms};
+use ed25519_dalek::SigningKey;
+use rand::rngs::OsRng;
+use river_core::room_state::ban::{AuthorizedUserBan, UserBan};
+use river_core::room_state::content::CategoryEditPayload;
+use river_core::room_state::member::{AuthorizedMember, Member, MemberId};
+use river_core::room_state::member_info::{AuthorizedMemberInfo, MemberInfo};
+use river_core::room_state::message::RoomMessageBody;
+use river_core::room_state::privacy::SealedBytes;
+use river_core::room_state::ChatRoomParametersV1;
+
+pub const SAMPLE_BOARD_NAME: &str = "Sample board";
+
+/// Whether a sample board may be injected now: only while the node is not
+/// fully connected, so the injection cannot race a sync sweep that is
+/// already running. `Connecting` and `Error` count as disconnected.
+pub fn injection_allowed(status: &SynchronizerStatus) -> bool {
+    !matches!(status, SynchronizerStatus::Connected)
+}
+
+/// Builds the sample board, owned by a fresh key that is also your identity on
+/// it. Every record is signed by its author and the state is normalized, so it
+/// passes the room contract's `validate_state`.
+pub fn build_sample_board() -> RoomData {
+    let mut csprng = OsRng;
+    let owner_sk = SigningKey::generate(&mut csprng);
+    let owner_vk = owner_sk.verifying_key();
+    let owner_id = MemberId::from(&owner_vk);
+
+    // The ordinary board-creation path, so RoomData's fields match a board you
+    // created yourself.
+    let mut scratch = Rooms {
+        map: Default::default(),
+        current_room_key: None,
+        removed_rooms: Default::default(),
+        notification_modes: Default::default(),
+        migrated_rooms: Vec::new(),
+        room_order: Vec::new(),
+    };
+    scratch.create_new_room_with_name(
+        owner_sk.clone(),
+        SAMPLE_BOARD_NAME.to_string(),
+        "Sample Owner".to_string(),
+        false,
+    );
+    let mut room = scratch
+        .map
+        .remove(&owner_vk)
+        .expect("create_new_room_with_name inserts the board");
+    // Nothing should copy this throwaway key into the delegate.
+    room.key_migrated_to_delegate = true;
+
+    let state = &mut room.room_state;
+
+    // Configuration: the forum defaults, a description, signed by you.
+    let mut config = state.configuration.configuration.clone();
+    config.display.description = Some(SealedBytes::public(
+        "Sample data injected locally by a debug build. It is never synced.".into(),
+    ));
+    state.configuration =
+        river_core::room_state::configuration::AuthorizedConfigurationV1::new(config, &owner_sk);
+
+    // Members, each with a nickname signed by their own key. The invite chain
+    // runs owner -> Alice -> Bob -> Carol; Mallory, invited by Bob, is banned.
+    let alice = SigningKey::generate(&mut csprng);
+    let bob = SigningKey::generate(&mut csprng);
+    let carol = SigningKey::generate(&mut csprng);
+    let dave = SigningKey::generate(&mut csprng);
+    let mallory = SigningKey::generate(&mut csprng);
+    let id = |sk: &SigningKey| MemberId::from(&sk.verifying_key());
+
+    // Alice is the admin: the owner's member_info names her a deputy.
+    state.member_info.member_info.clear();
+    state
+        .member_info
+        .member_info
+        .push(AuthorizedMemberInfo::new(
+            MemberInfo {
+                member_id: owner_id,
+                version: 0,
+                preferred_nickname: SealedBytes::public("Sample Owner".into()),
+                deputies: vec![id(&alice)],
+            },
+            &owner_sk,
+        ));
+    for (member, inviter, nickname) in [
+        (&alice, &owner_sk, "Alice Admin"),
+        (&bob, &alice, "Bob Builder"),
+        (&carol, &bob, "Carol Writer"),
+        (&dave, &alice, "Dave Newcomer"),
+        (&mallory, &bob, "Mallory Spammer"),
+    ] {
+        state.members.members.push(AuthorizedMember::new(
+            Member {
+                owner_member_id: owner_id,
+                invited_by: id(inviter),
+                member_vk: member.verifying_key(),
+            },
+            inviter,
+        ));
+        state
+            .member_info
+            .member_info
+            .push(AuthorizedMemberInfo::new_with_member_key(
+                MemberInfo {
+                    member_id: id(member),
+                    version: 0,
+                    preferred_nickname: SealedBytes::public(nickname.into()),
+                    deputies: Vec::new(),
+                },
+                member,
+            ));
+    }
+
+    let start = now_ms() - 3 * 24 * 60 * 60 * 1000;
+    let mut w = ForumWriter::new(owner_id, &mut state.recent_messages, start, 37 * 60 * 1000);
+
+    // Categories, nested two deep, with icons and colors.
+    let announcements = w.add(
+        &owner_sk,
+        category(
+            "Announcements",
+            Some("News about this board"),
+            "#f59e0b",
+            Some("\u{1F4E2}"),
+            None,
+        ),
+    );
+    let general = w.add(
+        &owner_sk,
+        category(
+            "General",
+            Some("Anything goes"),
+            "#6366f1",
+            Some("\u{1F4AC}"),
+            None,
+        ),
+    );
+    let help = w.add(
+        &alice,
+        category(
+            "Help",
+            Some("Questions and answers"),
+            "#10b981",
+            Some("\u{1F6DF}"),
+            Some(&general),
+        ),
+    );
+    w.add(
+        &alice,
+        category(
+            "Build problems",
+            None,
+            "#ef4444",
+            Some("\u{1F9F1}"),
+            Some(&help),
+        ),
+    );
+    // An edited category: the owner renames and recolors General.
+    w.add(
+        &owner_sk,
+        RoomMessageBody::edit_category(
+            general.clone(),
+            CategoryEditPayload {
+                new_name: "General discussion".to_string(),
+                new_description: Some("Anything goes, within reason".to_string()),
+                new_icon: Some("\u{1F5E8}\u{FE0F}".to_string()),
+                new_color: "#8b5cf6".to_string(),
+            },
+        ),
+    );
+
+    // Dave's first message is his join event.
+    w.add(&dave, RoomMessageBody::join_event());
+
+    // Titled posts: in categories (replies to the category) and at the root.
+    let welcome = w.add(
+        &owner_sk,
+        titled_reply(
+            &announcements,
+            "Welcome to the sample board",
+            "Everything here is local sample data. Post, reply, react and \
+             edit freely: nothing leaves this tab.",
+        ),
+    );
+    w.add(
+        &dave,
+        RoomMessageBody::public_post(
+            "Hello from Dave".to_string(),
+            "Just joined. This is a post outside every category.".to_string(),
+        ),
+    );
+    let question = w.add(
+        &bob,
+        titled_reply(
+            &help,
+            "How do I build the UI?",
+            "Which command builds the UI without a node?",
+        ),
+    );
+    // An edited post: Bob fixes his title and text.
+    w.add(
+        &bob,
+        edit_post(
+            &question,
+            "How do I run the UI without a node?",
+            "Which command serves the UI without a Freenet node? (edited)",
+        ),
+    );
+
+    // A threaded reply chain under Bob's question.
+    let answer = w.add(
+        &alice,
+        titled_reply(
+            &question,
+            "",
+            "`dx serve --features example-data,no-sync` serves it offline.",
+        ),
+    );
+    let follow_up = w.add(
+        &carol,
+        titled_reply(&answer, "", "Does that need Tailwind built first?"),
+    );
+    w.add(
+        &bob,
+        titled_reply(&follow_up, "", "Yes: `cd ui && npm run build:css` once."),
+    );
+
+    // A deleted message.
+    let oops = w.add(
+        &carol,
+        RoomMessageBody::public_post(
+            "Wrong board".to_string(),
+            "Sorry, meant to post this elsewhere.".to_string(),
+        ),
+    );
+    w.add(&carol, RoomMessageBody::delete(oops));
+
+    // Reactions.
+    w.add(
+        &bob,
+        RoomMessageBody::reaction(welcome.clone(), "\u{1F44B}".to_string()),
+    );
+    w.add(
+        &carol,
+        RoomMessageBody::reaction(welcome, "\u{2764}\u{FE0F}".to_string()),
+    );
+    w.add(
+        &owner_sk,
+        RoomMessageBody::reaction(answer, "\u{1F44D}".to_string()),
+    );
+
+    // Mallory spams, and the owner bans her.
+    w.add(
+        &mallory,
+        RoomMessageBody::public_post(
+            "FREE TOKENS".to_string(),
+            "Click my link for free tokens!!!".to_string(),
+        ),
+    );
+    let banned_at = signed_time(w.next_time_ms());
+    w.finish();
+    state.bans.0.push(AuthorizedUserBan::new(
+        UserBan {
+            owner_member_id: owner_id,
+            banned_at,
+            banned_user: id(&mallory),
+        },
+        owner_id,
+        &owner_sk,
+    ));
+
+    // Canonical form: what cleanup would make of it (Mallory moves to the ban
+    // evidence), so the room contract's validate_state accepts it.
+    let params = ChatRoomParametersV1 { owner: owner_vk };
+    room.room_state = room
+        .room_state
+        .normalized(&params)
+        .expect("the sample board normalizes");
+    room.room_state.recent_messages.rebuild_actions_state();
+    room
+}
+
+/// Builds the sample board, registers it local-only, adds it to `ROOMS` and
+/// opens it. Does nothing if the node has connected since the button rendered.
+pub fn inject_and_open(nav: dioxus::router::Navigator) {
+    use crate::components::app::{ROOMS, SYNC_STATUS};
+    use crate::components::forum::routes::Route;
+    use dioxus::logger::tracing::{info, warn};
+    use dioxus::prelude::*;
+
+    crate::util::defer(move || {
+        let allowed = SYNC_STATUS
+            .try_peek()
+            .map(|s| injection_allowed(&s))
+            .unwrap_or(false);
+        if !allowed {
+            warn!("Not injecting the sample board: connected to Freenet");
+            return;
+        }
+        let room = build_sample_board();
+        let owner_vk = room.owner_vk;
+        // Registered before ROOMS sees it, so no sync pass meets it unmarked.
+        crate::local_only::mark_local_only(owner_vk);
+        ROOMS.with_mut(|rooms| {
+            rooms.map.insert(owner_vk, room);
+        });
+        let board_id = bs58::encode(owner_vk.as_bytes()).into_string();
+        info!("Injected local-only sample board {board_id}");
+        nav.push(Route::Board { board_id });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use freenet_scaffold::ComposableState;
+    use river_core::room_state::content::DecodedContent;
+    use std::collections::HashMap;
+
+    fn decoded(
+        state: &river_core::ChatRoomStateV1,
+    ) -> Vec<(river_core::room_state::message::MessageId, DecodedContent)> {
+        state
+            .recent_messages
+            .messages
+            .iter()
+            .filter_map(|m| Some((m.id(), m.message.content.decode_content()?)))
+            .collect()
+    }
+
+    #[test]
+    fn the_sample_board_verifies_and_is_canonical() {
+        let room = build_sample_board();
+        let params = ChatRoomParametersV1 {
+            owner: room.owner_vk,
+        };
+        let state = &room.room_state;
+        state
+            .verify(state, &params)
+            .expect("every record is properly signed");
+        let mut bytes = Vec::new();
+        ciborium::ser::into_writer(state, &mut bytes).unwrap();
+        state
+            .validate_whole_state(&params, &bytes)
+            .expect("the room contract's validate_state accepts it");
+
+        // Merged into an empty room by the room's own merge, it arrives whole.
+        let mut fresh = river_core::ChatRoomStateV1::default();
+        fresh
+            .merge_from(&params, state)
+            .expect("the room's own merge accepts it");
+        let mut merged = Vec::new();
+        ciborium::ser::into_writer(&fresh, &mut merged).unwrap();
+        assert_eq!(merged, bytes, "a merge into an empty room loses nothing");
+    }
+
+    #[test]
+    fn the_sample_board_holds_every_kind_of_data() {
+        let room = build_sample_board();
+        let state = &room.room_state;
+        let owner_id = MemberId::from(&room.owner_vk);
+        let msgs = &state.recent_messages;
+        let content = decoded(state);
+
+        // You own it, so it is fully usable.
+        assert_eq!(room.self_verifying_key(), Some(room.owner_vk));
+        assert!(room.is_self_owner());
+        assert!(room.can_participate().is_ok());
+
+        // Members, an admin, and an invite chain three deep.
+        assert!(state.members.members.len() >= 4, "several members");
+        let deputies = state.member_info.deputies_of(owner_id);
+        assert_eq!(deputies.len(), 1, "one admin");
+        let inviter: HashMap<MemberId, MemberId> = state
+            .members
+            .members
+            .iter()
+            .map(|m| (m.member.id(), m.member.invited_by))
+            .collect();
+        let depth = |mut id: MemberId| {
+            let mut d = 0;
+            while let Some(next) = inviter.get(&id) {
+                id = *next;
+                d += 1;
+            }
+            assert_eq!(id, owner_id, "every chain ends at the owner");
+            d
+        };
+        assert!(inviter.keys().map(|id| depth(*id)).max() >= Some(3));
+        for m in &state.members.members {
+            assert!(
+                state
+                    .member_info
+                    .member_info
+                    .iter()
+                    .any(|i| i.member_info.member_id == m.member.id()),
+                "every member has a nickname"
+            );
+        }
+
+        // Nested categories with icons and colors, one of them edited.
+        let categories: Vec<_> = content
+            .iter()
+            .filter_map(|(id, c)| c.as_category().map(|c| (id, c)))
+            .collect();
+        assert!(categories.len() >= 4);
+        assert!(categories.iter().all(|(_, c)| c.icon.is_some()));
+        let parent_of = |id: &river_core::room_state::message::MessageId| {
+            categories
+                .iter()
+                .find(|(cid, _)| *cid == id)
+                .and_then(|(_, c)| c.parent_category_id.clone())
+        };
+        assert!(
+            categories
+                .iter()
+                .any(|(id, _)| parent_of(id).and_then(|p| parent_of(&p)).is_some()),
+            "a category nested two deep"
+        );
+        assert!(
+            categories
+                .iter()
+                .any(|(id, _)| msgs.edited_category(id, &deputies).is_some()),
+            "an edited category"
+        );
+
+        // Titled posts at the root and in a category.
+        let category_ids: Vec<_> = categories.iter().map(|(id, _)| (*id).clone()).collect();
+        assert!(content.iter().any(|(_, c)| matches!(c,
+            DecodedContent::Text(t) if !t.title.is_empty())));
+        assert!(content.iter().any(|(_, c)| matches!(c,
+            DecodedContent::Reply(r) if !r.title.is_empty()
+                && category_ids.contains(&r.target_message_id))));
+
+        // A reply chain: a reply to a reply to a reply to a post.
+        let reply_target: HashMap<_, _> = content
+            .iter()
+            .filter_map(|(id, c)| match c {
+                DecodedContent::Reply(r) if r.title.is_empty() => {
+                    Some((id.clone(), r.target_message_id.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            reply_target.values().any(|t| reply_target
+                .get(t)
+                .is_some_and(|tt| reply_target.contains_key(tt))),
+            "a reply chain three deep"
+        );
+
+        // An edited post (title and text), a deleted message, reactions.
+        assert!(content
+            .iter()
+            .any(|(id, _)| msgs.is_edited(id)
+                && msgs.edited_title(id).is_some_and(|t| !t.is_empty())));
+        assert!(content.iter().any(|(id, _)| msgs.is_deleted(id)));
+        assert!(content
+            .iter()
+            .any(|(id, _)| msgs.reactions(id).is_some_and(|r| r.len() >= 2)));
+
+        // A ban that survives normalization, and a join event.
+        assert_eq!(state.bans.0.len(), 1, "a ban");
+        let banned = state.bans.0[0].ban.banned_user;
+        assert!(
+            !state
+                .members
+                .members
+                .iter()
+                .any(|m| m.member.id() == banned),
+            "the banned member is no longer a member"
+        );
+        assert!(content.iter().any(|(_, c)| c.is_event()), "a join event");
+    }
+
+    #[test]
+    fn injection_is_refused_only_while_connected() {
+        assert!(injection_allowed(&SynchronizerStatus::Disconnected));
+        assert!(injection_allowed(&SynchronizerStatus::Connecting));
+        assert!(!injection_allowed(&SynchronizerStatus::Connected));
+    }
+}

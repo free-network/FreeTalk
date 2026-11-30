@@ -25,6 +25,9 @@ mod pow_worker;
 mod public_join;
 mod public_room;
 mod room_data;
+// Debug builds only: the board selector's "Inject sample board".
+#[cfg(debug_assertions)]
+mod sample_board;
 mod short_handle;
 mod short_resolve;
 pub mod signing;

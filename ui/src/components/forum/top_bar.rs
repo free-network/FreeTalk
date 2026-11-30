@@ -104,6 +104,8 @@ pub fn TopBar() -> Element {
                 if board.is_admin {
                     span { class: "text-lg", title: if board.is_owner { "Board owner" } else { "Admin" }, "👑" }
                 }
+                // Debug builds' sample board (crate::local_only).
+                {crate::local_only::local_only_badge(&board.owner_vk, "forum-top-bar-local-only", "px-2 py-1 text-xs rounded-lg bg-surface text-amber-500 whitespace-nowrap")}
             }
             div { class: "flex items-center gap-3",
                 div { class: "hidden md:flex items-center gap-3", {links.clone()} }

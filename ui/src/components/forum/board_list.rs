@@ -4,6 +4,7 @@ use super::routes::Route;
 use crate::components::app::{CREATE_ROOM_MODAL, CURRENT_ROOM, ROOMS};
 use crate::components::members::ImportIdentityModal;
 use dioxus::prelude::*;
+use ed25519_dalek::VerifyingKey;
 
 #[component]
 pub fn BoardList() -> Element {
@@ -19,7 +20,17 @@ pub fn BoardList() -> Element {
             None
         }
     };
-    let boards: Vec<(String, String, bool)> = match ROOMS.try_read() {
+    // Debug builds only: whether "Inject sample board" is allowed, i.e. the
+    // node is not fully connected (crate::sample_board).
+    #[cfg(debug_assertions)]
+    let inject_allowed = match crate::components::app::SYNC_STATUS.try_read() {
+        Ok(status) => crate::sample_board::injection_allowed(&status),
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            false
+        }
+    };
+    let boards: Vec<(String, String, bool, VerifyingKey)> = match ROOMS.try_read() {
         Ok(rooms) => rooms
             .ordered_room_keys()
             .into_iter()
@@ -29,6 +40,7 @@ pub fn BoardList() -> Element {
                     bs58::encode(k.as_bytes()).into_string(),
                     r.display_name(),
                     r.is_awaiting_initial_sync(),
+                    k,
                 )
             })
             .collect(),
@@ -41,8 +53,27 @@ pub fn BoardList() -> Element {
     let current_name = boards
         .iter()
         .find(|(id, ..)| Some(id) == current_id.as_ref())
-        .map(|(_, n, _)| n.clone())
+        .map(|(_, n, ..)| n.clone())
         .unwrap_or_else(|| "Select a board".to_string());
+
+    // Debug builds only (crate::sample_board): release builds compile no
+    // button and no generator.
+    #[cfg(debug_assertions)]
+    let inject_button = rsx! {
+        button {
+            "data-testid": "inject-sample-board-button",
+            class: if inject_allowed { "w-full text-left px-4 py-2 rounded-lg hover:bg-surface text-text-muted hover:text-text text-sm" } else { "w-full text-left px-4 py-2 rounded-lg text-text-muted text-sm opacity-50 cursor-not-allowed" },
+            disabled: !inject_allowed,
+            title: if inject_allowed { "Debug builds only: add a local board with sample members, posts and categories. It is never synced." } else { "Only while disconnected from Freenet: a sample board must never reach the network." },
+            onclick: move |_| {
+                open.set(false);
+                crate::sample_board::inject_and_open(nav);
+            },
+            "🧪 Inject sample board"
+        }
+    };
+    #[cfg(not(debug_assertions))]
+    let inject_button = rsx! {};
 
     rsx! {
         div { class: "relative flex items-center justify-between gap-3 px-4 py-3 border-b border-border bg-panel",
@@ -80,7 +111,7 @@ pub fn BoardList() -> Element {
                     if boards.is_empty() {
                         p { class: "p-4 text-text-muted", "No boards yet. Create one or accept an invitation." }
                     }
-                    for (id, name, syncing) in boards {
+                    for (id, name, syncing, owner_vk) in boards {
                         button {
                             key: "{id}",
                             "data-testid": "board-item-{id}",
@@ -96,6 +127,8 @@ pub fn BoardList() -> Element {
                             if syncing {
                                 span { class: "ml-2 text-xs text-text-muted", "(syncing…)" }
                             }
+                            // Debug builds' sample board (crate::local_only).
+                            {crate::local_only::local_only_badge(&owner_vk, "board-item-local-only", "ml-2 text-xs text-amber-500")}
                         }
                     }
                     // Restoring an identity must work on a fresh node with
@@ -110,6 +143,7 @@ pub fn BoardList() -> Element {
                             },
                             "⇩ Import ID"
                         }
+                        {inject_button}
                         div { "data-testid": "board-list-build-info", class: "px-4 pt-1 text-xs text-text-muted",
                             {"Built: "} {crate::components::room_list::format_build_time_local()}
                         }
