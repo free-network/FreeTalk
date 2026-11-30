@@ -1,4 +1,5 @@
-//! The board selector across the top of the forum (FreeTalk's BoardList).
+//! The board selector across the top of the forum (FreeTalk's BoardList),
+//! and the board list pieces the front page shares with it.
 
 use super::routes::Route;
 use crate::components::app::{CREATE_ROOM_MODAL, CURRENT_ROOM, ROOMS};
@@ -6,12 +7,19 @@ use crate::components::members::ImportIdentityModal;
 use dioxus::prelude::*;
 use ed25519_dalek::VerifyingKey;
 
-#[component]
-pub fn BoardList() -> Element {
-    let mut open = use_signal(|| false);
-    let mut import_active = use_signal(|| false);
-    let nav = navigator();
+/// A board as the lists show it.
+#[derive(Clone, PartialEq)]
+pub struct BoardEntry {
+    /// Route id: the owner key, base58
+    pub id: String,
+    pub name: String,
+    pub syncing: bool,
+    pub owner_vk: VerifyingKey,
+}
 
+/// The user's boards in their saved order, and the open board's id. Empty
+/// while the signals are busy (a nudge re-renders, per dioxus-signal-safety.md).
+pub fn board_entries() -> (Vec<BoardEntry>, Option<String>) {
     crate::util::signal_guard::anchor();
     let current = match CURRENT_ROOM.try_read() {
         Ok(c) => c.owner_key,
@@ -20,28 +28,16 @@ pub fn BoardList() -> Element {
             None
         }
     };
-    // Debug builds only: whether "Inject sample board" is allowed, i.e. the
-    // node is not fully connected (crate::sample_board).
-    #[cfg(debug_assertions)]
-    let inject_allowed = match crate::components::app::SYNC_STATUS.try_read() {
-        Ok(status) => crate::sample_board::injection_allowed(&status),
-        Err(_) => {
-            crate::util::signal_guard::schedule_nudge();
-            false
-        }
-    };
-    let boards: Vec<(String, String, bool, VerifyingKey)> = match ROOMS.try_read() {
+    let boards = match ROOMS.try_read() {
         Ok(rooms) => rooms
             .ordered_room_keys()
             .into_iter()
             .filter_map(|k| rooms.map.get(&k).map(|r| (k, r)))
-            .map(|(k, r)| {
-                (
-                    bs58::encode(k.as_bytes()).into_string(),
-                    r.display_name(),
-                    r.is_awaiting_initial_sync(),
-                    k,
-                )
+            .map(|(k, r)| BoardEntry {
+                id: bs58::encode(k.as_bytes()).into_string(),
+                name: r.display_name(),
+                syncing: r.is_awaiting_initial_sync(),
+                owner_vk: k,
             })
             .collect(),
         Err(_) => {
@@ -49,31 +45,92 @@ pub fn BoardList() -> Element {
             Vec::new()
         }
     };
-    let current_id = current.map(|k| bs58::encode(k.as_bytes()).into_string());
+    (
+        boards,
+        current.map(|k| bs58::encode(k.as_bytes()).into_string()),
+    )
+}
+
+/// "Inject sample board" (crate::sample_board). Debug builds only, and only
+/// while disconnected from Freenet; release builds compile neither the
+/// button nor the generator.
+#[component]
+pub fn InjectSampleButton(
+    class: String,
+    #[props(default)] on_click: Option<EventHandler<()>>,
+) -> Element {
+    #[cfg(debug_assertions)]
+    {
+        let nav = navigator();
+        let allowed = match crate::components::app::SYNC_STATUS.try_read() {
+            Ok(status) => crate::sample_board::injection_allowed(&status),
+            Err(_) => {
+                crate::util::signal_guard::schedule_nudge();
+                false
+            }
+        };
+        rsx! {
+            button {
+                "data-testid": "inject-sample-board-button",
+                class: if allowed { "{class}" } else { "{class} opacity-50 cursor-not-allowed" },
+                disabled: !allowed,
+                title: if allowed { "Debug builds only: add a local board with sample members, posts and categories. It is never synced." } else { "Only while disconnected from Freenet: a sample board must never reach the network." },
+                onclick: move |_| {
+                    if let Some(h) = on_click {
+                        h.call(());
+                    }
+                    crate::sample_board::inject_and_open(nav);
+                },
+                "🧪 Inject sample board"
+            }
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = (class, on_click);
+        rsx! {}
+    }
+}
+
+/// One board as a button: its name, "(syncing…)" and the debug sample badge.
+#[component]
+pub fn BoardButton(
+    board: BoardEntry,
+    class: String,
+    #[props(default)] on_click: Option<EventHandler<()>>,
+) -> Element {
+    let nav = navigator();
+    let id = board.id.clone();
+    rsx! {
+        button {
+            "data-testid": "board-item-{board.id}",
+            class: "{class}",
+            onclick: move |_| {
+                if let Some(h) = on_click {
+                    h.call(());
+                }
+                nav.push(Route::Board { board_id: id.clone() });
+            },
+            span { class: "truncate", "{board.name}" }
+            if board.syncing {
+                span { class: "ml-2 text-xs text-text-muted", "(syncing…)" }
+            }
+            // Debug builds' sample board (crate::local_only).
+            {crate::local_only::local_only_badge(&board.owner_vk, "board-item-local-only", "ml-2 text-xs text-amber-500")}
+        }
+    }
+}
+
+#[component]
+pub fn BoardList() -> Element {
+    let mut open = use_signal(|| false);
+    let mut import_active = use_signal(|| false);
+    let (boards, current_id) = board_entries();
     let current_name = boards
         .iter()
-        .find(|(id, ..)| Some(id) == current_id.as_ref())
-        .map(|(_, n, ..)| n.clone())
+        .find(|b| Some(&b.id) == current_id.as_ref())
+        .map(|b| b.name.clone())
         .unwrap_or_else(|| "Select a board".to_string());
-
-    // Debug builds only (crate::sample_board): release builds compile no
-    // button and no generator.
-    #[cfg(debug_assertions)]
-    let inject_button = rsx! {
-        button {
-            "data-testid": "inject-sample-board-button",
-            class: if inject_allowed { "w-full text-left px-4 py-2 rounded-lg hover:bg-surface text-text-muted hover:text-text text-sm" } else { "w-full text-left px-4 py-2 rounded-lg text-text-muted text-sm opacity-50 cursor-not-allowed" },
-            disabled: !inject_allowed,
-            title: if inject_allowed { "Debug builds only: add a local board with sample members, posts and categories. It is never synced." } else { "Only while disconnected from Freenet: a sample board must never reach the network." },
-            onclick: move |_| {
-                open.set(false);
-                crate::sample_board::inject_and_open(nav);
-            },
-            "🧪 Inject sample board"
-        }
-    };
-    #[cfg(not(debug_assertions))]
-    let inject_button = rsx! {};
 
     rsx! {
         div { class: "relative flex items-center justify-between gap-3 px-4 py-3 border-b border-border bg-panel",
@@ -111,24 +168,12 @@ pub fn BoardList() -> Element {
                     if boards.is_empty() {
                         p { class: "p-4 text-text-muted", "No boards yet. Create one or accept an invitation." }
                     }
-                    for (id, name, syncing, owner_vk) in boards {
-                        button {
-                            key: "{id}",
-                            "data-testid": "board-item-{id}",
-                            class: if Some(&id) == current_id.as_ref() { "w-full text-left px-4 py-3 bg-surface text-accent font-semibold" } else { "w-full text-left px-4 py-3 hover:bg-surface text-text" },
-                            onclick: {
-                                let id = id.clone();
-                                move |_| {
-                                    open.set(false);
-                                    nav.push(Route::Board { board_id: id.clone() });
-                                }
-                            },
-                            "{name}"
-                            if syncing {
-                                span { class: "ml-2 text-xs text-text-muted", "(syncing…)" }
-                            }
-                            // Debug builds' sample board (crate::local_only).
-                            {crate::local_only::local_only_badge(&owner_vk, "board-item-local-only", "ml-2 text-xs text-amber-500")}
+                    for board in boards {
+                        BoardButton {
+                            key: "{board.id}",
+                            class: if Some(&board.id) == current_id.as_ref() { "w-full text-left px-4 py-3 bg-surface text-accent font-semibold" } else { "w-full text-left px-4 py-3 hover:bg-surface text-text" },
+                            board: board.clone(),
+                            on_click: move |_| open.set(false),
                         }
                     }
                     // Restoring an identity must work on a fresh node with
@@ -143,9 +188,9 @@ pub fn BoardList() -> Element {
                             },
                             "⇩ Import ID"
                         }
-                        {inject_button}
-                        div { "data-testid": "board-list-build-info", class: "px-4 pt-1 text-xs text-text-muted",
-                            {"Built: "} {crate::components::room_list::format_build_time_local()}
+                        InjectSampleButton {
+                            class: "w-full text-left px-4 py-2 rounded-lg hover:bg-surface text-text-muted hover:text-text text-sm",
+                            on_click: move |_| open.set(false),
                         }
                     }
                 }

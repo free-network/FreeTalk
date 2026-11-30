@@ -115,13 +115,17 @@ fn ForumLayout() -> Element {
     let on_board = url_board.is_some();
     rsx! {
         div { class: "flex flex-col h-full min-h-0",
-            BoardList {}
+            // The front page carries the logo and the boards itself.
+            if !matches!(route, Route::Home {}) {
+                BoardList {}
+            }
             if on_board {
                 TopBar {}
             }
             div { class: "flex-1 min-h-0 flex flex-col overflow-hidden",
                 Outlet::<Route> {}
             }
+            super::front_page::StatusBar {}
         }
         ComposeModal {}
         CreateCategoryModal {}
@@ -155,12 +159,7 @@ fn BoardGuard(board_id: String, children: Element) -> Element {
 
 #[component]
 fn Home() -> Element {
-    rsx! {
-        div { class: "flex-1 flex flex-col items-center justify-center text-text-muted", "data-testid": "forum-home",
-            p { class: "text-xl", "Select a board above or create one" }
-            p { class: "text-sm mt-2", "Posts will appear here" }
-        }
-    }
+    rsx! { super::front_page::FrontPage {} }
 }
 
 /// River's full room list: join by code, invitations, direct messages.
