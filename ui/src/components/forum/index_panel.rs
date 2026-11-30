@@ -317,6 +317,22 @@ pub fn describe_record(
                 )
             }
         }
+        IndexBody::CategoryRoom {
+            category,
+            access,
+            moderators,
+            ..
+        } => {
+            let mods = moderators
+                .as_ref()
+                .map(|m| format!(", moderators {}", group_name(m)))
+                .unwrap_or_default();
+            format!(
+                "Restrict {} to {}{mods} (its own room)",
+                category_name(category),
+                group_name(access)
+            )
+        }
     }
 }
 

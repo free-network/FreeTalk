@@ -147,6 +147,7 @@ static LOCAL: Mutex<Vec<Arc<BoardIndex>>> = Mutex::new(Vec::new());
 /// Registers a local, never-synced index for `owner`'s board.
 pub fn set_local(owner: VerifyingKey, state: IndexState) {
     let ix = Arc::new(BoardIndex::new(owner, state, Source::Local));
+    crate::category_rooms::note_index(&owner, &ix.view);
     let mut local = LOCAL.lock().unwrap_or_else(|e| e.into_inner());
     local.retain(|i| i.owner != owner);
     local.push(ix);
@@ -187,6 +188,35 @@ pub fn edit_local(
     set_local(*owner, state);
     crate::util::defer(|| *LOCAL_REVISION.write() += 1);
     true
+}
+
+/// [`edit_local`], returning the new record's id (phase 5: a restricted
+/// category's records name the groups written just before).
+pub fn edit_local_id(
+    owner: &VerifyingKey,
+    body: freetalk_index_core::IndexBody,
+    sk: &ed25519_dalek::SigningKey,
+) -> Option<freetalk_index_core::RecordId> {
+    let ix = local_index(owner)?;
+    let record =
+        freetalk_index_core::IndexRecord::sign(owner, ix.state.heads(), body.clone(), sk).ok()?;
+    let id = record.id();
+    edit_local(owner, body, sk).then_some(id)
+}
+
+/// Signs `body` onto `owner`'s index now, local or synced, and returns its
+/// id. Refused before a synced index has answered, or when the index does
+/// not keep the record.
+pub fn write_now(
+    owner: &VerifyingKey,
+    body: freetalk_index_core::IndexBody,
+    sk: &ed25519_dalek::SigningKey,
+) -> Result<freetalk_index_core::RecordId, String> {
+    if local_index(owner).is_some() {
+        return edit_local_id(owner, body, sk)
+            .ok_or_else(|| "The board index did not keep the record.".into());
+    }
+    sync::write_now(owner, body, sk)
 }
 
 /// The local index of `owner`'s board, if it has one.

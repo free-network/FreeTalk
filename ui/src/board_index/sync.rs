@@ -485,6 +485,7 @@ fn with_tracked<R>(f: impl FnOnce(&mut BTreeMap<[u8; 32], Tracked>) -> R) -> R {
 /// Publishes `t`'s state for the views.
 fn publish(t: &Tracked) {
     let snapshot = std::sync::Arc::new(t.snapshot());
+    crate::category_rooms::note_index(&t.owner, &snapshot.view);
     let owner = t.owner;
     crate::util::defer(move || {
         super::BOARD_INDEXES.write().insert(owner, snapshot);
@@ -611,6 +612,49 @@ pub fn queue_category_record(
         publish_status(t);
     });
     true
+}
+
+/// Signs `body` onto `owner`'s synced index now (phase 5: the groups and
+/// the `CategoryRoom` record of a restricted category, which name each
+/// other's ids). Only once the index has answered, and only records this
+/// key may write (`may_queue`, or the owner).
+pub fn write_now(
+    owner: &VerifyingKey,
+    body: IndexBody,
+    sk: &SigningKey,
+) -> Result<freetalk_index_core::RecordId, String> {
+    if crate::local_only::is_local_only(owner) {
+        return Err("This board is local; its index is not synced.".into());
+    }
+    with_tracked(|m| {
+        let t = m
+            .entry(owner.to_bytes())
+            .or_insert_with(|| Tracked::new(*owner));
+        if t.on_network.is_none() {
+            return Err("The board index has not answered yet; try again in a moment.".into());
+        }
+        let me = freetalk_index_core::Key(sk.verifying_key());
+        let view = t.state.materialize(owner);
+        if me.0 != *owner && !may_queue(&view, &me, &body) {
+            return Err("You may not write this to the board index.".into());
+        }
+        let record =
+            IndexRecord::sign(owner, t.state.heads(), body, sk).map_err(|e| e.to_string())?;
+        let id = record.id();
+        t.state
+            .apply_delta(
+                owner,
+                &IndexDelta {
+                    records: vec![record],
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        if !t.state.records().contains_key(&id) {
+            return Err("The board index did not keep the record.".into());
+        }
+        publish(t);
+        Ok(id)
+    })
 }
 
 /// A cheap fingerprint of what the writer reads from a room: message count,
@@ -767,9 +811,19 @@ fn tick() {
     let now = now_ms();
     let mut net = LiveNet;
     with_tracked(|m| {
-        m.retain(|k, _| VerifyingKey::from_bytes(k).is_ok_and(|vk| rooms.map.contains_key(&vk)));
+        m.retain(|k, _| {
+            VerifyingKey::from_bytes(k).is_ok_and(|vk| {
+                rooms
+                    .map
+                    .get(&vk)
+                    .is_some_and(|r| !crate::category_rooms::is_category_room(r))
+            })
+        });
         for (owner, room) in rooms.map.iter() {
-            if crate::local_only::is_local_only(owner) || super::local_index(owner).is_some() {
+            if crate::local_only::is_local_only(owner)
+                || super::local_index(owner).is_some()
+                || crate::category_rooms::is_category_room(room)
+            {
                 continue;
             }
             let t = m
