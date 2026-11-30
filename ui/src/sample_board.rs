@@ -242,6 +242,20 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
         ),
     );
 
+    // Lists long enough to page (forum::layout): a category of 26 threads,
+    // one with 26 replies.
+    let long_threads = w.add(
+        &owner_sk,
+        category(
+            "Long threads",
+            Some("More threads than fit on one page"),
+            "#0ea5e9",
+            Some("\u{1F4DA}"),
+            None,
+        ),
+    );
+    crate::forum_fixture::add_long_lists(&mut w, &[&alice, &bob, &carol], &long_threads);
+
     // A post filed under Off-topic, a category only the board index holds
     // (the room pruned it): it shows under Off-topic through the index.
     let pruned = crate::board_index::example::pruned_category_id();

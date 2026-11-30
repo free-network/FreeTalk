@@ -208,6 +208,20 @@ pub fn create_example_rooms() -> Rooms {
         }
     }
 
+    // FreeTalk: a board you own whose lists page and whose board index
+    // groups, orders and nests its categories (forum::layout).
+    if fixture_requested("forum-layout") {
+        let mut room = create_room_with_owner(
+            &FORUM_LAYOUT_BOARD.to_string(),
+            SelfIs::Owner,
+            Some("Long lists, groups and nested categories"),
+            HistoryDepth::Standard,
+            Some([0x46; 32]),
+        );
+        add_forum_layout_content(&mut room);
+        map.insert(room.owner_vk, room.room_data);
+    }
+
     // A room with members and no messages: the history renders no rows,
     // so nothing there asks for the avatar salt and the member panel must.
     if fixture_requested("empty-room") {
@@ -484,8 +498,12 @@ fn create_room_with_owner(
     // is the deliberate impostor's (see `confusable_variant`).
     let [owner_name, self_name, deputy_nickname] = distinct_full_names();
 
-    // Create self - the user actually using the app
-    let self_sk = SigningKey::generate(&mut csprng);
+    // Create self - the user actually using the app. An owned room with a
+    // fixed owner seed (FreeTalk's layout board) keeps its key across reloads.
+    let self_sk = match (&self_is, owner_seed) {
+        (SelfIs::Owner, Some(seed)) => SigningKey::from_bytes(&seed),
+        _ => SigningKey::generate(&mut csprng),
+    };
     let self_vk = self_sk.verifying_key();
     let self_id = self_vk.into();
 
@@ -1313,6 +1331,84 @@ fn add_forum_content(room: &mut CreatedRoom) {
     );
 }
 
+/// The name of the `?forum-layout` example board.
+pub const FORUM_LAYOUT_BOARD: &str = "Forum Layout Board";
+
+/// FreeTalk's layout example (`?forum-layout=1`): you own it, so the admin
+/// view's category editor works on it. Room categories General and
+/// Announcements (the example index groups and orders them, and nests three
+/// levels under General), a "Long threads" category whose list pages and a
+/// thread whose replies page, plus the index's empty group and orphan.
+fn add_forum_layout_content(room: &mut CreatedRoom) {
+    use crate::forum_fixture::{add_long_lists, category, ForumWriter};
+
+    let owner_sk = room.owner_sk.clone();
+    let deputy_sk = room.deputy_sk.clone();
+    // Room for the long lists beside the standard chat block.
+    let mut config = room
+        .room_data
+        .room_state
+        .configuration
+        .configuration
+        .clone();
+    config.max_recent_messages = 1_000;
+    room.room_data.room_state.configuration = AuthorizedConfigurationV1::new(config, &owner_sk);
+
+    // A fixed start: with the fixed owner key, the owner's messages (the
+    // categories among them) keep their ids across reloads, so a reload of a
+    // category's page 2 lands on the same category.
+    let start = 1_780_000_000_000; // 2026-05-28
+    let mut w = ForumWriter::new(
+        MemberId::from(&room.owner_vk),
+        &mut room.room_data.room_state.recent_messages,
+        start,
+        20 * 60 * 1000,
+    );
+    let general = w.add(
+        &owner_sk,
+        category(
+            "General",
+            Some("Anything goes"),
+            "#6366f1",
+            Some("\u{1F4AC}"),
+            None,
+        ),
+    );
+    let announcements = w.add(
+        &owner_sk,
+        category(
+            "Announcements",
+            Some("News about this board"),
+            "#f59e0b",
+            Some("\u{1F4E2}"),
+            None,
+        ),
+    );
+    let long = w.add(
+        &owner_sk,
+        category(
+            "Long threads",
+            Some("More threads than fit on one page"),
+            "#0ea5e9",
+            Some("\u{1F4DA}"),
+            None,
+        ),
+    );
+    add_long_lists(&mut w, &[&owner_sk, &deputy_sk], &long);
+    w.finish();
+
+    let fixed = freetalk_index_core::fixtures::ExampleKeys::fixed();
+    crate::board_index::example::register(
+        freetalk_index_core::fixtures::ExampleKeys {
+            owner: owner_sk,
+            admin: deputy_sk,
+            ..fixed
+        },
+        general,
+        announcements,
+    );
+}
+
 /// A nickname visually confusable with `real` — the impostor half of the #489
 /// ⚠ fixture.
 ///
@@ -1799,6 +1895,55 @@ mod tests {
                  badged deputy"
             );
         }
+    }
+
+    /// FreeTalk's layout board (`?forum-layout=1`): you own it under a fixed
+    /// key, its state verifies, its lists page and its index groups and
+    /// nests the categories.
+    #[test]
+    fn the_forum_layout_board_pages_groups_and_nests() {
+        use crate::components::forum::layout::{REPLIES_PER_PAGE, THREADS_PER_PAGE};
+        use dioxus::prelude::*;
+        let mut room = create_room_with_owner(
+            &FORUM_LAYOUT_BOARD.to_string(),
+            SelfIs::Owner,
+            None,
+            HistoryDepth::Standard,
+            Some([0x46; 32]),
+        );
+        add_forum_layout_content(&mut room);
+        assert_eq!(
+            room.owner_vk,
+            SigningKey::from_bytes(&[0x46; 32]).verifying_key()
+        );
+        assert!(room.room_data.is_self_owner());
+        let params = ChatRoomParametersV1 {
+            owner: room.owner_vk,
+        };
+        let state = &room.room_data.room_state;
+        assert!(state.verify(state, &params).is_ok());
+        let ix = crate::board_index::local_index(&room.owner_vk).expect("a local index");
+        let dom = VirtualDom::new(|| rsx! {});
+        let b = dom.in_scope(ScopeId::ROOT, || {
+            crate::components::forum::board_view(&room.room_data, Some(&ix))
+        });
+        let long = b
+            .categories_in(None)
+            .into_iter()
+            .find(|c| c.title == "Long threads")
+            .expect("Long threads at the top level");
+        assert!(b.posts_in(Some(&long.id)).len() > THREADS_PER_PAGE);
+        let thread = b
+            .messages
+            .iter()
+            .find(|m| m.title == crate::forum_fixture::LONG_THREAD_TITLE)
+            .unwrap();
+        assert!(b.replies_to(&thread.id).len() > REPLIES_PER_PAGE);
+        let groups: Vec<_> = b.groups.iter().map(|g| g.name.clone()).collect();
+        assert_eq!(groups, ["Community", "Archive"]);
+        let grouped = b.grouped_top_level();
+        let titles: Vec<_> = grouped[0].1.iter().map(|c| c.title.clone()).collect();
+        assert_eq!(titles, ["News", "General chat"]);
     }
 
     /// The forum example room carries what the forum views need: a nested

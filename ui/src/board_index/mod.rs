@@ -324,7 +324,8 @@ mod tests {
             .unwrap();
         assert_eq!(general.original.name, "General");
         assert_eq!(general.current.name, "General discussion");
-        assert_eq!(facts.categories.len(), 4);
+        // Announcements, General, Help, Build problems and Long threads.
+        assert_eq!(facts.categories.len(), 5);
         assert!(room_facts_deputy(&room, &ex.admin.verifying_key()));
         assert!(!room_facts_deputy(&room, &ex.revoked_admin.verifying_key()));
     }
@@ -371,10 +372,10 @@ mod tests {
         let mut state = ex.state.clone();
         let (written, stop) = writer::write_all(&facts, &ex.owner, &mut state);
         assert_eq!(stop, None);
-        // Help and Build problems are not in the index yet; General and
-        // Announcements are, with index edits that the room must not revert;
-        // Alice is already an admin.
-        assert_eq!(written.len(), 2, "{written:?}");
+        // Help, Build problems and Long threads are not in the index yet;
+        // General and Announcements are, with index edits that the room must
+        // not revert; Alice is already an admin.
+        assert_eq!(written.len(), 3, "{written:?}");
         let view = state.materialize(&room.owner_vk);
         assert_eq!(
             view.categories[&ex.general].content.as_ref().unwrap().name,
