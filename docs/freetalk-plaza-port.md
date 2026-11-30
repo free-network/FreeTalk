@@ -532,6 +532,74 @@ records and their storage keys are in FREETALK.md, "Local storage".
   code hashes of the embedded room contract, chat delegate and board index
   (with its protocol), in About from the status bar.
 
+## Phase 1c decisions
+
+Phase 1c (the forum layout, and drafts that outlive a reload on the
+published site) changed the board index contract; River's room contract and
+chat delegate WASM did not change (checked by co-building with the WASM
+commit's toolchain).
+
+- **Storage through the chat delegate.** Drafts, read marks and follows
+  (`freetalk:{drafts,read,notify}:v1`) go to River's chat delegate with its
+  generic `StoreRequest`/`GetRequest`, as River keeps its own markers, so
+  the delegate WASM is untouched. Reads come from memory; River's
+  delegate-present point (where the avatar seed is read) triggers one load,
+  merged with what the session wrote before it (union: drafts by slot, newer
+  wins; read marks by maximum; follows), and later writes are stored
+  debounced (400 ms); a load that fails is tried again 30 s later, and
+  the drafts view's `data-storage` names the store in use. The delegate
+  re-keys with every WASM change and
+  River's migration carries only River's keys, so a delegate without the
+  `freetalk:store:v1` marker is given what the two newest legacy delegates
+  hold. `localStorage` is used only where there is no delegate (`no-sync`
+  and example builds, or no answer within 20 s), and the console says when
+  that fallback fires; values found there move into the delegate. River's
+  files gained one call (`chat_delegate.rs`) and one branch that keeps the
+  response handler from warning about FreeTalk's keys.
+- **Layout is a field on the category record**, not a new record kind:
+  `IndexBody::Category { category, content, layout: Option<CategoryLayout> }`
+  with `CategoryLayout { group, order, is_group }`, every field optional and
+  left out when empty, appended last. A record without a layout encodes
+  byte-identically to phase 0 (a golden test with bytes the phase 0 code
+  produced). The parent stays in River's `CategoryContentV1`, which could
+  not grow without changing `common/`. Authority is the category record's
+  (`ManageCategories` on the category or its parent); readers ignore what
+  they cannot use (a group that does not exist, a group on a subcategory).
+- **Home-page groups are category records with `is_group`**: index-only
+  headings with a name, a description and an order, keyed by a random
+  category id. A top-level category names its group by that id. A group
+  exists without members (the empty group shows "No categories in this group
+  yet"); retiring it leaves its categories ungrouped. Categories in no group,
+  or in a group that is gone, are listed last under "Other categories".
+- **Order**: ascending by `order`, then those without one in their natural
+  order (time, then id), the same for groups. A content-only edit (from the
+  category row, or River's edit mirrored by the writer) keeps the layout the
+  index holds; the editor writes an empty layout to clear one.
+- **Nesting**: any depth. A parent the board does not show (deleted,
+  retired, never arrived) puts the category at the top level, as before. A
+  parent loop, which index records can make, is cut at its lowest id, so
+  every reader shows the same tree.
+- **Paging**: 20 threads and 20 top-level replies per page (a reply's own
+  replies stay with it), in the URL as `/page/<n>` (page 1 is the plain
+  route), clamped to the last page. A reply's permalink computes its page.
+- **Rows and header**: categories and threads are compact rows (inline
+  description, subcategory links, thread and post counts; title, excerpt,
+  author, replies, newest activity); each list view has a sticky header with
+  the breadcrumbs (board › parents › category › post), and every other board
+  route (members, latest events, admin, search) shows the breadcrumbs too.
+- **Editor**: the admin view's "Categories and groups" section sets parent,
+  group and order and manages groups, for the owner and admins only, and not
+  on private boards (the index is public; their categories are sealed in
+  the room). Its writes join the feedback layer as a category edit's do;
+  example boards' local indexes take the records at once.
+- **Public read-only view**: the address bar follows the visitor
+  (`?room=…#/board/<b>/post/<p>[/reply/<r>]` or `…/category/<c>`), and a
+  reload opens the same place.
+- **Example data**: the example index has two groups (Archive empty), two
+  ordered categories, a category three deep and an orphan; the sample board
+  and `?forum-layout=1` (an example board you own, so the editor works) have
+  a category whose list pages and a thread whose replies page.
+
 ## Open questions
 
 - **Freenet retention and size limits** for the index, segments and files.
