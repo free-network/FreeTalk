@@ -1021,6 +1021,16 @@ fn build_view() -> Vec<DmRailEntry> {
     entries
 }
 
+/// FreeTalk's DM inbox button: `(threads shown, total unread, archived)`,
+/// from the same build the rail renders, so its badge and empty state agree
+/// with [`DmRailSection`]. Call it from a memo; it is guarded like
+/// `build_view`.
+pub(crate) fn dm_inbox_counts() -> (usize, usize, usize) {
+    let entries = build_view();
+    let unread = entries.iter().map(|e| e.unread).sum();
+    (entries.len(), unread, current_archived_count())
+}
+
 fn short_member_id(id: &MemberId) -> String {
     id.to_string().chars().take(8).collect()
 }

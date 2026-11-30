@@ -1,12 +1,15 @@
 //! The bar under the board selector: your identity on the board, navigation,
-//! and the compose / new-category buttons for the category being viewed.
+//! the direct-message inbox, and the compose / new-category buttons for the
+//! category being viewed.
 
 use super::category::open_create_category;
 use super::compose::open_compose;
 use super::routes::Route;
 use super::{current_board, parse_id};
 use crate::components::app::MEMBER_INFO_MODAL;
+use crate::components::back_to_chat::CountBadge;
 use crate::components::conversation::avatar;
+use crate::components::room_list::dm_rail_section::{dm_inbox_counts, DmRailSection};
 use crate::room_data::SendMessageError;
 use dioxus::prelude::*;
 
@@ -109,6 +112,7 @@ pub fn TopBar() -> Element {
             }
             div { class: "flex items-center gap-3",
                 div { class: "hidden md:flex items-center gap-3", {links.clone()} }
+                DmInbox {}
                 div { class: "relative md:hidden",
                     button {
                         "data-testid": "forum-menu-button",
@@ -135,6 +139,48 @@ pub fn TopBar() -> Element {
                     }
                 } else if banned {
                     span { class: "px-4 py-2 text-sm text-red-500", "You have been banned from this board." }
+                }
+            }
+        }
+    }
+}
+
+/// ✉ with the DM unread count; opens River's DM rail (`DmRailSection`), so
+/// the threads, unread counts, archiving and the thread modal are River's.
+#[component]
+fn DmInbox() -> Element {
+    let mut open = use_signal(|| false);
+    let counts = use_memo(dm_inbox_counts);
+    let (threads, unread, archived) = *counts.read();
+    let label = if unread > 0 {
+        format!("Direct messages, {unread} unread")
+    } else {
+        "Direct messages".to_string()
+    };
+    rsx! {
+        div { class: "relative",
+            button {
+                "data-testid": "forum-dm-inbox-button",
+                class: "relative p-3 bg-surface hover:bg-surface-hover text-text rounded-xl",
+                title: "Direct messages",
+                "aria-label": "{label}",
+                "aria-expanded": if open() { "true" } else { "false" },
+                onclick: move |_| open.set(!open()),
+                "✉"
+                CountBadge { count: unread, position: "-top-1 -right-1", testid: "forum-dm-unread-badge" }
+            }
+            if open() {
+                div { class: "fixed inset-0 z-10", onclick: move |_| open.set(false) }
+                div {
+                    "data-testid": "forum-dm-inbox",
+                    class: "absolute right-0 top-full mt-2 bg-panel shadow-lg rounded-xl z-20 w-72 max-h-[70vh] overflow-y-auto py-1",
+                    if threads == 0 && archived == 0 {
+                        p { class: "px-4 py-3 text-sm text-text-muted", "data-testid": "forum-dm-inbox-empty",
+                            "No direct messages yet. Open a member's profile to send one."
+                        }
+                    } else {
+                        DmRailSection {}
+                    }
                 }
             }
         }
