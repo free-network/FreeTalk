@@ -192,7 +192,7 @@ pub fn CategoryCard(
             }
             if can_edit && !editing() {
                 div {
-                    class: "absolute right-2 top-3 hidden group-hover:flex gap-1 bg-panel rounded shadow border border-border px-1",
+                    class: "absolute right-2 top-3 flex md:hidden md:group-hover:flex gap-1 bg-panel rounded shadow border border-border px-1",
                     onclick: move |e| e.stop_propagation(),
                     button {
                         "data-testid": "category-edit-button",
