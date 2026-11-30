@@ -6,7 +6,7 @@ use super::category::open_create_category;
 use super::compose::open_compose;
 use super::routes::Route;
 use super::{current_board, parse_id};
-use crate::components::app::{MEMBER_INFO_MODAL, NOTIFICATION_MODAL};
+use crate::components::app::{EDIT_ROOM_MODAL, MEMBER_INFO_MODAL, NOTIFICATION_MODAL};
 use crate::components::back_to_chat::CountBadge;
 use crate::components::conversation::avatar;
 use crate::components::room_list::dm_rail_section::{dm_inbox_counts, DmRailSection};
@@ -66,6 +66,20 @@ pub fn TopBar() -> Element {
         Link { to: Route::Board { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "📝 Posts" }
         Link { to: Route::Members { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "👥 Members" }
         Link { to: Route::Events { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "🕑 Latest events" }
+        // River's board details: name, description, public link, and Leave
+        // board for everyone (the owner also edits them here).
+        button {
+            "data-testid": "forum-board-details-button",
+            class: nav_link,
+            onclick: {
+                let owner_vk = board.owner_vk;
+                move |_| {
+                    menu_open.set(false);
+                    crate::util::defer(move || EDIT_ROOM_MODAL.write().room = Some(owner_vk));
+                }
+            },
+            "ℹ Board details"
+        }
         if board.is_admin {
             Link { to: Route::Admin { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "⚙ Admin" }
             if !board.awaiting_sync {
