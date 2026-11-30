@@ -231,8 +231,25 @@ pub fn MessageCard(
     let highlighted = highlight.as_ref() == Some(&id);
     // A visitor's link always opens the read-only view; a member's does on a
     // public board, for readers who are not members.
-    let share_url =
-        super::permalink::permalink_for(&board, &id).share_url(visitor || board.is_public);
+    let link = super::permalink::permalink_for(&board, &id);
+    let share_url = link.share_url(visitor || board.is_public);
+    // What "quote" and "+quote" take: the text selected in this card's body
+    // when the button is pressed, else the whole text.
+    let mut picked = use_signal(|| None::<String>);
+    let quote = super::quote::Quote {
+        id: id.clone(),
+        author: msg.author_name.clone(),
+        text: msg.text.clone(),
+        link,
+    };
+    crate::util::signal_guard::anchor();
+    let collected = match super::quote::QUOTES.try_read() {
+        Ok(q) => q.iter().any(|q| q.id == id),
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            false
+        }
+    };
 
     let time = crate::util::format_utc_as_local_time(msg.time.timestamp_millis());
     let full_time = crate::util::format_utc_as_full_datetime(msg.time.timestamp_millis());
@@ -589,6 +606,53 @@ pub fn MessageCard(
                             }
                         },
                         "reply"
+                    }
+                }
+                if can_act {
+                    button {
+                        "data-testid": "forum-quote-button",
+                        class: "text-sm text-text-muted hover:text-accent px-1",
+                        title: "Reply quoting this (or the text you selected in it)",
+                        onmousedown: {
+                            let source = msg.id_string();
+                            move |_| picked.set(super::quote::selection_in(&source))
+                        },
+                        onclick: {
+                            let (quote, source) = (quote.clone(), msg.id_string());
+                            move |e: MouseEvent| {
+                                e.stop_propagation();
+                                let mut q = quote.clone();
+                                if let Some(sel) = picked.take().or_else(|| super::quote::selection_in(&source)) {
+                                    q.text = sel;
+                                }
+                                super::quote::open_with(q.id.clone(), super::quote::quotes_markdown(&[q]));
+                            }
+                        },
+                        "quote"
+                    }
+                    button {
+                        "data-testid": "forum-multiquote-button",
+                        "data-selected": "{collected}",
+                        class: if collected { "text-sm text-accent font-medium px-1" } else { "text-sm text-text-muted hover:text-accent px-1" },
+                        title: if collected { "Take this out of the quotes" } else { "Add this to the quotes for one reply" },
+                        onmousedown: {
+                            let source = msg.id_string();
+                            move |_| picked.set(super::quote::selection_in(&source))
+                        },
+                        onclick: {
+                            let (quote, source) = (quote.clone(), msg.id_string());
+                            move |e: MouseEvent| {
+                                e.stop_propagation();
+                                let mut q = quote.clone();
+                                if let Some(sel) = picked.take().or_else(|| super::quote::selection_in(&source)) {
+                                    q.text = sel;
+                                }
+                                crate::util::defer(move || {
+                                    super::quote::toggle_collected(&mut super::quote::QUOTES.write(), q);
+                                });
+                            }
+                        },
+                        if collected { "−quote" } else { "+quote" }
                     }
                 }
                 if msg.is_self && can_act {

@@ -200,6 +200,10 @@ mod tests {
             include_str!("../components/forum/public_board.rs"),
         ),
         (
+            "forum/compose.rs quote insertion",
+            include_str!("../components/forum/compose.rs"),
+        ),
+        (
             "forum/top_bar.rs DM inbox closes on thread open",
             include_str!("../components/forum/top_bar.rs"),
         ),
@@ -341,12 +345,13 @@ mod tests {
         // outbox subscription), toast.rs 1 (the banner-clearance effect),
         // forum/routes.rs 3 (CURRENT_ROOM -> URL, marking a viewed board
         // read, and opening a permalink clicked in a post),
-        // forum/public_board.rs 1 (the same permalink click).
+        // forum/public_board.rs 1 (the same permalink click),
+        // forum/compose.rs 1 (appending quotes to the draft).
         assert_fallible_hooks_are_guarded(
             GUARDED_EFFECT_SITES,
             "use_effect(",
             "freenet/river#559",
-            19,
+            20,
         );
     }
 

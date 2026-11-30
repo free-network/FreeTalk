@@ -252,6 +252,7 @@ fn ForumLayout() -> Element {
         }
         ComposeModal {}
         CreateCategoryModal {}
+        super::quote::MultiQuoteBar {}
     }
 }
 

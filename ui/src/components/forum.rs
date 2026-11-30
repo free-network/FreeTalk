@@ -24,6 +24,7 @@ pub mod message_card;
 pub mod permalink;
 pub mod posts_view;
 pub mod public_board;
+pub mod quote;
 pub mod render;
 pub mod routes;
 pub mod top_bar;

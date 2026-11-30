@@ -39,6 +39,24 @@ pub fn ComposeModal() -> Element {
     let mut preview = use_signal(|| false);
     let route = use_route::<super::routes::Route>();
 
+    // Quotes (forum::quote) arrive through COMPOSE_INSERT: appended to the
+    // draft, then cleared here, synchronously (dioxus-signal-safety.md).
+    use_effect(move || {
+        crate::util::signal_guard::anchor();
+        let insert = match super::quote::COMPOSE_INSERT.try_read() {
+            Ok(i) => i.clone(),
+            Err(_) => {
+                crate::util::signal_guard::schedule_nudge();
+                return;
+            }
+        };
+        let Some(insert) = insert else { return };
+        *super::quote::COMPOSE_INSERT.write() = None;
+        let draft = text.peek().clone();
+        text.set(super::quote::append_to_draft(&draft, &insert));
+        preview.set(false);
+    });
+
     crate::util::signal_guard::anchor();
     let target = match COMPOSE.try_read() {
         Ok(c) => c.clone(),
@@ -49,6 +67,13 @@ pub fn ComposeModal() -> Element {
     };
     let Some(target) = target else {
         return rsx! {};
+    };
+    let collected = match super::quote::QUOTES.try_read() {
+        Ok(q) => q.len(),
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            0
+        }
     };
     let Some(board) = super::current_board() else {
         return rsx! {};
@@ -220,6 +245,21 @@ pub fn ComposeModal() -> Element {
                             }
                             if !preview() {
                                 super::markdown_toolbar::MarkdownToolbar { text, textarea_id: "compose-text-input" }
+                            }
+                        }
+                        if collected > 0 {
+                            button {
+                                "data-testid": "compose-insert-quotes",
+                                r#type: "button",
+                                class: "px-3 py-1 rounded-lg bg-surface hover:bg-surface-hover text-accent text-sm",
+                                onclick: move |_| {
+                                    crate::util::defer(|| {
+                                        let quotes = std::mem::take(&mut *super::quote::QUOTES.write());
+                                        *super::quote::COMPOSE_INSERT.write() =
+                                            Some(super::quote::quotes_markdown(&quotes));
+                                    });
+                                },
+                                if collected == 1 { "❝ Insert 1 quote" } else { "❝ Insert {collected} quotes" }
                             }
                         }
                         if preview() {
