@@ -112,6 +112,30 @@ pub fn reload_now() {
     *SUBSCRIPTIONS.write() = store::load(&storage_key()).unwrap_or_default();
 }
 
+/// Merges two stored sets of follows (`store::merge_value`): their union,
+/// up to [`MAX_SUBSCRIPTIONS`]. `None` when neither decodes.
+pub fn merge_json(stored: &str, session: &str) -> Option<String> {
+    let a: Option<Subscriptions> = serde_json::from_str(stored).ok();
+    let b: Option<Subscriptions> = serde_json::from_str(session).ok();
+    let mut out = match (a, b) {
+        (None, None) => return None,
+        (Some(s), None) | (None, Some(s)) => s,
+        (Some(mut a), Some(b)) => {
+            for (board, cats) in b.boards {
+                for c in cats {
+                    if a.total() >= MAX_SUBSCRIPTIONS {
+                        break;
+                    }
+                    a.boards.entry(board.clone()).or_default().insert(c);
+                }
+            }
+            a
+        }
+    };
+    out.boards.retain(|_, s| !s.is_empty());
+    serde_json::to_string(&out).ok()
+}
+
 /// The subscriptions for a render.
 pub fn subscriptions_snapshot() -> Subscriptions {
     crate::util::signal_guard::anchor();

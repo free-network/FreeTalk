@@ -172,6 +172,26 @@ pub fn seed(examples: Vec<Draft>) {
     persist(&list);
 }
 
+/// Merges two stored draft lists (`store::merge_value`): every slot either
+/// holds, the newer draft where both do. `None` when neither decodes.
+pub fn merge_json(stored: &str, session: &str) -> Option<String> {
+    let a: Option<Vec<Draft>> = serde_json::from_str(stored).ok();
+    let b: Option<Vec<Draft>> = serde_json::from_str(session).ok();
+    if a.is_none() && b.is_none() {
+        return None;
+    }
+    let mut all: Vec<Draft> = a.into_iter().chain(b).flatten().collect();
+    all.sort_by_key(|d| std::cmp::Reverse(d.updated_ms));
+    let mut list: Vec<Draft> = Vec::new();
+    for d in all {
+        if !d.is_empty() && find(&list, &d.board, d.target.as_deref()).is_none() {
+            list.push(d);
+        }
+    }
+    list.truncate(MAX_DRAFTS);
+    serde_json::to_string(&list).ok()
+}
+
 /// Re-read `DRAFTS` from storage. From `defer`.
 pub fn reload_now() {
     *DRAFTS.write() = load();
@@ -252,12 +272,15 @@ pub fn DraftsView() -> Element {
     let nav = navigator();
     let drafts = drafts_snapshot();
     rsx! {
-        div { class: "flex-1 overflow-y-auto", "data-testid": "forum-drafts-view",
+        div {
+            class: "flex-1 overflow-y-auto",
+            "data-testid": "forum-drafts-view",
+            "data-storage": store::backend_name(),
             div { class: "max-w-3xl mx-auto px-4 py-6 space-y-4",
                 h1 { class: "text-2xl font-bold text-text", "Saved drafts" }
                 p { class: "text-sm text-text-muted",
                     if store::persistent() {
-                        "Drafts are kept in this browser until you send or discard them."
+                        "Drafts are kept on this device until you send or discard them."
                     } else {
                         "This browser does not allow FreeTalk to store data, so drafts last until the page is reloaded."
                     }

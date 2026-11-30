@@ -156,6 +156,52 @@ pub fn reload_now() {
     *READ_MARKS.write() = store::load(&storage_key()).unwrap_or_default();
 }
 
+/// Merges two stored sets of read marks (`store::merge_value`): per board
+/// the higher floor, per thread the later mark. `None` when neither decodes.
+pub fn merge_json(stored: &str, session: &str) -> Option<String> {
+    let a: Option<ReadMarks> = serde_json::from_str(stored).ok();
+    let b: Option<ReadMarks> = serde_json::from_str(session).ok();
+    let mut out = match (a, b) {
+        (None, None) => return None,
+        (Some(m), None) | (None, Some(m)) => m,
+        (Some(mut a), Some(b)) => {
+            for (board, theirs) in b.boards {
+                match a.boards.get_mut(&board) {
+                    None => {
+                        a.boards.insert(board, theirs);
+                    }
+                    Some(ours) => {
+                        ours.floor_ms = ours.floor_ms.max(theirs.floor_ms);
+                        ours.touched_ms = ours.touched_ms.max(theirs.touched_ms);
+                        for (t, ms) in theirs.threads {
+                            let e = ours.threads.entry(t).or_insert(ms);
+                            *e = (*e).max(ms);
+                        }
+                        let floor = ours.floor_ms;
+                        ours.threads.retain(|_, t| *t > floor);
+                        ours.bound();
+                    }
+                }
+            }
+            a
+        }
+    };
+    while out.boards.len() > MAX_BOARDS {
+        let oldest = out
+            .boards
+            .iter()
+            .min_by_key(|(_, m)| m.touched_ms)
+            .map(|(k, _)| k.clone());
+        match oldest {
+            Some(k) => {
+                out.boards.remove(&k);
+            }
+            None => break,
+        }
+    }
+    serde_json::to_string(&out).ok()
+}
+
 /// `board`'s marks for a render: the stored ones, else a board seen for the
 /// first time, read up to River's marker. `None` while the signal is busy
 /// (a nudge re-renders).

@@ -566,6 +566,10 @@ impl ResponseHandler {
                                             // processing match still runs for every
                                             // response, so swallow these here rather
                                             // than warning "unexpected key".
+                                        } else if crate::components::forum::store::is_store_key(
+                                            key.as_bytes(),
+                                        ) {
+                                            // FreeTalk's keys: its store awaits them.
                                         } else if is_migration_bookkeeping_key(key.as_bytes()) {
                                             // Crate-walk per-predecessor markers. Like the
                                             // per-room keys above, these are consumed by the

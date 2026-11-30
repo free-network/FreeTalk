@@ -9231,6 +9231,8 @@ async fn fire_load_outbound_dms_request(attempt: u32) {
     // Once per load attempt (list answered, registered, or the 30 s fallback):
     // an avatar seed read that gave up may try again.
     crate::avatar_salt::current_delegate_present();
+    // FreeTalk: load drafts, read marks and follows from the delegate.
+    crate::components::forum::store::delegate_present();
 
     let request = ChatDelegateRequestMsg::GetRequest {
         key: ChatDelegateKey::new(OUTBOUND_DMS_STORAGE_KEY.to_vec()),

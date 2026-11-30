@@ -87,11 +87,23 @@ More routes, for what this device holds:
 
 ## Local storage
 
-FreeTalk keeps a few records in the browser (`ui/src/components/forum/store.rs`).
+FreeTalk keeps a few records on your device (`ui/src/components/forum/store.rs`).
 Each key is `freetalk:<name>:v<n>` and holds one JSON value of at most 512 KiB;
-each record bounds itself well below that. In the Freenet gateway's sandboxed
-iframe `localStorage` throws (an opaque origin), so there they live in memory
-for the page's lifetime and do not survive a reload.
+each record bounds itself well below that.
+
+- **Synced builds** store them in River's chat delegate, through its generic
+  key-value requests (no delegate change), under the same key names. The
+  gateway's sandboxed iframe has no `localStorage`, so this is what makes
+  them survive a reload there. They are read once the delegate is registered,
+  merged with anything written before that, and written back debounced
+  (400 ms). `freetalk:store:v1` marks a delegate that has been loaded; a
+  delegate without it (a new generation after a WASM change) gets the keys
+  the two newest legacy delegates hold.
+- **`localStorage`** is the fallback where there is no delegate: `no-sync`
+  and example builds, or a synced build whose delegate did not answer within
+  20 s. The console says when the fallback fires. Values found there are
+  moved into the delegate once it answers.
+- With neither, they last for the page's lifetime.
 
 | Key | Holds | Bound | Code |
 |---|---|---|---|
