@@ -167,6 +167,15 @@ pub fn TopBar() -> Element {
                 }
                 if board.awaiting_sync {
                     span { class: "px-4 py-2 text-sm text-text-muted", "data-testid": "forum-top-bar-syncing", "Syncing…" }
+                } else if let Some(r) = board.restricted_block(category.as_ref()) {
+                    button {
+                        "data-testid": "compose-post-button-restricted",
+                        class: "px-4 py-2.5 bg-surface text-text-muted rounded-xl cursor-not-allowed",
+                        disabled: true,
+                        title: r.notice(),
+                        "aria-label": "Post: {r.notice()}",
+                        "🔒 Post"
+                    }
                 } else if post_block.is_none() {
                     button {
                         "data-testid": "compose-post-button",

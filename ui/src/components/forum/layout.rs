@@ -344,6 +344,9 @@ pub fn ThreadRow(
                     }
                     span { "data-testid": "forum-thread-title", class: "font-medium text-text truncate", "{title}" }
                     super::poll_view::PollBadge { board: board.clone(), id: id.clone() }
+                    if board.reposts.contains_key(&id) {
+                        span { "data-testid": "forum-thread-repost-badge", class: "text-xs text-text-muted", title: "Moved here by a moderator (a repost)", "↪ Repost" }
+                    }
                     if post.edited {
                         span { class: "text-xs text-text-muted", "(edited)" }
                     }

@@ -194,6 +194,15 @@ pub fn PostsView(category_id: Option<String>, #[props(default = 1)] page: usize)
                     }
                 }
                 PostBlockNotice { board: board.clone() }
+                // Phase 5: a restricted category (its own room).
+                if let Some(r) = category.as_ref().and_then(|c| board.restricted.get(c)).cloned() {
+                    div {
+                        "data-testid": "restricted-notice",
+                        "data-state": r.slug(),
+                        class: "my-3 px-3 py-2 rounded-xl border border-border bg-surface text-sm text-text",
+                        "🔒 {r.notice()}"
+                    }
+                }
                 if !has_categories && all_posts.is_empty() && board.awaiting_sync {
                     Syncing {}
                 } else if !has_categories && all_posts.is_empty() {

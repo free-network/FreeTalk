@@ -445,6 +445,36 @@ pub fn ModerateDialog(pending: Signal<Option<Pending>>) -> Element {
         let p = p.clone();
         move |_| {
             let f = form.read().clone();
+            // Phase 5: into or out of a restricted category, a move is a
+            // repost of a copy and a hide of the original.
+            if p.act == Act::Move {
+                match super::repost::crosses_rooms(&board, &p.post, f.category.as_ref()) {
+                    Err(e) => {
+                        error.set(Some(e));
+                        return;
+                    }
+                    Ok(true) => {
+                        let moved = board
+                            .find(&p.post)
+                            .cloned()
+                            .ok_or_else(|| "The post is not on the board.".to_string())
+                            .and_then(|post| {
+                                super::repost::move_by_repost(&board, &post, f.category.clone())
+                            });
+                        match moved {
+                            Err(e) => error.set(Some(e)),
+                            Ok(()) => {
+                                let mut pending = pending;
+                                pending.set(None);
+                                form.set(Form::default());
+                                error.set(None);
+                            }
+                        }
+                        return;
+                    }
+                    Ok(false) => {}
+                }
+            }
             match body_for(&board, &p, &f) {
                 Err(e) => error.set(Some(e)),
                 Ok(body) => match super::category_admin::write(&board, body) {
@@ -487,6 +517,11 @@ pub fn ModerateDialog(pending: Signal<Option<Pending>>) -> Element {
                 if act == Act::Purge {
                     p { "data-testid": "moderate-purge-note", class: "text-sm text-text-muted",
                         "Writes a replacement notice, then opens the author so you can ban them. The ban removes all their messages from the board."
+                    }
+                }
+                if act == Act::Move && super::repost::crosses_rooms(&board, &p.post, f.category.as_ref()).unwrap_or(false) {
+                    p { "data-testid": "moderate-repost-note", class: "text-sm text-text-muted",
+                        "This crosses into or out of a restricted category, which is its own room: you repost a copy there (credited to its author, signed by you) and the original is hidden."
                     }
                 }
                 if matches!(act, Act::Move | Act::Split) {

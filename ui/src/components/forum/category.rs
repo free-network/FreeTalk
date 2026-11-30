@@ -237,6 +237,15 @@ pub fn CategoryCard(
                         div { class: "flex-1 min-w-0",
                             div { class: "flex items-center gap-2 min-w-0",
                                 h3 { class: "font-semibold text-text group-hover:text-accent truncate", "{cat.name}" }
+                                if let Some(r) = board.restricted.get(&category.id) {
+                                    span {
+                                        "data-testid": "category-restricted-badge",
+                                        "data-state": r.slug(),
+                                        class: "text-xs px-2 py-0.5 rounded bg-surface text-text-muted whitespace-nowrap",
+                                        title: r.notice(),
+                                        if r.readable() { "🔒 Restricted" } else { "🔒 Restricted: no access" }
+                                    }
+                                }
                                 super::unread::UnreadBadge { count: unread, testid: "category-unread-badge" }
                             }
                             if let Some(desc) = cat.description.clone() {

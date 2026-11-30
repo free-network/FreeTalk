@@ -41,6 +41,7 @@ pub mod queue;
 pub mod quote;
 pub mod render;
 pub mod reports;
+pub mod repost;
 pub mod roles;
 pub mod room_records;
 pub mod routes;
@@ -189,6 +190,17 @@ pub struct BoardView {
     /// Phase 4: the board's polls by message id, counted (`polls.rs`). A
     /// poll is also in `messages`, as the thread or reply it is.
     pub polls: std::collections::BTreeMap<MessageId, polls::PollState>,
+    /// Phase 5: restricted categories (their own private rooms) and how each
+    /// stands for this client (`category_rooms::Restricted`).
+    pub restricted: HashMap<MessageId, crate::category_rooms::Restricted>,
+    /// Phase 5: the room each restricted category's posts go to, for the
+    /// categories this client reads.
+    pub category_room_of: HashMap<MessageId, ed25519_dalek::VerifyingKey>,
+    /// Phase 5: posts and replies from a category room, by the room they
+    /// live in (replies, edits, reactions and deletes go there).
+    pub origin: HashMap<MessageId, ed25519_dalek::VerifyingKey>,
+    /// Phase 5: reposts (a moderator's copy of a moved post), by message id.
+    pub reposts: HashMap<MessageId, repost::RepostContentV1>,
 }
 
 /// A home-page group: a heading over the top-level categories that name it
@@ -210,6 +222,26 @@ fn order_key(order: Option<i32>) -> (bool, i32) {
 impl BoardView {
     pub fn board_id(&self) -> String {
         bs58::encode(self.owner_vk.as_bytes()).into_string()
+    }
+
+    /// Phase 5: the room a post, reply, edit or reaction about `target`
+    /// goes to: a restricted category's room for the category itself and
+    /// for everything in it, else the board's room.
+    pub fn room_for(&self, target: Option<&MessageId>) -> ed25519_dalek::VerifyingKey {
+        target
+            .and_then(|t| self.category_room_of.get(t).or_else(|| self.origin.get(t)))
+            .copied()
+            .unwrap_or(self.owner_vk)
+    }
+
+    /// Phase 5: `category` is restricted and this client cannot post in it
+    /// (not a member of its room, or not yet).
+    pub fn restricted_block(
+        &self,
+        category: Option<&MessageId>,
+    ) -> Option<&crate::category_rooms::Restricted> {
+        let r = self.restricted.get(category?)?;
+        (!r.readable()).then_some(r)
     }
 
     /// A reactor's display name (`reactor_names`).
@@ -403,10 +435,21 @@ pub fn current_board() -> Option<BoardView> {
         }
     };
     let index = crate::board_index::index_for(&key);
+    // Phase 5: the category rooms this client holds for the board.
+    let extra: Vec<&RoomData> = index
+        .as_ref()
+        .map(|ix| {
+            ix.view
+                .category_rooms
+                .values()
+                .filter_map(|c| rooms.map.get(&c.room_owner.0))
+                .collect()
+        })
+        .unwrap_or_default();
     rooms
         .map
         .get(&key)
-        .map(|room| board_view(room, index.as_deref()))
+        .map(|room| board_view_merged(room, index.as_deref(), &extra))
 }
 
 /// The board as the forum shows it: a pure function of the room and its
@@ -418,6 +461,20 @@ pub fn current_board() -> Option<BoardView> {
 /// of the room's messages or of the index's records
 /// (`board_view_is_order_independent`).
 pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex>) -> BoardView {
+    board_view_merged(room, index, &[])
+}
+
+/// [`board_view`] with the board's category rooms this client holds
+/// (phase 5): the posts of each restricted category this client reads are
+/// filed under it (a thread there is a top-level message of its room), the
+/// room owner's posts are the board owner's, and authors are named from the
+/// board's room when the category room does not name them. A category this
+/// client does not read shows its name only (`BoardView::restricted`).
+pub fn board_view_merged(
+    room: &RoomData,
+    index: Option<&crate::board_index::BoardIndex>,
+    category_rooms: &[&RoomData],
+) -> BoardView {
     let state = &room.room_state;
     let config = &state.configuration.configuration;
     let owner_id = MemberId::from(&room.owner_vk);
@@ -439,10 +496,11 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
     let messages_state = &state.recent_messages;
     // Edited posts' versions, replayed in the room's (time, id) order, so the
     // shown version does not depend on the order of the message list.
-    let revisions = edit_history::revisions(room);
+    let mut revisions = edit_history::revisions(room);
     // FreeTalk's room records (phase 3 and 4), and the polls they count.
     let records = room_records::collect(room);
-    let polls = polls::board_polls(room, &records, self_id, config.effective_max_title_size());
+    let mut polls = polls::board_polls(room, &records, self_id, config.effective_max_title_size());
+    let mut reposts: HashMap<MessageId, repost::RepostContentV1> = HashMap::new();
     let mut messages: Vec<ForumMessage> = messages_state
         .display_messages()
         .filter_map(|msg| {
@@ -452,17 +510,29 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
             // its current version gives the title and text, never River's
             // edits.
             let poll = polls.get(&id);
-            let content = match poll {
-                Some(p) => DecodedContent::Text(TextContentV1::with_title(
+            // Phase 5: a repost (a moderator's copy of a moved post) is a
+            // post or reply of its own type, never edited by River's edits.
+            let moved = repost::decode(&msg.message.content, &room.secrets);
+            let content = match (poll, &moved) {
+                (Some(p), _) => DecodedContent::Text(TextContentV1::with_title(
                     p.spec.title.clone(),
                     p.spec.question.clone(),
                 )),
-                None => open_content(&msg.message.content, &room.secrets)?,
+                (None, Some(r)) => {
+                    DecodedContent::Text(TextContentV1::with_title(r.title.clone(), r.text.clone()))
+                }
+                (None, None) => open_content(&msg.message.content, &room.secrets)?,
             };
             let (title, text, parent, category) = match content {
                 DecodedContent::Text(t) if poll.is_some() => {
                     (t.title, t.text, poll.and_then(|p| p.parent.clone()), None)
                 }
+                DecodedContent::Text(t) if moved.is_some() => (
+                    t.title,
+                    t.text,
+                    moved.as_ref().and_then(|r| r.parent.clone()),
+                    None,
+                ),
                 DecodedContent::Text(t) => (t.title, t.text, None, None),
                 DecodedContent::Reply(r) => (r.title, r.text, Some(r.target_message_id), None),
                 DecodedContent::Category(c) => {
@@ -490,7 +560,7 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
                 _ => return None,
             };
             let (title, text) = match revisions.get(&id).and_then(|v| v.last()) {
-                _ if poll.is_some() => (title, text),
+                _ if poll.is_some() || moved.is_some() => (title, text),
                 // The newest version (titles already held to the contract's rule).
                 Some(latest) => (latest.title.clone(), latest.text.clone()),
                 None => {
@@ -524,6 +594,9 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
             let raw_time = crate::util::utc_datetime(msg.message.time);
             let time_clamped = raw_time > now;
             let time = raw_time.min(now);
+            if let Some(r) = moved {
+                reposts.insert(id.clone(), r);
+            }
             Some(ForumMessage {
                 // Only an edit `edited_category` applies counts: anyone can
                 // send a category edit, but readers ignore unauthorized ones.
@@ -545,6 +618,65 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
             })
         })
         .collect();
+    // Phase 5: restricted categories, and the posts of those this client
+    // reads, from their own rooms.
+    let mut restricted = HashMap::new();
+    let mut category_room_of = HashMap::new();
+    let mut origin = HashMap::new();
+    if let Some(ix) = index {
+        let me = room.self_verifying_key();
+        for (category, c) in &ix.view.category_rooms {
+            let held = category_rooms
+                .iter()
+                .find(|r| r.owner_vk == c.room_owner.0)
+                .copied();
+            let st = crate::category_rooms::restricted_state(
+                &ix.view,
+                category,
+                me.as_ref(),
+                &room.owner_vk,
+                held,
+            );
+            if let (true, Some(croom)) = (st.readable(), held) {
+                category_room_of.insert(category.clone(), croom.owner_vk);
+                let sub = board_view(croom, None);
+                let local: std::collections::HashSet<MessageId> =
+                    sub.messages.iter().map(|m| m.id.clone()).collect();
+                for mut m in sub.messages.into_iter().filter(|m| !m.is_category()) {
+                    if m.parent.as_ref().is_none_or(|p| !local.contains(p)) {
+                        m.parent = Some(category.clone());
+                    }
+                    let author = crate::category_rooms::board_author(
+                        m.author_id,
+                        &croom.owner_vk,
+                        &room.owner_vk,
+                    );
+                    if author != m.author_id
+                        || m.author_name == crate::util::display_name::UNKNOWN_MEMBER
+                    {
+                        m.author_id = author;
+                        m.author_name = name_of(author);
+                    }
+                    m.is_self = Some(m.author_id) == self_id;
+                    for who in m.reactions.values_mut() {
+                        for r in who.iter_mut() {
+                            *r = crate::category_rooms::board_author(
+                                *r,
+                                &croom.owner_vk,
+                                &room.owner_vk,
+                            );
+                        }
+                    }
+                    origin.insert(m.id.clone(), croom.owner_vk);
+                    messages.push(m);
+                }
+                revisions.extend(sub.revisions);
+                polls.extend(sub.polls);
+                reposts.extend(sub.reposts);
+            }
+            restricted.insert(category.clone(), st);
+        }
+    }
     let (groups, layouts) = match index {
         Some(index) => apply_index(&mut messages, index, self_id, &name_of, salt.as_ref()),
         None => (Vec::new(), HashMap::new()),
@@ -618,6 +750,10 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
         moderation,
         queue,
         polls,
+        restricted,
+        category_room_of,
+        origin,
+        reposts,
     }
 }
 
@@ -861,6 +997,16 @@ fn current_owner() -> Option<ed25519_dalek::VerifyingKey> {
     CURRENT_ROOM.try_read().ok()?.owner_key
 }
 
+/// Phase 5: the room an action about `target` goes to on the open board:
+/// a restricted category's room for it and everything in it, else the
+/// board's room.
+fn route(target: Option<&MessageId>) -> Option<ed25519_dalek::VerifyingKey> {
+    match current_board() {
+        Some(b) => Some(b.room_for(target)),
+        None => current_owner(),
+    }
+}
+
 /// Queue a body on `owner`'s outbox, and track it in the feedback layer
 /// (`feedback.rs`, as record `replaces` on a Retry). `seal` builds the
 /// private body, `public` the public one. `Err` says why it could not be
@@ -1093,7 +1239,7 @@ pub fn send_record(
     data: Vec<u8>,
     about: MessageId,
 ) -> Result<(), String> {
-    let owner = current_owner().ok_or("No board is open.")?;
+    let owner = route(Some(&about)).ok_or("No board is open.")?;
     perform(
         owner,
         feedback::ForumAction::Record {
@@ -1109,7 +1255,7 @@ pub fn send_record(
 /// Files a poll under `parent` (a category, post or reply; `None`: the
 /// board root) on the open board (phase 4).
 pub fn send_poll(parent: Option<MessageId>, poll: polls::PollSpec) -> Result<(), String> {
-    let owner = current_owner().ok_or("No board is open.")?;
+    let owner = route(parent.as_ref()).ok_or("No board is open.")?;
     let content = polls::PollContentV1 {
         parent: parent.clone(),
         poll,
@@ -1161,7 +1307,10 @@ pub fn send_poll_change(poll: MessageId, change: polls::PollChange) -> Result<()
 
 /// Post (reply_to `None`), reply, or post into a category, on the open board.
 pub fn send_post(title: String, text: String, reply_to: Option<MessageId>) -> Result<(), String> {
-    let owner = current_owner().ok_or("No board is open.")?;
+    if let Some(r) = current_board().and_then(|b| b.restricted_block(reply_to.as_ref()).cloned()) {
+        return Err(r.notice().to_string());
+    }
+    let owner = route(reply_to.as_ref()).ok_or("No board is open.")?;
     // A reply answers a post or reply; a "reply" to a category is a post in it.
     let is_reply = match &reply_to {
         Some(t) => current_board()
@@ -1225,7 +1374,7 @@ fn send_action(
 }
 
 pub fn edit_post(target: MessageId, title: String, text: String) -> Result<(), String> {
-    let owner = current_owner().ok_or("No board is open.")?;
+    let owner = route(Some(&target)).ok_or("No board is open.")?;
     perform(
         owner,
         feedback::ForumAction::Edit {
@@ -1266,7 +1415,7 @@ pub fn edit_category(target: MessageId, edit: CategoryEditPayload) -> Result<(),
 }
 
 pub fn delete_message(target: MessageId) -> Result<(), String> {
-    let owner = current_owner().ok_or("No board is open.")?;
+    let owner = route(Some(&target)).ok_or("No board is open.")?;
     perform(owner, feedback::ForumAction::Delete { target }, None)
 }
 
@@ -1284,7 +1433,7 @@ pub fn toggle_reaction(board: &BoardView, target: MessageId, emoji: String) -> R
     });
     if let Some(old) = existing.clone() {
         perform(
-            board.owner_vk,
+            board.room_for(Some(&target)),
             feedback::ForumAction::Reaction {
                 target: target.clone(),
                 emoji: old,
@@ -1295,7 +1444,7 @@ pub fn toggle_reaction(board: &BoardView, target: MessageId, emoji: String) -> R
     }
     if existing.as_ref() != Some(&emoji) {
         perform(
-            board.owner_vk,
+            board.room_for(Some(&target)),
             feedback::ForumAction::Reaction {
                 target,
                 emoji,
@@ -1370,6 +1519,10 @@ pub(crate) mod tests {
             moderation: Default::default(),
             queue: Default::default(),
             polls: Default::default(),
+            restricted: HashMap::new(),
+            category_room_of: HashMap::new(),
+            origin: HashMap::new(),
+            reposts: HashMap::new(),
         }
     }
 

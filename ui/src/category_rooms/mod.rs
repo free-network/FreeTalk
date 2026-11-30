@@ -124,6 +124,18 @@ impl Restricted {
         matches!(self, Restricted::Readable | Restricted::RemovedPendingSync)
     }
 
+    /// For `data-state` attributes.
+    pub fn slug(&self) -> &'static str {
+        match self {
+            Restricted::Readable => "readable",
+            Restricted::NotMember => "not-member",
+            Restricted::WaitingForSync => "waiting-for-sync",
+            Restricted::RemovedPendingSync => "removed-pending-sync",
+            Restricted::NotOnThisDevice => "not-on-this-device",
+            Restricted::NotJoined => "not-joined",
+        }
+    }
+
     /// What the category shows instead of (or above) its posts.
     pub fn notice(&self) -> &'static str {
         match self {

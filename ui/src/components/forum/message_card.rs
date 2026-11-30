@@ -542,6 +542,15 @@ pub fn MessageCard(
                 }
             }
         } else {
+            // Phase 5: a repost credits the original author; the signature
+            // is the reposter's.
+            if let Some(r) = board.reposts.get(&id) {
+                p {
+                    "data-testid": "forum-repost-credit",
+                    class: "mb-2 px-3 py-2 rounded-lg bg-surface text-sm text-text-muted",
+                    "↪ {r.credit(&msg.author_name)}"
+                }
+            }
             if !title.is_empty() {
                 h2 {
                     class: match style {
@@ -767,7 +776,7 @@ pub fn MessageCard(
                     }
                 }
                 // A poll is edited through its own records (`poll_view`).
-                if msg.is_self && can_act && !is_poll {
+                if msg.is_self && can_act && !is_poll && !board.reposts.contains_key(&id) {
                     button {
                         "data-testid": "forum-edit-button",
                         class: "text-sm text-text-muted hover:text-text px-1",
