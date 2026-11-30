@@ -105,8 +105,8 @@ pub struct IndexSync {
 pub static INDEX_SYNC: GlobalSignal<HashMap<VerifyingKey, IndexSync>> = Global::new(HashMap::new);
 
 /// Local indexes (sample board, example data). Set before the board enters
-/// `ROOMS` and never changed after, so a plain lock is enough and nothing
-/// here needs to be reactive.
+/// `ROOMS`; changed after only by [`edit_local`], which bumps
+/// [`LOCAL_REVISION`] for the views.
 static LOCAL: Mutex<Vec<Arc<BoardIndex>>> = Mutex::new(Vec::new());
 
 /// Registers a local, never-synced index for `owner`'s board.
@@ -115,6 +115,43 @@ pub fn set_local(owner: VerifyingKey, state: IndexState) {
     let mut local = LOCAL.lock().unwrap_or_else(|e| e.into_inner());
     local.retain(|i| i.owner != owner);
     local.push(ix);
+}
+
+/// Bumped when a local index changes ([`edit_local`]), so the views that
+/// read it through [`index_for`] render again. Written only from `defer`.
+pub static LOCAL_REVISION: GlobalSignal<u64> = Global::new(|| 0);
+
+/// Signs `body` with `sk` onto `owner`'s local index (the example boards'
+/// category editor: never synced). `false` when there is no local index, the
+/// record cannot be signed, or the index did not keep it.
+pub fn edit_local(
+    owner: &VerifyingKey,
+    body: freetalk_index_core::IndexBody,
+    sk: &ed25519_dalek::SigningKey,
+) -> bool {
+    let Some(ix) = local_index(owner) else {
+        return false;
+    };
+    let mut state = ix.state.clone();
+    let Ok(record) = freetalk_index_core::IndexRecord::sign(owner, state.heads(), body, sk) else {
+        return false;
+    };
+    let id = record.id();
+    if state
+        .apply_delta(
+            owner,
+            &freetalk_index_core::IndexDelta {
+                records: vec![record],
+            },
+        )
+        .is_err()
+        || !state.records().contains_key(&id)
+    {
+        return false;
+    }
+    set_local(*owner, state);
+    crate::util::defer(|| *LOCAL_REVISION.write() += 1);
+    true
 }
 
 /// The local index of `owner`'s board, if it has one.
@@ -131,6 +168,10 @@ pub fn local_index(owner: &VerifyingKey) -> Option<Arc<BoardIndex>> {
 /// A contended read nudges a re-render (dioxus-signal-safety.md) and reads
 /// as no index this time.
 pub fn index_for(owner: &VerifyingKey) -> Option<Arc<BoardIndex>> {
+    // Subscribes the caller to local edits.
+    if LOCAL_REVISION.try_read().is_err() {
+        crate::util::signal_guard::schedule_nudge();
+    }
     if let Some(ix) = local_index(owner) {
         return Some(ix);
     }

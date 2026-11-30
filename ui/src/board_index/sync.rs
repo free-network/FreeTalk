@@ -535,6 +535,32 @@ pub fn queue_category_edit(
     });
 }
 
+/// Queues a category record written in the admin view's category editor
+/// (phase 1c: parent, group, order, group headings), for `owner`'s board.
+/// Like [`queue_category_edit`]: written once the index has answered and
+/// only if this client holds `ManageCategories`. Local indexes take it at
+/// once ([`super::edit_local`]); returns whether it was queued or applied.
+pub fn queue_category_record(
+    owner: VerifyingKey,
+    body: IndexBody,
+    sk: Option<&SigningKey>,
+) -> bool {
+    if super::local_index(&owner).is_some() {
+        return sk.is_some_and(|sk| super::edit_local(&owner, body, sk));
+    }
+    if crate::local_only::is_local_only(&owner) {
+        return false;
+    }
+    with_tracked(|m| {
+        let t = m
+            .entry(owner.to_bytes())
+            .or_insert_with(|| Tracked::new(owner));
+        t.queue(body);
+        publish_status(t);
+    });
+    true
+}
+
 /// A cheap fingerprint of what the writer reads from a room: message count,
 /// the newest message, the owner's deputies and the member count.
 #[cfg_attr(feature = "no-sync", allow(dead_code))]
