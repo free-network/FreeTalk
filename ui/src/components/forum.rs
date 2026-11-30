@@ -33,6 +33,7 @@ pub mod moderate;
 pub mod moderation;
 pub mod notify;
 pub mod permalink;
+pub mod polls;
 pub mod posts_view;
 pub mod public_board;
 pub mod queue;

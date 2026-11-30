@@ -16,6 +16,11 @@
 //!   honor only the thread author's own records, and order one author's
 //!   records by their claimed time, which affects nobody but that author.
 //!
+//! - **Polls** (phase 4, `polls.rs`): polls (1003), votes (1004) and the
+//!   poll author's edits and closes (1005). Votes and changes are collected
+//!   here; polls themselves are posts and replies of the board
+//!   (`forum::board_view`).
+//!
 //! Content types from 1000 on are FreeTalk's, clear of River's future ones
 //! (`CONTENT_TYPE_BLOB = 6`, `CONTENT_TYPE_POLL = 7`, ...).
 
@@ -145,11 +150,18 @@ pub struct RoomRecord<T> {
 pub struct RoomRecords {
     pub reports: Vec<RoomRecord<ReportContentV1>>,
     pub topic_mods: Vec<RoomRecord<TopicModContentV1>>,
+    /// Phase 4: votes on polls (`polls.rs`)
+    pub votes: Vec<RoomRecord<super::polls::VoteContentV1>>,
+    /// Phase 4: poll authors' edits and closes (`polls.rs`)
+    pub poll_changes: Vec<RoomRecord<super::polls::PollChangeContentV1>>,
 }
 
 /// A message's content type and bytes, opened with the room's secrets when
 /// it is private.
-fn raw(body: &RoomMessageBody, secrets: &HashMap<u32, [u8; 32]>) -> Option<(u32, Vec<u8>)> {
+pub(crate) fn raw(
+    body: &RoomMessageBody,
+    secrets: &HashMap<u32, [u8; 32]>,
+) -> Option<(u32, Vec<u8>)> {
     match body {
         RoomMessageBody::Public {
             content_type, data, ..
@@ -169,7 +181,8 @@ fn raw(body: &RoomMessageBody, secrets: &HashMap<u32, [u8; 32]>) -> Option<(u32,
     }
 }
 
-/// The room's reports and topic moderation (deleted ones excluded), in the
+/// The room's reports, topic moderation, votes and poll changes (deleted
+/// ones excluded), in the
 /// room's (time, id) order.
 pub fn collect(room: &RoomData) -> RoomRecords {
     let mut out = RoomRecords::default();
@@ -204,6 +217,26 @@ pub fn collect(room: &RoomData) -> RoomRecords {
                     });
                 }
             }
+            super::polls::CONTENT_TYPE_VOTE => {
+                if let Ok(content) = ciborium::de::from_reader(bytes.as_slice()) {
+                    out.votes.push(RoomRecord {
+                        id,
+                        author,
+                        time_ms,
+                        content,
+                    });
+                }
+            }
+            super::polls::CONTENT_TYPE_POLL_CHANGE => {
+                if let Ok(content) = ciborium::de::from_reader(bytes.as_slice()) {
+                    out.poll_changes.push(RoomRecord {
+                        id,
+                        author,
+                        time_ms,
+                        content,
+                    });
+                }
+            }
             _ => {}
         }
     }
@@ -211,6 +244,10 @@ pub fn collect(room: &RoomData) -> RoomRecords {
     out.reports
         .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
     out.topic_mods
+        .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
+    out.votes
+        .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
+    out.poll_changes
         .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
     out
 }
