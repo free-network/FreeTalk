@@ -112,6 +112,7 @@ pub fn AdminView() -> Element {
                         for (id, name) in candidates {
                             button {
                                 key: "{id}",
+                                "data-testid": "admin-candidate-item-{id}",
                                 class: "w-full text-left px-3 py-2 rounded hover:bg-surface-hover text-text",
                                 onclick: move |_| {
                                     set_admin(id, true);

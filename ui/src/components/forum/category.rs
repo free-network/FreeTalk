@@ -111,6 +111,7 @@ pub fn CategoryCard(
                     div { class: "space-y-2", onclick: move |e| e.stop_propagation(),
                         div { class: "flex gap-2",
                             input {
+                                "data-testid": "category-edit-icon",
                                 class: "w-12 px-2 py-1 bg-surface border border-border rounded text-2xl text-center",
                                 placeholder: "📁",
                                 value: "{icon}",
@@ -124,6 +125,7 @@ pub fn CategoryCard(
                             }
                         }
                         textarea {
+                            "data-testid": "category-edit-description",
                             class: "w-full px-2 py-1 bg-surface border border-border rounded text-sm text-text resize-none",
                             rows: 2,
                             placeholder: "Description (optional)",
@@ -156,6 +158,7 @@ pub fn CategoryCard(
                                 "Save"
                             }
                             button {
+                                "data-testid": "category-edit-cancel",
                                 class: "px-3 py-1 text-sm bg-surface text-text rounded",
                                 onclick: move |_| {
                                     error.set(None);
@@ -258,6 +261,7 @@ pub fn CreateCategoryModal() -> Element {
                 }
                 div { class: "flex gap-2",
                     input {
+                        "data-testid": "create-category-icon",
                         class: "w-14 px-2 py-2 bg-surface border border-border rounded-lg text-2xl text-center",
                         placeholder: "📁",
                         value: "{icon}",
@@ -272,6 +276,7 @@ pub fn CreateCategoryModal() -> Element {
                     }
                 }
                 textarea {
+                    "data-testid": "create-category-description",
                     class: "w-full px-3 py-2 bg-surface border border-border rounded-lg text-text resize-none",
                     rows: 3,
                     placeholder: "Description (optional)",
@@ -281,6 +286,7 @@ pub fn CreateCategoryModal() -> Element {
                 ColorPicker { color }
                 div { class: "flex gap-3 justify-end",
                     button {
+                        "data-testid": "create-category-cancel",
                         class: "px-4 py-2 rounded-lg bg-surface text-text",
                         onclick: move |_| close(),
                         "Cancel"

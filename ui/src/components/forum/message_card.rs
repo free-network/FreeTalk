@@ -167,6 +167,7 @@ pub fn MessageCard(
                 }
                 div { class: "flex gap-2",
                     button {
+                        "data-testid": "forum-edit-cancel",
                         class: "px-3 py-1 rounded bg-surface hover:bg-surface-hover text-text",
                         onclick: move |e| {
                             e.stop_propagation();
@@ -221,6 +222,7 @@ pub fn MessageCard(
                     rsx! {
                         button {
                             key: "{emoji}",
+                            "data-testid": "forum-reaction-item-{emoji}",
                             class: if mine { "px-2 py-0.5 rounded-full bg-surface ring-1 ring-accent text-sm" } else { "px-2 py-0.5 rounded-full bg-surface text-sm" },
                             onclick: move |ev| {
                                 ev.stop_propagation();
@@ -256,6 +258,7 @@ pub fn MessageCard(
                                     rsx! {
                                         button {
                                             key: "{emoji}",
+                                            "data-testid": "forum-react-option-{emoji}",
                                             class: "p-1 rounded hover:bg-surface text-lg",
                                             onclick: move |_| {
                                                 super::toggle_reaction(&board, target.clone(), e.clone());

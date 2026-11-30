@@ -73,6 +73,7 @@ pub fn ComposeModal() -> Element {
                 div { class: "flex items-center justify-between px-6 py-4 border-b border-border",
                     h2 { class: "text-lg font-semibold text-text", "{heading}" }
                     button {
+                        "data-testid": "compose-close-button",
                         class: "p-2 rounded-lg text-text-muted hover:text-text",
                         onclick: move |_| close(),
                         "✕"
@@ -106,6 +107,7 @@ pub fn ComposeModal() -> Element {
                         div { class: "flex gap-2 relative",
                             div { class: "relative self-start pt-2",
                                 button {
+                                    "data-testid": "compose-emoji-button",
                                     class: "p-2 rounded-lg hover:bg-surface",
                                     title: "Insert emoji",
                                     onclick: move |_| show_emoji.set(!show_emoji()),
@@ -151,6 +153,7 @@ pub fn ComposeModal() -> Element {
                     span { class: "text-xs text-text-muted", "Ctrl+Enter to send" }
                     div { class: "flex gap-3",
                         button {
+                            "data-testid": "compose-cancel-button",
                             r#type: "button",
                             class: "px-4 py-2 rounded-lg bg-surface hover:bg-surface-hover text-text",
                             onclick: move |_| close(),
