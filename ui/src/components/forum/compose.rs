@@ -35,6 +35,8 @@ pub fn ComposeModal() -> Element {
     let mut error = use_signal(|| None::<String>);
     // The body textarea, for the title field's Enter.
     let mut body_el = use_signal(|| None::<std::rc::Rc<MountedData>>);
+    // The Preview tab: the body rendered as the post will show.
+    let mut preview = use_signal(|| false);
     let route = use_route::<super::routes::Route>();
 
     crate::util::signal_guard::anchor();
@@ -195,7 +197,47 @@ pub fn ComposeModal() -> Element {
                                 "{text.read().len()}/{max_text}"
                             }
                         }
-                        div { class: "flex gap-2 relative",
+                        div { class: "flex flex-wrap items-center justify-between gap-2",
+                            div { class: "flex items-center gap-1", role: "tablist",
+                                button {
+                                    "data-testid": "compose-write-tab",
+                                    r#type: "button",
+                                    role: "tab",
+                                    "aria-selected": "{!preview()}",
+                                    class: if preview() { "px-3 py-1 rounded-lg text-sm text-text-muted hover:text-text" } else { "px-3 py-1 rounded-lg text-sm bg-surface text-text font-medium" },
+                                    onclick: move |_| preview.set(false),
+                                    "Write"
+                                }
+                                button {
+                                    "data-testid": "compose-preview-tab",
+                                    r#type: "button",
+                                    role: "tab",
+                                    "aria-selected": "{preview()}",
+                                    class: if preview() { "px-3 py-1 rounded-lg text-sm bg-surface text-text font-medium" } else { "px-3 py-1 rounded-lg text-sm text-text-muted hover:text-text" },
+                                    onclick: move |_| preview.set(true),
+                                    "Preview"
+                                }
+                            }
+                            if !preview() {
+                                super::markdown_toolbar::MarkdownToolbar { text, textarea_id: "compose-text-input" }
+                            }
+                        }
+                        if preview() {
+                            div {
+                                "data-testid": "compose-preview",
+                                class: "min-h-[120px] px-4 py-2.5 bg-surface border border-border rounded-lg",
+                                if text.read().trim().is_empty() {
+                                    p { class: "text-text-muted text-sm", "Nothing to preview." }
+                                } else {
+                                    div {
+                                        class: "prose dark:prose-invert max-w-none text-text",
+                                        "data-forum-body": "true",
+                                        dangerous_inner_html: "{super::render::post_to_html(&text.read())}",
+                                    }
+                                }
+                            }
+                        }
+                        div { class: if preview() { "hidden" } else { "flex gap-2 relative" },
                             div { class: "relative self-start pt-2",
                                 button {
                                     "data-testid": "compose-emoji-button",
@@ -218,6 +260,7 @@ pub fn ComposeModal() -> Element {
                             }
                             textarea {
                                 "data-testid": "compose-text-input",
+                                id: "compose-text-input",
                                 class: "flex-1 px-4 py-2.5 bg-surface border border-border rounded-lg text-text resize-none min-h-[120px]",
                                 placeholder: "Type your post... (Markdown supported)",
                                 rows: "6",
