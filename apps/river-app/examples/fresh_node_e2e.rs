@@ -2011,7 +2011,7 @@ fn moving_an_identity(
         (room, Ok(t)) if room == moved_key => t,
         other => panic!("no token: {:?}", other.1.map(|_| "<token>")),
     };
-    assert!(token.starts_with("-----BEGIN RIVER IDENTITY-----"));
+    assert!(token.starts_with("-----BEGIN FREETALK IDENTITY-----"));
     assert!(
         bob.room(MOVED).is_none(),
         "node B does not hold the room yet"

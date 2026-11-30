@@ -89,10 +89,10 @@ fn a_members_export_parses_back_to_everything_it_held() {
     e.invitation_secrets.insert(2, [9; 32]);
     let token = export_token(&live(&w, &e)).unwrap();
     assert!(
-        token.starts_with("-----BEGIN RIVER IDENTITY-----\n"),
+        token.starts_with("-----BEGIN FREETALK IDENTITY-----\n"),
         "{token}"
     );
-    assert!(token.ends_with("-----END RIVER IDENTITY-----"));
+    assert!(token.ends_with("-----END FREETALK IDENTITY-----"));
     let back = parse_token(&token).unwrap();
     assert_eq!(back.room_owner, e.room_owner);
     assert_eq!(back.signing_key.to_bytes(), e.signing_key.to_bytes());
@@ -188,8 +188,8 @@ fn the_token_encoding_is_river_cores_and_has_not_changed() {
 fn the_armor_is_the_web_uis() {
     let g = golden();
     let lines: Vec<&str> = g.trim().lines().collect();
-    assert_eq!(lines.first(), Some(&"-----BEGIN RIVER IDENTITY-----"));
-    assert_eq!(lines.last(), Some(&"-----END RIVER IDENTITY-----"));
+    assert_eq!(lines.first(), Some(&"-----BEGIN FREETALK IDENTITY-----"));
+    assert_eq!(lines.last(), Some(&"-----END FREETALK IDENTITY-----"));
     for l in &lines[1..lines.len() - 1] {
         assert!(l.len() <= 64);
         assert!(bs58::decode(l).into_vec().is_ok());

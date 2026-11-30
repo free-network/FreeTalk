@@ -354,7 +354,7 @@ pub(super) fn import_dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
         TextArea::new(&chat.form.token)
             .label("Identity token".to_owned())
             .placeholder(
-                "-----BEGIN RIVER IDENTITY-----\n...\n-----END RIVER IDENTITY-----".to_owned(),
+                "-----BEGIN FREETALK IDENTITY-----\n...\n-----END FREETALK IDENTITY-----".to_owned(),
             )
             .width(None)
             .rows(6)

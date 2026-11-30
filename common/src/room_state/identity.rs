@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use super::member::{AuthorizedMember, MemberId};
 use super::member_info::AuthorizedMemberInfo;
 
-const ARMOR_BEGIN: &str = "-----BEGIN RIVER IDENTITY-----";
-const ARMOR_END: &str = "-----END RIVER IDENTITY-----";
+const ARMOR_BEGIN: &str = "-----BEGIN FREETALK IDENTITY-----";
+const ARMOR_END: &str = "-----END FREETALK IDENTITY-----";
 const LINE_WIDTH: usize = 64;
 
 /// A portable identity bundle containing everything needed to restore
@@ -197,6 +197,11 @@ mod tests {
         // Verify format
         assert!(armored.starts_with(ARMOR_BEGIN));
         assert!(armored.trim_end().ends_with(ARMOR_END));
+        // FreeTalk exports FREETALK armour; River's tokens still import,
+        // since only the payload between the "-----" lines is read.
+        assert!(armored.starts_with("-----BEGIN FREETALK IDENTITY-----"));
+        let river = armored.replace("FREETALK IDENTITY", "RIVER IDENTITY");
+        assert!(IdentityExport::from_armored_string(&river).is_ok());
 
         // Verify all lines are within width limit
         for line in armored.lines() {
@@ -655,4 +660,5 @@ mod tests {
             "invitation_secrets must survive the armored round-trip byte-for-byte"
         );
     }
+
 }

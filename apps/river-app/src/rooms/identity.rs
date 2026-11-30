@@ -1,7 +1,7 @@
 //! Exporting and importing your identity in a room (the web UI's "Export ID" and "Import ID").
 //!
 //! An identity export is river-core's [`IdentityExport`] in its armored text form
-//! (`-----BEGIN RIVER IDENTITY-----`, base58 of CBOR, 64 characters a line). The web UI
+//! (`-----BEGIN FREETALK IDENTITY-----`, base58 of CBOR, 64 characters a line). The web UI
 //! (`ui/src/components/members.rs`), `riverctl` and this app all encode and decode it with the
 //! same type, so a token made by any of them imports in the others. It holds the room's owner,
 //! your private signing key for the room, your signed membership record and invite chain, your

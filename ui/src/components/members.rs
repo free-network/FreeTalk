@@ -2882,7 +2882,7 @@ pub fn ImportIdentityModal(is_active: Signal<bool>) -> Element {
                 }
                 textarea {
                     class: "w-full h-40 bg-surface border border-border rounded-xl p-3 text-xs font-mono text-text resize-none",
-                    placeholder: "-----BEGIN RIVER IDENTITY-----\n...\n-----END RIVER IDENTITY-----",
+                    placeholder: "-----BEGIN FREETALK IDENTITY-----\n...\n-----END FREETALK IDENTITY-----",
                     value: "{token_input}",
                     // Controlled input: set the value signal synchronously (the
                     // documented signal-safety exception — a deferred write to a
