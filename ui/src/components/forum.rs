@@ -14,6 +14,7 @@ pub mod admin_view;
 pub mod board_list;
 pub mod category;
 pub mod compose;
+pub mod edit_history;
 pub mod front_page;
 #[cfg(target_arch = "wasm32")]
 pub mod history;
@@ -147,6 +148,8 @@ pub struct BoardView {
     pub awaiting_sync: bool,
     /// A public board: anyone can read it through its `?room=` link
     pub is_public: bool,
+    /// Edited posts' and replies' versions (`edit_history::revisions`)
+    pub revisions: HashMap<MessageId, Vec<edit_history::Revision>>,
 }
 
 impl BoardView {
@@ -417,6 +420,7 @@ pub fn board_view(room: &RoomData, index: Option<&crate::board_index::BoardIndex
         reactor_names,
         awaiting_sync: room.is_awaiting_initial_sync(),
         is_public: config.privacy_mode == river_core::room_state::privacy::PrivacyMode::Public,
+        revisions: edit_history::revisions(room),
     }
 }
 
@@ -826,6 +830,7 @@ pub(crate) mod tests {
             reactor_names: HashMap::new(),
             awaiting_sync: false,
             is_public: true,
+            revisions: HashMap::new(),
         }
     }
 

@@ -216,6 +216,7 @@ pub fn MessageCard(
     let mut editing = use_signal(|| false);
     // "copied!" on the copy-link button until the pointer leaves it.
     let mut link_copied = use_signal(|| false);
+    let mut history_open = use_signal(|| false);
     let mut edit_title = use_signal(String::new);
     let mut edit_text = use_signal(String::new);
     let mut picker_open = use_signal(|| false);
@@ -229,6 +230,8 @@ pub fn MessageCard(
     let visitor = try_consume_context::<super::public_board::PublicBoardView>().is_some();
     let member_info = !visitor;
     let highlighted = highlight.as_ref() == Some(&id);
+    let history = board.revisions.get(&id).cloned().unwrap_or_default();
+    let has_history = history.len() > 1;
     // A visitor's link always opens the read-only view; a member's does on a
     // public board, for readers who are not members.
     let link = super::permalink::permalink_for(&board, &id);
@@ -353,7 +356,18 @@ pub fn MessageCard(
                 span { class: "text-sm", title: "Owner or admin", "👑" }
             }
             span { class: "{time_class}", title: "{full_time}", "{time}" }
-            if msg.edited {
+            if msg.edited && has_history {
+                button {
+                    "data-testid": "forum-edited-label",
+                    class: "text-xs text-text-muted hover:text-accent underline decoration-dotted",
+                    title: "Show the edit history",
+                    onclick: move |e| {
+                        e.stop_propagation();
+                        history_open.set(true);
+                    },
+                    "(edited)"
+                }
+            } else if msg.edited {
                 span { class: "text-xs text-text-muted", "(edited)" }
             }
         }
@@ -475,6 +489,13 @@ pub fn MessageCard(
         }
         if let Some(err) = action_error() {
             p { "data-testid": "forum-action-error", class: "text-sm text-red-500 mt-2", "{err}" }
+        }
+        if history_open() {
+            super::edit_history::EditHistoryModal {
+                message: msg.clone(),
+                revisions: history.clone(),
+                on_close: move |_| history_open.set(false),
+            }
         }
         div { class: "flex flex-wrap items-center gap-2 mt-2",
             for (emoji, who) in sorted_reactions {
@@ -606,6 +627,18 @@ pub fn MessageCard(
                             }
                         },
                         "reply"
+                    }
+                }
+                if has_history {
+                    button {
+                        "data-testid": "forum-history-button",
+                        class: "text-sm text-text-muted hover:text-accent px-1",
+                        title: "Show the edit history",
+                        onclick: move |e: MouseEvent| {
+                            e.stop_propagation();
+                            history_open.set(true);
+                        },
+                        "history"
                     }
                 }
                 if can_act {
