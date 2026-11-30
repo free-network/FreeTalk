@@ -1,0 +1,70 @@
+---
+name: freetalk-patchset-conventions
+description: How FreeTalk maps onto River and how to change FreeTalk so the patchset stays rebasable and River's safety rules hold. Use before adding or changing any FreeTalk feature, UI text, state field, content type, or River file in this repo.
+---
+
+# FreeTalk patchset conventions
+
+FreeTalk = River + a forum layer. Every change must (a) rebase cleanly onto future River,
+(b) keep River's hard rules (AGENTS.md: WASM re-keying, signed-record compatibility,
+authorized state, deterministic summaries, signal safety).
+
+## How FreeTalk maps onto River
+
+| FreeTalk | River | Where |
+|---|---|---|
+| Board | Room (identifiers stay `room`) | everywhere |
+| Post title | optional `title` on `TextContentV1`/`ReplyContentV1`/`EditPayload`, `serde(default, skip_serializing_if = "String::is_empty")`, appended last | `common/src/room_state/content.rs` |
+| Post in a category / reply | `ReplyContentV1` whose target is the category / post | `ui/src/components/forum.rs` |
+| Category | `CONTENT_TYPE_CATEGORY = 5` (4 is River's join event); edits via `ACTION_TYPE_EDIT_CATEGORY = 5` | `content.rs`, `message.rs` |
+| Admin | The room owner's deputies (`member_info.deputies_of(owner)`, `RoomData::apply_deputy_change`) | no new state field |
+| Forum caps | `Configuration::forum()` (raises `max_recent_messages`/`max_members`; pruning is load-bearing for River's retention horizon, never remove it) | `configuration.rs` |
+| Title limit | `Configuration::max_title_size: Option<usize>` (appended last, byte-neutral); contract drops over-long/multi-line titles; readers check edited titles | `configuration.rs`, `message.rs`, `forum.rs` |
+| Web app | contract `Dr6q4B1…` (`published-contract/contract-id.txt`) | links, grants |
+| Pointer records | FreeTalk's own author key `river:v1:vk:3Ah7Cwj…` | `pointer-records.toml`, `cli/src/pointer.rs` |
+| Identity tokens | export `FREETALK IDENTITY` armour, import any `-----` armour | `common/src/room_state/identity.rs` |
+| Desktop identity | `Freenet/FreeTalk` config dir, `org.freenet.FreeTalk`, own Windows install names | `apps/desktop` |
+
+Old pre-port FreeTalk boards cannot migrate (different signed schema); don't try.
+
+## Rules for changes
+
+1. **New behaviour in new files.** Put FreeTalk code in `ui/src/components/forum/*`,
+   `ui/src/components/forum.rs`, `members/board_roster.rs` (a child module reusing River's
+   private helpers), new top-level `ui/src/*.rs`. New files never conflict.
+2. **Touch River files minimally.** One-word visibility changes (`pub(crate)`), a `mod`
+   line, a guarded early return. To change a River component's behaviour, prefer a
+   **Dioxus context** (see `ReadOnlyHistory`, `PublicBoardView` in `forum.rs`) over new
+   props: River's pin tests anchor on exact signatures such as `pub fn Conversation() -> Element`.
+3. **User-visible text goes through `scripts/freetalk-rebrand.py`** when it is in a River
+   file (ui and apps). Never hand-edit River strings; add a file-scoped rule, run the script,
+   regenerate the rebrand commit. FreeTalk-owned files say "board"/"FreeTalk" directly.
+   Keep identifiers, storage keys, testids, URLs to upstream and River-interop formats.
+4. **State changes** follow AGENTS.md: new fields appended last with
+   `serde(default, skip_serializing_if)` plus a byte-identity test; skip-on-arrival /
+   drop-where-held, never `Err`, for records that are validly signed but not admitted
+   (`merge-laws.md`). Any change under `common/`, `contracts/`, `delegates/`, root
+   `Cargo.toml`/`Cargo.lock` changes the WASM: it lands in the regenerated WASM commit
+   (`freetalk-rebase` skill), and you rebuild and `cmp` to confirm when you think it doesn't.
+5. **UI rules**: `try_read()` + `signal_guard::anchor()`/`schedule_nudge()` on fallible
+   reads; global signal writes from handlers inside `crate::util::defer`; `oninput` on every
+   editable `value:`; list handlers from `use_callback`; every interactive element gets a
+   `data-testid`. Source-scan pins (`components.rs` volatile audit, `signal_guard.rs`
+   site counts) need the new sites added.
+6. **Avatars** use River's salted per-viewer hue (`avatar_salt.rs`): never derive the avatar
+   colour from a key. The reply thread line falls back to the member-id hue only for the
+   line, by user request.
+7. **Generated commits stay last** (rebrand, then WASM). Commit new work below them
+   (`freetalk-rebase` skill, "Moving late commits").
+8. **Small commits**, Conventional Commit subjects, files added by name (never `git add -A`).
+
+## Where things are
+
+- Routes: `ui/src/components/forum/routes.rs` (`#/`, `#/rooms`, `#/board/<id>`,
+  `/category/<id>`, `/post/<id>`, `/members`, `/events`, `/admin`); hash history keeps the
+  query string (`forum/history.rs`); `#river-processed=` is not a route.
+- Board data per render: `forum::current_board()` → `BoardView` (`post_block_reason()`,
+  `categories_in`, `posts_in`, `replies_to`, `category_path`).
+- Sending: `forum::{send_post, send_category, edit_post, edit_category, delete_message, toggle_reaction}` through River's outbox (`outbox_commit::submit_now`, `SealInput::Raw` for private boards).
+- Public `?room=` links: `forum/public_board.rs` (read-only forum; River's viewer stays mounted hidden and does the fetching).
+- Featured boards on the front page: `FEATURED_BOARDS` in `forum/front_page.rs`.

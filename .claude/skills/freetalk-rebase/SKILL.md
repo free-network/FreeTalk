@@ -1,0 +1,144 @@
+---
+name: freetalk-rebase
+description: Rebase the FreeTalk patchset (branch `freetalk`) onto the latest River main, regenerate its two generated commits (rebrand, WASM + pointer records), verify, and ship. Use when asked to update FreeTalk to a newer River, rebase the patchset, pull in upstream River, or regenerate the generated commits.
+---
+
+# Rebasing FreeTalk onto River
+
+FreeTalk is a patchset on River `main` (branch `freetalk`; GitHub
+`free-network/FreeTalk` `trunk`). The branch has a fixed shape:
+
+```
+main (River) ... → hand-written FreeTalk commits → [generated] chore: apply FreeTalk rebrand
+                                                  → [generated] chore: rebuild FreeTalk WASM and sign its pointer records
+```
+
+The two generated commits are **never rebased**: drop them, rebase the rest, regenerate
+them on top. Their commit messages carry the exact regeneration commands; reuse them.
+
+Read first: `FREETALK.md`, `AGENTS.md`, `.claude/rules/wasm-safety.md`,
+`.claude/rules/delegate-migration.md`, and the `freetalk-dev-env` skill (sccache, nix,
+Playwright on NixOS).
+
+## 1. Prepare
+
+```bash
+git status --short                       # must be clean (untracked target-boards/ is fine)
+git fetch origin && git checkout main && git merge --ff-only origin/main
+OLD=$(git rev-parse freetalk)
+git branch freetalk-before-rebase-$(date +%F) $OLD
+REB=$(git log --format=%H --grep='chore: apply FreeTalk rebrand' -1 $OLD)
+WASM=$(git log --format=%H --grep='chore: rebuild FreeTalk WASM' -1 $OLD)
+git log --oneline -3 $OLD                # REB and WASM must be the last two
+```
+
+If anything landed after the generated commits (it happens when work continues on the
+tip), move it below them first (step 5 shows the pattern) or include those commits in the rebase.
+
+## 2. Rebase the hand-written commits
+
+```bash
+git checkout -b rebase-tmp $REB^         # tip minus the two generated commits
+git rebase main
+```
+
+Where conflicts come from, and how to resolve them:
+
+| File | Why it conflicts | Resolution |
+|---|---|---|
+| `ui/src/components.rs` (volatile `value:` audit), `ui/src/util/signal_guard.rs` (site counts) | Exact inventories both sides edit | Keep both sides' entries; recount |
+| `ui/src/components/app.rs` | FreeTalk replaces River's three-pane layout with the forum router; River edits that block often | Keep FreeTalk's router block, carry River's new modals/effects over |
+| `ui/src/components/conversation.rs` | `pub(crate)` visibility of send helpers; the `ReadOnlyHistory` guards | Re-apply the small FreeTalk hunks to River's new code |
+| `legacy_delegates.toml`, `common/legacy_room_contracts.toml`, `scripts/legacy-delegate-gate/manifest.txt` | Only touched by the WASM commit, which you dropped | Should not conflict; if River re-keyed, River's own rows arrive here |
+| `Makefile.toml`, `published-contract/contract-id.txt`, `scripts/*republish*`, `ui/Dioxus.toml` | FreeTalk's web contract id `Dr6q4B1…` replaces River's `raAqMh…` | Keep FreeTalk's id |
+| `common/src/room_state/{content,message,configuration}.rs` | Titles, categories, `max_title_size` | Keep River's change and FreeTalk's appended fields; new fields stay LAST with `serde(default, skip_serializing_if)` |
+
+After each conflict: `RUSTC_WRAPPER= cargo check -p river-core -p river-ui`.
+`git rebase --continue`. Never `git add -A` (WASM).
+
+## 3. Test the rebased hand-written commits
+
+```bash
+(cd ui && npm ci && npm run build:css)
+nix develop -c env RUSTC_WRAPPER= cargo make test
+nix develop -c env RUSTC_WRAPPER= cargo test -p river-ui --bins
+(cd apps && nix develop .. -c env RUSTC_WRAPPER= cargo test --locked --lib)
+```
+
+Source-scan pins (volatile values, signal-guard counts, handler `defer`) fail when River
+moved code; fix the inventory or the code, never weaken the rule. If River changed a
+string a FreeTalk test or spec pins, see step 4 (the rebrand rules own UI strings).
+
+## 4. Regenerate the rebrand commit
+
+```bash
+python3 scripts/freetalk-rebrand.py      # exits 1 with DRIFT lines if a rule no longer matches
+```
+
+DRIFT means River reworded or moved a string. For each DRIFT rule: find River's new
+wording (`git log -p main -S'<old text>'`) and update or drop the rule. Commit the script change
+as a normal commit (`build: update rebrand rules for River <sha>`), then:
+
+```bash
+python3 scripts/freetalk-rebrand.py
+python3 scripts/freetalk-rebrand.py --check   # must be clean; a 2nd run makes 0 replacements
+git diff --name-only | grep -E '\.wasm$|styles\.css$'   # must print nothing
+git add $(git diff --name-only)
+git commit -F <(git show -s --format=%B $REB)  # then amend the stats line in the message
+```
+
+New River UI strings that say "room"/"River" are NOT drift: add rules for them
+(user-visible text only; never identifiers, keys, testids, URLs, armour of other apps).
+
+## 5. Regenerate the WASM commit
+
+Follow the command sequence in `git show -s $WASM` exactly. Key points:
+- Record River's **current** generation as the next `V<N>` in both legacy lists
+  (`add-migration`, `add-room-contract-migration`, plus the manifest line), so a River
+  user's rooms carry over into FreeTalk's keys.
+- `pointer-records.toml` comes from `$WASM` (keeps versions and FreeTalk's author key
+  `river:v1:vk:3Ah7Cwj…`, key file `~/.config/river/web-container-keys.toml`, mode 600).
+- Update the `chat_delegate_wasm_is_byte_identical` pin with `b3sum` of the new delegate.
+- Commit with `git commit -F <(git show -s --format=%B $WASM)`.
+
+If River's `common/` changes do not affect the WASM, `sync-wasm` still re-keys (new
+compiler/deps). That is expected: FreeTalk always ships its own keys.
+
+## 6. Verify and ship
+
+```bash
+nix develop -c env RUSTC_WRAPPER= PATH=$HOME/.cargo/bin:$PATH cargo make check-pointer-freshness
+nix develop -c env RUSTC_WRAPPER= cargo make test
+nix develop -c env RUSTC_WRAPPER= cargo test -p river-ui --bins
+```
+
+Then the Playwright suite (`freetalk-dev-env` skill: chromium, firefox, mobile-chrome;
+webkit cannot start on NixOS), then:
+
+```bash
+git branch -f freetalk HEAD && git checkout freetalk && git branch -D rebase-tmp
+```
+
+and the `freetalk-publish` skill (deploy-tool, then `git push --force-with-lease` to
+`free-network/FreeTalk` `trunk`).
+
+## Moving late commits below the generated ones
+
+When work lands after the generated commits, restack (proven pattern):
+
+```bash
+TIP=$(git rev-parse HEAD)
+git checkout -b restack $REB^
+for c in $(git rev-list --reverse $WASM..$TIP); do git cherry-pick -X theirs $c; done
+python3 scripts/freetalk-rebrand.py && git add $(git diff --name-only) && git commit -F <(git show -s --format=%B $REB)
+git checkout $TIP -- ui/public/contracts/room_contract.wasm ui/public/contracts/chat_delegate.wasm \
+  cli/contracts/room_contract.wasm pointer-records.toml legacy_delegates.toml \
+  common/legacy_room_contracts.toml scripts/legacy-delegate-gate/manifest.txt \
+  ui/src/components/app/chat_delegate.rs
+git commit -F <(git show -s --format=%B $WASM)
+git diff $TIP                             # must be empty (or rustfmt-only from the script)
+```
+
+Only valid when the moved commits do not touch `common/`, `contracts/`, `delegates/`, or the
+root `Cargo.toml`/`Cargo.lock`; otherwise regenerate the WASM instead of copying it.
+Check: build `room-contract`/`chat-delegate` for wasm32 and `cmp` against `ui/public/contracts/`.

@@ -103,3 +103,11 @@ FreeTalk's own channel (manifest host, update key, `update-authority.toml`),
 point `MANIFEST_URL` at it, and redo `apps/desktop/packaging/install.sh`, which
 still installs River's releases. River's channel must never be used: its
 releases would replace FreeTalk with River.
+
+## Agent skills
+
+Workflows learned while porting, in `.claude/skills/`:
+`freetalk-rebase` (update onto the latest River and regenerate the generated commits),
+`freetalk-publish` (deploy-tool, pushing `trunk`), `freetalk-dev-env` (sccache, nix,
+Playwright on NixOS, desktop app) and `freetalk-patchset-conventions` (how FreeTalk maps
+onto River and how to change it without breaking rebasability).
