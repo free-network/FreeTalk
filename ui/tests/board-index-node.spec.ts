@@ -127,6 +127,66 @@ test.describe("Board index on a node @chromium-only", () => {
     await page.context().close();
   });
 
+  test("layout records reach the node, and drafts outlive a reload in the delegate", async ({ browser }) => {
+    test.skip(!board, "the first test did not create a board");
+    const page = await freshPage(browser, APP!);
+    const f = app(page);
+    // A group and a category in it (phase 1c layout records).
+    await openBoard(page, board, boardName, "/admin");
+    const editor = byId(f, "category-layout-editor");
+    await expect(editor).toBeVisible({ timeout: 60_000 });
+    await byId(f, "group-new-name").fill("Smoke group");
+    await byId(f, "group-new-create").click();
+    const row = editor
+      .locator('[data-testid^="category-layout-row-"]')
+      .filter({ has: f.locator('[data-testid="category-layout-name"]', { hasText: /^Smoke Cat Edited$/ }) });
+    const groupSelect = row.getByTestId("category-layout-group");
+    await expect(groupSelect.locator("option", { hasText: "Smoke group" })).toHaveCount(1, { timeout: 60_000 });
+    await groupSelect.selectOption({ label: "Smoke group" });
+    await row.getByTestId("category-layout-save").click();
+    // Applied here, then confirmed by the node (written on the next sync
+    // tick, re-read 8 s after the push).
+    await goTo(page, `#/board/${board}`);
+    const grouped = (fr: FrameLocator) =>
+      byId(fr, "category-list")
+        .locator("section", { hasText: "Smoke group" })
+        .locator('[data-testid^="category-item-"]', { hasText: "Smoke Cat Edited" });
+    await expect(grouped(f)).toHaveCount(1, { timeout: 30_000 });
+    await page.waitForTimeout(15_000);
+    const panel = await indexPanel(page, board, boardName);
+    await expect(panel.getByTestId("index-panel-status")).toContainText("Synced with the network", {
+      timeout: 90_000,
+    });
+
+    // A fresh client shows the category under its group.
+    const fresh = await freshPage(browser, APP!);
+    await openBoard(fresh, board, boardName);
+    await expect(grouped(app(fresh))).toHaveCount(1, { timeout: 90_000 });
+    await fresh.context().close();
+
+    // A draft: the gateway's iframe has no localStorage, so it lives in the
+    // chat delegate (forum/store.rs) once that has been read.
+    await goTo(page, "#/drafts");
+    await expect(byId(f, "forum-drafts-view")).toHaveAttribute("data-storage", "delegate", { timeout: 90_000 });
+    await openBoard(page, board, boardName);
+    await byId(f, "compose-post-button").click();
+    // Unique per run: the delegate keeps earlier runs' drafts.
+    const draft = `Node draft ${stamp}`;
+    await byId(f, "compose-title-input").fill(draft);
+    await byId(f, "compose-text-input").fill("Stored in the delegate");
+    await byId(f, "compose-cancel-button").click();
+    // The debounced write (400 ms) and its round trip.
+    await page.waitForTimeout(3_000);
+    await page.reload();
+    await expect(async () => {
+      await goTo(page, "#/drafts");
+      await expect(f.locator('[data-testid^="draft-item-"]', { hasText: draft })).toHaveCount(1, {
+        timeout: 3_000,
+      });
+    }).toPass({ timeout: 90_000 });
+    await page.context().close();
+  });
+
   test("an admin (River deputy) is mirrored into the index and sees its updates live", async ({ browser }) => {
     test.skip(!board, "the first test did not create a board");
     test.skip(!APP_2, "set FREETALK_NODE_APP_URL_2 (a second origin) for the admin flow");
