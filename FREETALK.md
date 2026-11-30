@@ -30,22 +30,23 @@ contract. Its keys live in `~/.config/freetalk/`; run
 `deploy-tool initial-web-deploy` once on a new machine.
 This is separate from River's own `cargo make publish-river`.
 
-Run it from the repo root, inside `nix develop`, with two pre-steps:
+Run it from the repo root, inside `nix develop` (the flake pins a
+deploy-tool that builds into its own target dir):
 
 ```sh
 (cd ui && npm ci && npm run build:css)    # deploy-tool does not build Tailwind
-export TMPDIR=$(mktemp -d)                # an EMPTY temp dir, see below
 deploy-tool deploy
 ```
 
 deploy-tool runs `dx build --package river-ui --release --base-path
-/v1/contract/web/<id>/` with `CARGO_TARGET_DIR` set to the system temp dir,
-then publishes the first directory named `public` it finds anywhere under
-that temp dir (`find_public_dir` in `deploy-tool/src/main.rs`). With a shared
-`/tmp` that can be some other project's `public/`. A fresh `TMPDIR` holds
-only dx's `dx/river-ui/release/web/public`. That `dx build` works from the
-repo root in this tree (dx finds `ui/Dioxus.toml` through `--package`); it
-fails without `ui/assets/styles.css`.
+/v1/contract/web/<id>/` with `CARGO_TARGET_DIR` set to
+`$TMPDIR/deploy-tool-target/river-ui` and publishes exactly
+`dx/river-ui/release/web/public` from there. Older deploy-tool builds
+(before freenet-shared f9a1657) published the first `public/` found anywhere
+under the system temp dir instead, which could be another project's: use the
+flake's deploy-tool, not an older `~/.cargo/bin/deploy-tool`. The `dx build`
+works from the repo root in this tree (dx finds `ui/Dioxus.toml` through
+`--package`); it fails without `ui/assets/styles.css`.
 
 ## How it maps onto River
 
