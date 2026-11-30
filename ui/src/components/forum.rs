@@ -103,6 +103,10 @@ pub struct BoardView {
     pub max_title_size: usize,
     pub max_message_size: usize,
     pub messages: Vec<ForumMessage>,
+    /// The board's state has not arrived from the network yet
+    /// (`RoomData::is_awaiting_initial_sync`): show a syncing notice instead
+    /// of "No content yet", and offer no compose, category or reply actions.
+    pub awaiting_sync: bool,
 }
 
 impl BoardView {
@@ -112,6 +116,11 @@ impl BoardView {
 
     pub fn find(&self, id: &MessageId) -> Option<&ForumMessage> {
         self.messages.iter().find(|m| &m.id == id)
+    }
+
+    /// Whether you can post, reply or react here: a member, and synced.
+    pub fn can_act(&self) -> bool {
+        self.self_id.is_some() && !self.awaiting_sync
     }
 
     /// Categories (sorted oldest first) directly under `parent`.
@@ -297,6 +306,7 @@ pub fn board_view(room: &RoomData) -> BoardView {
         max_title_size: config.effective_max_title_size(),
         max_message_size: config.max_message_size,
         messages,
+        awaiting_sync: room.is_awaiting_initial_sync(),
     }
 }
 

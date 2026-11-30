@@ -51,6 +51,7 @@ pub fn TopBar() -> Element {
         Link { to: Route::Chat { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "💬 Chat" }
         if board.is_admin {
             Link { to: Route::Admin { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "⚙ Admin" }
+            if !board.awaiting_sync {
             button {
                 "data-testid": "new-category-button",
                 class: "flex items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-white font-medium rounded-xl",
@@ -62,6 +63,7 @@ pub fn TopBar() -> Element {
                     }
                 },
                 "📁 Category"
+            }
             }
         }
     };
@@ -96,7 +98,9 @@ pub fn TopBar() -> Element {
                         }
                     }
                 }
-                if can_post {
+                if board.awaiting_sync {
+                    span { class: "px-4 py-2 text-sm text-text-muted", "data-testid": "forum-top-bar-syncing", "Syncing…" }
+                } else if can_post {
                     button {
                         "data-testid": "compose-post-button",
                         class: "px-4 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl",

@@ -120,7 +120,7 @@ pub fn MessageCard(
         .author_hue
         .map(|h| format!("border-color: oklch(0.65 0.12 {h});"))
         .unwrap_or_default();
-    let can_act = board.self_id.is_some();
+    let can_act = board.can_act();
 
     let mut sorted_reactions: Vec<_> = msg.reactions.iter().collect();
     sorted_reactions.sort_by_key(|(e, _)| e.as_str());
