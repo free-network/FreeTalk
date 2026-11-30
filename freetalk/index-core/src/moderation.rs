@@ -67,6 +67,10 @@ pub struct ModerationView {
     /// Replacement notices of purged posts: the record, the category they
     /// show under, the text.
     pub notices: BTreeMap<MessageId, (RecordId, Option<MessageId>, String)>,
+    /// Phase 3: threads approved in a moderated category.
+    pub approved: BTreeMap<MessageId, RecordId>,
+    /// Phase 3: threads rejected in a moderated category.
+    pub rejected: BTreeMap<MessageId, RecordId>,
     /// Every complete moderation record: whether it took effect, else why not.
     pub verdicts: BTreeMap<RecordId, Result<(), Reason>>,
 }
@@ -278,6 +282,9 @@ impl<'e, 'a> Moderation<'e, 'a> {
                 vec![(power, at)]
             }
             ModAction::Retitle { post, .. } => vec![(Power::EditPosts, here(post)?)],
+            ModAction::Approve { post } | ModAction::Reject { post } => {
+                vec![(Power::ManageTrash, here(post)?)]
+            }
             ModAction::Notice { post, category, .. } => {
                 known_category(category)?;
                 // A post the room still holds must be in that category.
@@ -351,6 +358,12 @@ impl<'e, 'a> Moderation<'e, 'a> {
                 }
                 (Subject::Notice, ModAction::Notice { category, text, .. }) if !text.is_empty() => {
                     v.notices.insert(post, (id, category.clone(), text.clone()));
+                }
+                (Subject::Approval, ModAction::Approve { .. }) => {
+                    v.approved.insert(post, id);
+                }
+                (Subject::Approval, ModAction::Reject { .. }) => {
+                    v.rejected.insert(post, id);
                 }
                 _ => {}
             }

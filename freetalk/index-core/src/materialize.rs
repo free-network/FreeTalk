@@ -29,7 +29,10 @@ use river_core::room_state::content::CategoryContentV1;
 use river_core::room_state::message::MessageId;
 
 use crate::dag::{Bits, Dag};
-use crate::record::{CategoryLayout, GroupRole, IndexBody, Key, Power, Principal, RecordId};
+use crate::record::{
+    CategoryLayout, EpochScope, GroupRole, IndexBody, Key, MemberAction, ModReason, Power,
+    Principal, RecordId, ReportAction,
+};
 use crate::state::IndexState;
 
 /// Why a held record has no effect.
@@ -47,6 +50,10 @@ pub enum Reason {
     /// A frontier entry outside the record's causal past, or a page that is
     /// not a parent `FrontierPage` by the same signer.
     BadFrontier,
+    /// Phase 3: a key epoch wrapped to a key that is not a member of its
+    /// scope at its position, or chained to something that is not an
+    /// earlier epoch of the same scope, or numbered wrongly.
+    BadEpoch,
 }
 
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -74,6 +81,37 @@ pub struct CategoryView {
     pub layout: Option<CategoryLayout>,
 }
 
+/// A key epoch that took effect (phase 3).
+#[derive(Clone, PartialEq, Debug)]
+pub struct EpochView {
+    pub epoch: u32,
+    pub signer: Key,
+    /// The keys it is wrapped to.
+    pub recipients: BTreeSet<Key>,
+    /// The earlier epochs whose keys it carries.
+    pub chain: BTreeSet<RecordId>,
+}
+
+/// A warning or suspension that took effect (phase 3).
+#[derive(Clone, PartialEq, Debug)]
+pub struct MemberNote {
+    pub record: RecordId,
+    pub signer: Key,
+    pub action: MemberAction,
+    pub reason: ModReason,
+}
+
+/// The winning resolution of a report (phase 3).
+#[derive(Clone, PartialEq, Debug)]
+pub struct ResolutionView {
+    pub record: RecordId,
+    pub signer: Key,
+    pub resolved: bool,
+    pub action: ReportAction,
+    pub links: BTreeSet<RecordId>,
+    pub reason: ModReason,
+}
+
 /// The board's authority state now: what stands after every held record.
 #[derive(Clone, PartialEq, Debug)]
 pub struct AuthorityView {
@@ -85,9 +123,98 @@ pub struct AuthorityView {
     /// Owner records whose ancestors have not all arrived.
     pub pending: BTreeSet<RecordId>,
     pub ignored: BTreeMap<RecordId, Reason>,
+    /// Phase 3: every key epoch that took effect, by scope.
+    pub epochs: BTreeMap<EpochScope, BTreeMap<RecordId, EpochView>>,
+    /// Phase 3: warnings that took effect, by record.
+    pub warnings: BTreeMap<RecordId, MemberNote>,
+    /// Phase 3: suspensions not lifted, by member (the winning record).
+    pub suspensions: BTreeMap<Key, MemberNote>,
+    /// Phase 3: the winning resolution of each report.
+    pub resolutions: BTreeMap<MessageId, ResolutionView>,
 }
 
 impl AuthorityView {
+    /// The keys `principal` stands for now: itself, or a group's members
+    /// (nested groups expanded once each).
+    pub fn principal_keys(&self, principal: &Principal) -> BTreeSet<Key> {
+        let mut out = BTreeSet::new();
+        let mut seen = BTreeSet::new();
+        let mut todo = vec![*principal];
+        while let Some(p) = todo.pop() {
+            match p {
+                Principal::Key(k) => {
+                    out.insert(k);
+                }
+                Principal::Group(g) => {
+                    if seen.insert(g) {
+                        if let Some(v) = self.groups.get(&g) {
+                            todo.extend(v.members.iter().copied());
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The board's moderators now (phase 3): the owner, the admins and
+    /// every key holding `HidePosts` anywhere.
+    pub fn moderators(&self) -> BTreeSet<Key> {
+        let mut out: BTreeSet<Key> = self.admins.iter().copied().collect();
+        out.insert(self.owner);
+        for g in self.grants.values() {
+            if g.powers.contains(&Power::HidePosts) {
+                out.extend(self.principal_keys(&g.principal));
+            }
+        }
+        out
+    }
+
+    pub fn is_moderator(&self, key: &Key) -> bool {
+        self.moderators().contains(key)
+    }
+
+    /// Who an epoch of `scope` is for now.
+    pub fn scope_members(&self, scope: &EpochScope) -> BTreeSet<Key> {
+        match scope {
+            EpochScope::Moderators => self.moderators(),
+            EpochScope::Group(g) => self.principal_keys(&Principal::Group(*g)),
+        }
+    }
+
+    /// The current epoch of `scope`: of the epochs that took effect, those
+    /// no other one follows, then the highest record id.
+    pub fn current_epoch(&self, scope: &EpochScope) -> Option<(RecordId, &EpochView)> {
+        let all = self.epochs.get(scope)?;
+        let followed: BTreeSet<&RecordId> = all.values().flat_map(|e| &e.chain).collect();
+        all.iter()
+            .filter(|(id, _)| !followed.contains(id))
+            .max_by_key(|(id, e)| (e.epoch, **id))
+            .map(|(id, e)| (*id, e))
+    }
+
+    /// Whether `scope` needs a new epoch: it has members and no current
+    /// epoch, or the current one is not wrapped to exactly its members now
+    /// (someone left, so later reports must not reach them; or someone
+    /// joined and cannot read yet).
+    pub fn needs_rotation(&self, scope: &EpochScope) -> bool {
+        let members = self.scope_members(scope);
+        match self.current_epoch(scope) {
+            None => !members.is_empty(),
+            Some((_, e)) => e.recipients != members,
+        }
+    }
+
+    /// The epoch a report may be sealed to now: the current one, if it
+    /// reaches no key outside `scope` now. A joiner missing from it reads
+    /// it after the next rotation through the chain.
+    pub fn sealable_epoch(&self, scope: &EpochScope) -> Option<RecordId> {
+        let members = self.scope_members(scope);
+        self.current_epoch(scope)
+            .filter(|(_, e)| e.recipients.is_subset(&members))
+            .map(|(id, _)| id)
+    }
+
     /// Whether `key` holds `power` for `category` now (the board when
     /// `None`). A grant scoped to a category covers its subcategories.
     pub fn has_power(&self, key: &Key, power: Power, category: Option<&MessageId>) -> bool {
@@ -163,6 +290,9 @@ pub(crate) struct Eval<'a> {
     grants: Vec<usize>,
     grant_revokes: BTreeMap<RecordId, Vec<usize>>,
     category_records: BTreeMap<MessageId, Vec<usize>>,
+    /// Phase 3: suspensions and lifts by member, resolutions by report.
+    suspension_records: BTreeMap<Key, Vec<usize>>,
+    resolve_records: BTreeMap<MessageId, Vec<usize>>,
     /// Records whose frontier and target are well formed.
     shape: Vec<Result<(), Reason>>,
     closures: RefCell<BTreeMap<usize, Bits>>,
@@ -182,6 +312,8 @@ impl<'a> Eval<'a> {
             grants: Vec::new(),
             grant_revokes: BTreeMap::new(),
             category_records: BTreeMap::new(),
+            suspension_records: BTreeMap::new(),
+            resolve_records: BTreeMap::new(),
             shape: Vec::new(),
             closures: RefCell::new(BTreeMap::new()),
             memo: RefCell::new(BTreeMap::new()),
@@ -231,7 +363,20 @@ impl<'a> Eval<'a> {
                     .entry(category.clone())
                     .or_default()
                     .push(i),
-                IndexBody::FrontierPage { .. } | IndexBody::Moderate { .. } => {}
+                IndexBody::Member { action, .. } => {
+                    if !matches!(action, MemberAction::Warn { .. }) {
+                        e.suspension_records
+                            .entry(*action.member())
+                            .or_default()
+                            .push(i)
+                    }
+                }
+                IndexBody::Resolve { report, .. } => {
+                    e.resolve_records.entry(report.clone()).or_default().push(i)
+                }
+                IndexBody::FrontierPage { .. }
+                | IndexBody::Moderate { .. }
+                | IndexBody::KeyEpoch { .. } => {}
             }
         }
         e.shape = (0..e.dag.len()).map(|i| e.check_shape(i)).collect();
@@ -247,10 +392,19 @@ impl<'a> Eval<'a> {
                 .get(id)
                 .is_some_and(|&j| self.dag.before(j, i))
         };
+        if let IndexBody::Resolve { links, .. } = &r.body {
+            if !links.iter().all(in_past) {
+                return Err(Reason::UnknownTarget);
+            }
+        }
         let target = match &r.body {
             IndexBody::GroupAdd { group, .. } | IndexBody::GroupRemove { group, .. } => {
                 Some(*group)
             }
+            IndexBody::KeyEpoch {
+                scope: EpochScope::Group(group),
+                ..
+            } => Some(*group),
             IndexBody::GrantRevoke { grant, .. } => Some(*grant),
             _ => None,
         };
@@ -409,6 +563,67 @@ impl<'a> Eval<'a> {
             })
     }
 
+    /// A moderator at `x`'s position (phase 3): the owner, an admin, or a
+    /// key holding `HidePosts` for any category.
+    pub(crate) fn is_moderator(&self, k: &Key, x: usize, ctx: Ctx) -> bool {
+        self.privileged(k, x, ctx)
+            || self.grants.iter().any(|&g| {
+                let IndexBody::Grant {
+                    principal, powers, ..
+                } = &self.dag.recs[g].body
+                else {
+                    unreachable!()
+                };
+                powers.contains(&Power::HidePosts)
+                    && self.dag.before(g, x)
+                    && self.valid(g, ctx).is_ok()
+                    && !self.ended(g, self.grant_revokes.get(&self.dag.ids[g]), x, ctx)
+                    && self.contains(principal, k, x, ctx, &mut BTreeSet::new())
+            })
+    }
+
+    /// A key epoch's basis (phase 3): every wrap names a member of its scope
+    /// at its position (removals counted per `ctx`), and it chains only to
+    /// earlier epochs of its scope, numbered one past the highest.
+    fn check_epoch(&self, i: usize, ctx: Ctx) -> Result<(), Reason> {
+        let IndexBody::KeyEpoch {
+            scope,
+            epoch,
+            wraps,
+            chain,
+        } = &self.dag.recs[i].body
+        else {
+            return Ok(());
+        };
+        let member = |k: &Key| match scope {
+            EpochScope::Moderators => self.is_moderator(k, i, ctx),
+            EpochScope::Group(g) => {
+                self.in_group(k, *g, GroupRole::Member, i, ctx, &mut BTreeSet::new())
+            }
+        };
+        if !wraps.keys().all(member) {
+            return Err(Reason::BadEpoch);
+        }
+        let mut highest: Option<u32> = None;
+        for prev in chain.keys() {
+            let j = match self.dag.index.get(prev) {
+                Some(&j) if self.dag.before(j, i) => j,
+                _ => return Err(Reason::BadEpoch),
+            };
+            match &self.dag.recs[j].body {
+                IndexBody::KeyEpoch {
+                    scope: s, epoch: e, ..
+                } if s == scope => highest = highest.max(Some(*e)),
+                _ => return Err(Reason::BadEpoch),
+            }
+        }
+        let expected = highest.map_or(Some(0), |h| h.checked_add(1));
+        if expected != Some(*epoch) {
+            return Err(Reason::BadEpoch);
+        }
+        Ok(())
+    }
+
     /// Whether record `i` takes effect, with removals counted per `ctx`. A
     /// removal is always judged by its own causal past.
     fn valid(&self, i: usize, ctx: Ctx) -> Result<(), Reason> {
@@ -434,12 +649,28 @@ impl<'a> Eval<'a> {
         self.shape[i]?;
         let r = self.dag.recs[i];
         let k = &r.signer;
+        // The epoch's basis binds the owner too. It is the record's causal
+        // past: a removal it has not seen does not void it (the current
+        // epoch then reaches a removed key, so it needs a rotation and
+        // nothing is sealed to it: `AuthorityView::sealable_epoch`).
+        self.check_epoch(i, Ctx::Past(i))?;
         let ok = match &r.body {
             IndexBody::FrontierPage { .. } => true,
             // Judged with the room's posts by `moderation.rs`, never here.
             IndexBody::Moderate { .. } => true,
             _ if *k == self.owner => true,
             IndexBody::AdminAdd { .. } => false,
+            IndexBody::KeyEpoch { scope, .. } => {
+                self.is_admin(k, i, ctx)
+                    || matches!(scope, EpochScope::Group(g)
+                        if self.in_group(k, *g, GroupRole::Owner, i, ctx, &mut BTreeSet::new()))
+            }
+            IndexBody::Member {
+                action: MemberAction::Warn { .. },
+                ..
+            }
+            | IndexBody::Resolve { .. } => self.is_moderator(k, i, ctx),
+            IndexBody::Member { .. } => self.is_admin(k, i, ctx),
             IndexBody::AdminRemove { .. }
             | IndexBody::GroupCreate { .. }
             | IndexBody::Grant { .. }
@@ -500,6 +731,10 @@ impl<'a> Eval<'a> {
             categories: BTreeMap::new(),
             pending: BTreeSet::new(),
             ignored: BTreeMap::new(),
+            epochs: BTreeMap::new(),
+            warnings: BTreeMap::new(),
+            suspensions: BTreeMap::new(),
+            resolutions: BTreeMap::new(),
         };
         let mut effective = Bits::new(n);
         for &i in &self.dag.order {
@@ -596,6 +831,105 @@ impl<'a> Eval<'a> {
                 );
             }
         }
+        self.phase3_view(&effective, &mut v);
         v
+    }
+
+    /// The maximal records of `recs` that took effect, then the highest id.
+    fn winner(&self, recs: &[usize], effective: &Bits) -> Option<usize> {
+        let live: Vec<usize> = recs.iter().copied().filter(|&i| effective.get(i)).collect();
+        live.iter()
+            .copied()
+            .filter(|&i| !live.iter().any(|&j| self.dag.before(i, j)))
+            .max_by_key(|&i| self.dag.ids[i])
+    }
+
+    /// Key epochs, warnings, suspensions and resolutions (phase 3).
+    fn phase3_view(&self, effective: &Bits, v: &mut AuthorityView) {
+        for &i in &self.dag.order {
+            if !effective.get(i) {
+                continue;
+            }
+            let r = self.dag.recs[i];
+            let id = self.dag.ids[i];
+            match &r.body {
+                IndexBody::KeyEpoch {
+                    scope,
+                    epoch,
+                    wraps,
+                    chain,
+                } => {
+                    v.epochs.entry(*scope).or_default().insert(
+                        id,
+                        EpochView {
+                            epoch: *epoch,
+                            signer: r.signer,
+                            recipients: wraps.keys().copied().collect(),
+                            chain: chain.keys().copied().collect(),
+                        },
+                    );
+                }
+                IndexBody::Member {
+                    action: action @ MemberAction::Warn { .. },
+                    reason,
+                } => {
+                    v.warnings.insert(
+                        id,
+                        MemberNote {
+                            record: id,
+                            signer: r.signer,
+                            action: action.clone(),
+                            reason: reason.clone(),
+                        },
+                    );
+                }
+                _ => {}
+            }
+        }
+        for (member, recs) in &self.suspension_records {
+            if let Some(w) = self.winner(recs, effective) {
+                let r = self.dag.recs[w];
+                if let IndexBody::Member {
+                    action: action @ MemberAction::Suspend { .. },
+                    reason,
+                } = &r.body
+                {
+                    v.suspensions.insert(
+                        *member,
+                        MemberNote {
+                            record: self.dag.ids[w],
+                            signer: r.signer,
+                            action: action.clone(),
+                            reason: reason.clone(),
+                        },
+                    );
+                }
+            }
+        }
+        for (report, recs) in &self.resolve_records {
+            if let Some(w) = self.winner(recs, effective) {
+                let r = self.dag.recs[w];
+                if let IndexBody::Resolve {
+                    resolved,
+                    action,
+                    links,
+                    reason,
+                    ..
+                } = &r.body
+                {
+                    v.resolutions.insert(
+                        report.clone(),
+                        ResolutionView {
+                            record: self.dag.ids[w],
+                            signer: r.signer,
+                            resolved: *resolved,
+                            action: *action,
+                            links: links.clone(),
+                            reason: reason.clone(),
+                        },
+                    );
+                }
+            }
+        }
     }
 }

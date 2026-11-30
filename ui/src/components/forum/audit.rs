@@ -73,6 +73,46 @@ pub fn action_text(
             category: c,
             ..
         } => format!("Purge notice for {} in {}", post(p), category(c)),
+        ModAction::Approve { post: p } => format!("Approve {}", post(p)),
+        ModAction::Reject { post: p } => format!("Reject {}", post(p)),
+    }
+}
+
+/// A warning or suspension note, in words (phase 3); `who` names a key.
+pub fn member_action_text(
+    action: &freetalk_index_core::MemberAction,
+    who: &dyn Fn(&Key) -> String,
+) -> String {
+    use freetalk_index_core::MemberAction;
+    match action {
+        MemberAction::Warn { member } => format!("Warn {}", who(member)),
+        MemberAction::Suspend { member, until } => {
+            format!("Suspend {} until {}", who(member), date_text(*until))
+        }
+        MemberAction::Lift { member } => format!("Lift the suspension of {}", who(member)),
+    }
+}
+
+/// A unix time in seconds as a UTC date (suspension ends).
+pub fn date_text(secs: u64) -> String {
+    i64::try_from(secs)
+        .ok()
+        .and_then(|s| chrono::DateTime::from_timestamp(s, 0))
+        .map(|d| d.format("%Y-%m-%d").to_string())
+        .unwrap_or_else(|| "a date far away".into())
+}
+
+/// What a report's resolution did, in words (phase 3).
+pub fn report_action_text(a: &freetalk_index_core::ReportAction) -> &'static str {
+    use freetalk_index_core::ReportAction;
+    match a {
+        ReportAction::NoAction => "no action",
+        ReportAction::Hidden => "post hidden",
+        ReportAction::Trashed => "post trashed",
+        ReportAction::Warned => "author warned",
+        ReportAction::Suspended => "author suspended",
+        ReportAction::Banned => "author banned",
+        ReportAction::Other => "other action",
     }
 }
 

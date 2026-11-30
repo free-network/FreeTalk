@@ -33,6 +33,9 @@ pub fn reason_text(r: &Reason) -> String {
             "Names a group, grant, post or category that is not there (or not in its past)".into()
         }
         Reason::BadFrontier => "Malformed revocation frontier".into(),
+        Reason::BadEpoch => {
+            "Key epoch wrapped to someone outside its scope, or chained or numbered wrongly".into()
+        }
     }
 }
 
@@ -277,6 +280,42 @@ pub fn describe_record(
                 Some(c) => category_name(c),
                 None => "the board root".to_string(),
             })
+        }
+        IndexBody::KeyEpoch {
+            scope,
+            epoch,
+            wraps,
+            ..
+        } => {
+            let whose = match scope {
+                freetalk_index_core::EpochScope::Moderators => "the moderators".to_string(),
+                freetalk_index_core::EpochScope::Group(g) => group_name(g),
+            };
+            format!(
+                "Key epoch {epoch} for {whose} ({} {})",
+                wraps.len(),
+                if wraps.len() == 1 { "key" } else { "keys" }
+            )
+        }
+        IndexBody::Member { action, .. } => super::audit::member_action_text(action, &who),
+        IndexBody::Resolve {
+            report,
+            resolved,
+            action,
+            ..
+        } => {
+            if *resolved {
+                format!(
+                    "Resolve report {} ({})",
+                    crate::components::forum::id_string(report),
+                    super::audit::report_action_text(action)
+                )
+            } else {
+                format!(
+                    "Reopen report {}",
+                    crate::components::forum::id_string(report)
+                )
+            }
         }
     }
 }

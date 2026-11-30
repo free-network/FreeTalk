@@ -12,6 +12,8 @@ pub mod fixtures;
 pub mod materialize;
 pub mod moderation;
 pub mod record;
+#[cfg(feature = "seal")]
+pub mod seal;
 pub mod state;
 
 use std::fmt;
@@ -20,11 +22,15 @@ use ed25519_dalek::VerifyingKey;
 use river_core::room_state::message::MessageId;
 use serde::{Deserialize, Serialize};
 
-pub use materialize::{AuthorityView, CategoryView, GrantView, GroupView, Reason};
+pub use materialize::{
+    AuthorityView, CategoryView, EpochView, GrantView, GroupView, MemberNote, Reason,
+    ResolutionView,
+};
 pub use moderation::{BoardPosts, ModerationView, Place};
 pub use record::{
-    CategoryLayout, Frontier, GroupRole, IndexBody, IndexRecord, Key, Kind, ModAction, ModReason,
-    Power, Principal, ReasonCode, RecordId, Subject,
+    Bytes, CategoryLayout, EpochScope, Frontier, GroupRole, IndexBody, IndexRecord, Key, Kind,
+    MemberAction, ModAction, ModReason, Power, Principal, ReasonCode, RecordId, ReportAction,
+    SealedBox, Subject, WrappedKey,
 };
 pub use state::{IndexDelta, IndexState, IndexSummary, MAX_DELTA_RECORDS, MAX_RECORDS};
 

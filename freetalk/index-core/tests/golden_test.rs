@@ -118,6 +118,7 @@ fn a_category_layout_round_trips_and_leaves_out_empty_fields() {
         group: Some(cat(3)),
         order: Some(-2),
         is_group: false,
+        moderated: false,
     };
     let r = golden_category(Some(layout.clone()));
     let back = decode(&r.encode());

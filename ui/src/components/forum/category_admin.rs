@@ -47,13 +47,15 @@ pub fn parent_choices(board: &BoardView, id: &MessageId) -> Vec<(MessageId, Stri
 }
 
 /// The record that puts category `category` (current content `content`)
-/// under `parent`, in `group` (top level only) at `order`.
+/// under `parent`, in `group` (top level only) at `order`, and whether new
+/// threads in it wait for approval (phase 3).
 pub fn placement_record(
     category: MessageId,
     mut content: CategoryContentV1,
     parent: Option<MessageId>,
     group: Option<MessageId>,
     order: Option<i32>,
+    moderated: bool,
 ) -> IndexBody {
     let group = if parent.is_none() { group } else { None };
     content.parent_category_id = parent;
@@ -64,6 +66,7 @@ pub fn placement_record(
             group,
             order,
             is_group: false,
+            moderated,
         }),
     }
 }
@@ -259,6 +262,7 @@ fn CategoryLayoutRow(board: BoardView, category: ForumMessage, depth: usize) -> 
             .unwrap_or_default()
     });
     let mut order = use_signal(|| layout.order.map(|o| o.to_string()).unwrap_or_default());
+    let mut moderated = use_signal(|| layout.moderated);
     let mut error = use_signal(|| None::<String>);
     let choices = parent_choices(&board, &id);
     let top_level = parent.read().is_empty();
@@ -281,6 +285,7 @@ fn CategoryLayoutRow(board: BoardView, category: ForumMessage, depth: usize) -> 
                 id_of(&parent.peek()),
                 id_of(&group.peek()),
                 order,
+                *moderated.peek(),
             );
             match write(&board, body) {
                 Ok(()) => {
@@ -332,6 +337,17 @@ fn CategoryLayoutRow(board: BoardView, category: ForumMessage, depth: usize) -> 
                 r#type: "number",
                 value: "{order}",
                 oninput: move |e| order.set(e.value()),
+            }
+            label {
+                class: "flex items-center gap-1 text-xs text-text-muted",
+                title: "New threads in this category stay hidden until a moderator approves them",
+                input {
+                    "data-testid": "category-layout-moderated",
+                    r#type: "checkbox",
+                    checked: moderated(),
+                    onchange: move |e| moderated.set(e.checked()),
+                }
+                "Approval"
             }
             button {
                 "data-testid": "category-layout-save",
@@ -462,7 +478,7 @@ mod tests {
         let c = CategoryContentV1::new("C".into(), None, "#fff".into());
         let IndexBody::Category {
             content, layout, ..
-        } = placement_record(id(1), c.clone(), Some(id(2)), Some(id(9)), Some(3))
+        } = placement_record(id(1), c.clone(), Some(id(2)), Some(id(9)), Some(3), true)
         else {
             panic!()
         };
@@ -472,11 +488,12 @@ mod tests {
             Some(CategoryLayout {
                 group: None,
                 order: Some(3),
-                is_group: false
+                is_group: false,
+                moderated: true,
             })
         );
         let IndexBody::Category { layout, .. } =
-            placement_record(id(1), c, None, Some(id(9)), None)
+            placement_record(id(1), c, None, Some(id(9)), None, false)
         else {
             panic!()
         };

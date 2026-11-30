@@ -1,6 +1,6 @@
 //! The signed records of a board index and the checks a record decides alone.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
@@ -34,6 +34,15 @@ pub const MAX_DESCRIPTION_BYTES: usize = 2048;
 pub const MAX_REASON_BYTES: usize = 512;
 /// Bytes of a title a moderation record sets (retitle, split).
 pub const MAX_TITLE_BYTES: usize = 256;
+/// Members one key epoch is wrapped to (phase 3).
+pub const MAX_EPOCH_RECIPIENTS: usize = 256;
+/// Earlier epochs one key epoch chains back to (phase 3).
+pub const MAX_EPOCH_CHAIN: usize = 64;
+/// Records a report resolution may link to (phase 3).
+pub const MAX_RESOLUTION_LINKS: usize = 16;
+/// Bytes of an epoch key wrapped to one member: the 32-byte key and the
+/// AES-GCM tag (`river_core::ecies::encrypt_secret_for_member`).
+pub const WRAPPED_KEY_BYTES: usize = 48;
 
 /// `blake3` of a record's canonical CBOR encoding (signature included).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -149,6 +158,11 @@ pub struct CategoryLayout {
     /// name and description are the heading's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_group: bool,
+    /// Phase 3: threads started in this category stay hidden until an
+    /// approval record (`ModAction::Approve`) names them. Appended last and
+    /// left out when false, so earlier layouts encode as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub moderated: bool,
 }
 
 impl CategoryLayout {
@@ -163,6 +177,118 @@ impl CategoryLayout {
 pub struct Frontier {
     pub entries: BTreeSet<RecordId>,
     pub pages: BTreeSet<RecordId>,
+}
+
+/// Bytes encoded as one CBOR byte string (a bare `Vec<u8>` would be an
+/// array of integers).
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
+pub struct Bytes(pub Vec<u8>);
+
+impl Serialize for Bytes {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_bytes(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Bytes {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> serde::de::Visitor<'de> for V {
+            type Value = Bytes;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a byte string")
+            }
+            fn visit_bytes<E: serde::de::Error>(self, v: &[u8]) -> Result<Bytes, E> {
+                Ok(Bytes(v.to_vec()))
+            }
+            fn visit_byte_buf<E: serde::de::Error>(self, v: Vec<u8>) -> Result<Bytes, E> {
+                Ok(Bytes(v))
+            }
+        }
+        d.deserialize_bytes(V)
+    }
+}
+
+/// An epoch key wrapped to one member's key (phase 3): River's ECIES
+/// construction (`river_core::ecies::encrypt_secret_for_member`, X25519 from
+/// the member's ed25519 key, AES-256-GCM, zero nonce, deterministic).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct WrappedKey {
+    /// [`WRAPPED_KEY_BYTES`] bytes.
+    pub ciphertext: Bytes,
+    /// The sender's ephemeral X25519 public key, 32 bytes.
+    pub ephemeral: Bytes,
+}
+
+/// Bytes sealed with a symmetric key (AES-256-GCM): an earlier epoch's key
+/// under a later one, or a report under an epoch key.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct SealedBox {
+    /// 12 bytes.
+    pub nonce: Bytes,
+    pub ciphertext: Bytes,
+}
+
+/// Who a key epoch is for. Variant names are wire format.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
+pub enum EpochScope {
+    /// The board's moderators: the owner, the admins and every key holding
+    /// `HidePosts` anywhere. Reports are sealed to this scope.
+    Moderators,
+    /// The members of a group (by its `GroupCreate` id).
+    Group(RecordId),
+}
+
+/// What a moderator did about a report (phase 3). Variant names are wire
+/// format.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Serialize, Deserialize)]
+pub enum ReportAction {
+    #[default]
+    NoAction,
+    Hidden,
+    Trashed,
+    Warned,
+    Suspended,
+    Banned,
+    Other,
+}
+
+impl ReportAction {
+    pub const ALL: [ReportAction; 7] = [
+        ReportAction::NoAction,
+        ReportAction::Hidden,
+        ReportAction::Trashed,
+        ReportAction::Warned,
+        ReportAction::Suspended,
+        ReportAction::Banned,
+        ReportAction::Other,
+    ];
+}
+
+/// A moderation record about a member rather than a post (phase 3).
+/// Variant names are wire format.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum MemberAction {
+    /// A warning shown to `member`; the reason's text is the message.
+    /// A moderator (`HidePosts` anywhere).
+    Warn { member: Key },
+    /// A note beside a River ban: the member is suspended until `until`
+    /// (unix seconds, the signer's claimed intent). Nothing lifts it by
+    /// time: an owner's or admin's client shows it as due once the date
+    /// has passed and offers River's unban. Owner or admin.
+    Suspend { member: Key, until: u64 },
+    /// Ends a suspension (after River's unban). Owner or admin.
+    Lift { member: Key },
+}
+
+impl MemberAction {
+    pub fn member(&self) -> &Key {
+        match self {
+            MemberAction::Warn { member }
+            | MemberAction::Suspend { member, .. }
+            | MemberAction::Lift { member } => member,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -220,6 +346,35 @@ pub enum IndexBody {
     /// variants encode as before.
     Moderate {
         action: ModAction,
+        reason: ModReason,
+    },
+    /// Phase 3: a fresh symmetric key for `scope`, wrapped to each of its
+    /// members at this record's position (memvault §6 key epochs). `chain`
+    /// holds earlier epochs' keys (by their record ids) sealed under this
+    /// one, so a holder of this epoch can open everything sealed before
+    /// it, and nobody left out of it can open anything after. The basis
+    /// is the record's position: the wraps must name members of `scope`
+    /// there. `epoch` is one more than the highest epoch it chains to.
+    /// Owner or admin; for a group also its owners. Appended last.
+    KeyEpoch {
+        scope: EpochScope,
+        epoch: u32,
+        wraps: BTreeMap<Key, WrappedKey>,
+        chain: BTreeMap<RecordId, SealedBox>,
+    },
+    /// Phase 3: a warning or a suspension note about a member.
+    Member {
+        action: MemberAction,
+        reason: ModReason,
+    },
+    /// Phase 3: what became of a report (a room message sealed to the
+    /// moderators' epoch). `resolved: false` reopens it. `links` name the
+    /// moderation records it led to. A moderator (`HidePosts` anywhere).
+    Resolve {
+        report: MessageId,
+        resolved: bool,
+        action: ReportAction,
+        links: BTreeSet<RecordId>,
         reason: ModReason,
     },
 }
@@ -348,6 +503,15 @@ pub enum ModAction {
         category: Option<MessageId>,
         text: String,
     },
+    /// Phase 3: let a thread in a moderated category show. `ManageTrash`.
+    Approve {
+        post: MessageId,
+    },
+    /// Phase 3: keep a thread in a moderated category hidden (supersedes an
+    /// approval). `ManageTrash`.
+    Reject {
+        post: MessageId,
+    },
 }
 
 /// The kinds of state a moderation record sets on a post; records on the
@@ -364,6 +528,8 @@ pub enum Subject {
     /// Retitle, split.
     Title,
     Notice,
+    /// Approve, reject (phase 3).
+    Approval,
 }
 
 impl ModAction {
@@ -383,7 +549,9 @@ impl ModAction {
             | ModAction::Trash { post }
             | ModAction::Restore { post }
             | ModAction::Retitle { post, .. }
-            | ModAction::Notice { post, .. } => post,
+            | ModAction::Notice { post, .. }
+            | ModAction::Approve { post }
+            | ModAction::Reject { post } => post,
         }
     }
 
@@ -400,6 +568,7 @@ impl ModAction {
             }
             ModAction::Retitle { .. } => &[Subject::Title],
             ModAction::Notice { .. } => &[Subject::Notice],
+            ModAction::Approve { .. } | ModAction::Reject { .. } => &[Subject::Approval],
         }
     }
 
@@ -441,7 +610,10 @@ impl IndexBody {
             IndexBody::Grant { .. } | IndexBody::GrantRevoke { .. } => Kind::Grant,
             IndexBody::Category { .. } => Kind::Category,
             IndexBody::FrontierPage { .. } => Kind::FrontierPage,
-            IndexBody::Moderate { .. } => Kind::Moderation,
+            IndexBody::Moderate { .. } | IndexBody::Member { .. } | IndexBody::Resolve { .. } => {
+                Kind::Moderation
+            }
+            IndexBody::KeyEpoch { .. } => Kind::KeyEpoch,
         }
     }
 
@@ -549,6 +721,36 @@ impl IndexBody {
                 str_ok(&reason.text, MAX_REASON_BYTES, "reason")?;
                 action.check_limits()
             }
+            IndexBody::KeyEpoch { wraps, chain, .. } => {
+                if wraps.is_empty() || wraps.len() > MAX_EPOCH_RECIPIENTS {
+                    return Err("key epoch wrapped to no one or too many".into());
+                }
+                if chain.len() > MAX_EPOCH_CHAIN {
+                    return Err("key epoch chains to too many epochs".into());
+                }
+                if wraps
+                    .values()
+                    .any(|w| w.ciphertext.0.len() != WRAPPED_KEY_BYTES || w.ephemeral.0.len() != 32)
+                {
+                    return Err("malformed wrapped key".into());
+                }
+                if chain
+                    .values()
+                    .any(|c| c.nonce.0.len() != 12 || c.ciphertext.0.len() != WRAPPED_KEY_BYTES)
+                {
+                    return Err("malformed chained key".into());
+                }
+                Ok(())
+            }
+            IndexBody::Member { reason, .. } => {
+                str_ok(&reason.text, MAX_DESCRIPTION_BYTES, "member note")
+            }
+            IndexBody::Resolve { links, reason, .. } => {
+                if links.len() > MAX_RESOLUTION_LINKS {
+                    return Err("resolution links too many records".into());
+                }
+                str_ok(&reason.text, MAX_REASON_BYTES, "reason")
+            }
         }
     }
 }
@@ -562,11 +764,13 @@ pub enum Kind {
     Grant,
     Category,
     FrontierPage,
+    /// Moderation, member notes and report resolutions.
     Moderation,
+    KeyEpoch,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] = [
+    pub const ALL: [Kind; 8] = [
         Kind::Admin,
         Kind::Group,
         Kind::GroupMembership,
@@ -574,6 +778,7 @@ impl Kind {
         Kind::Category,
         Kind::FrontierPage,
         Kind::Moderation,
+        Kind::KeyEpoch,
     ];
 
     /// A record not signed by the owner is dropped when its causal past
@@ -591,6 +796,8 @@ impl Kind {
             // Phase 2. The index is never pruned and holds at most 4096
             // records (`MAX_RECORDS`), so moderation shares that bound.
             Kind::Moderation => 2048,
+            // Phase 3: one per rotation (a moderator added or removed).
+            Kind::KeyEpoch => 256,
         }
     }
 }

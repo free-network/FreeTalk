@@ -464,6 +464,14 @@ fn may_queue(
         IndexBody::GroupCreate { .. } | IndexBody::Grant { .. } | IndexBody::GrantRevoke { .. } => {
             privileged
         }
+        // Phase 3: warnings and resolutions by a moderator, suspensions
+        // and the moderators' key epochs by the owner or an admin.
+        IndexBody::Member {
+            action: freetalk_index_core::MemberAction::Warn { .. },
+            ..
+        }
+        | IndexBody::Resolve { .. } => view.is_moderator(me),
+        IndexBody::Member { .. } | IndexBody::KeyEpoch { .. } => privileged,
         _ => false,
     }
 }

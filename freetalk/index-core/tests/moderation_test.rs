@@ -552,7 +552,7 @@ fn category(n: u8) -> Option<MessageId> {
 
 fn action(kind: u8, a: u8, b: u8) -> ModAction {
     let p = post(a);
-    match kind % 14 {
+    match kind % 16 {
         0 => ModAction::Pin { post: p },
         1 => ModAction::Unpin { post: p },
         2 => ModAction::Announce { post: p },
@@ -582,11 +582,13 @@ fn action(kind: u8, a: u8, b: u8) -> ModAction {
             post: p,
             title: format!("title {b}"),
         },
-        _ => ModAction::Notice {
+        13 => ModAction::Notice {
             post: p,
             category: category(b),
             text: format!("notice {b}"),
         },
+        14 => ModAction::Approve { post: p },
+        _ => ModAction::Reject { post: p },
     }
 }
 
