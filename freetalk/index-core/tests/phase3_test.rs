@@ -13,8 +13,9 @@ use freetalk_index_core::seal::{
     derive_epoch_key, epoch_public, next_epoch, open, open_from, seal, seal_to, wrap, Keyring,
 };
 use freetalk_index_core::{
-    Bytes, CategoryLayout, EpochScope, Frontier, IndexBody, IndexRecord, IndexState, Key, MemberAction,
-    ModAction, ModReason, Power, Principal, Reason, ReasonCode, RecordId, ReportAction,
+    Bytes, CategoryLayout, EpochScope, Frontier, IndexBody, IndexRecord, IndexState, Key,
+    MemberAction, ModAction, ModReason, Power, Principal, Reason, ReasonCode, RecordId,
+    ReportAction,
 };
 use proptest::prelude::*;
 use util::Rng as XRng;

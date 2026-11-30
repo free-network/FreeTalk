@@ -863,7 +863,11 @@ mod tests {
         let id = *t.key.id();
         t.answer(&id, Answer::NotFound);
         assert!(t.step(40_000.0, Some((1, &facts_fn, &owner)), &mut net));
-        assert_eq!(t.state.len(), 2, "admin add and category");
+        assert_eq!(
+            t.state.len(),
+            3,
+            "admin add, category and the moderators' key epoch"
+        );
         assert_eq!(net.puts.len(), 1);
         assert!(net.updates.is_empty());
         // Idempotent: the next tick writes nothing and waits for the backoff.
@@ -897,7 +901,7 @@ mod tests {
         assert_eq!(net.updates.len(), 1);
         assert!(net.puts.is_empty());
         let delta: IndexDelta = ciborium::de::from_reader(net.updates[0].as_slice()).unwrap();
-        assert_eq!(delta.records.len(), 2);
+        assert_eq!(delta.records.len(), 3, "with the moderators' key epoch");
         // Unconfirmed: resent after the backoff, not before.
         t.step(1_000.0 + push_backoff_ms(0) - 1.0, None, &mut net);
         assert_eq!(net.updates.len(), 1);

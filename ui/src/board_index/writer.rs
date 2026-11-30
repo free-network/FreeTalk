@@ -15,6 +15,11 @@
 //!   re-created from the room.
 //! - **Private boards** mirror no categories: the index is a public
 //!   contract and the category names are sealed in the room.
+//! - **The moderators' key epoch (owner, admins; phase 3).** When the
+//!   moderators changed since the current epoch (or there is none), a new
+//!   epoch with a fresh key, wrapped to every moderator now and chained to
+//!   the epochs this client can open ([`rotation`]). Reports are sealed to
+//!   it, so a removed moderator cannot read reports sent after it.
 //!
 //! [`plan`] returns nothing when every effect is already present, so a
 //! client running it on every tick never writes a record twice
@@ -120,6 +125,35 @@ pub fn plan(
     out
 }
 
+/// The moderators' next key epoch, when this key is the owner's or an
+/// admin's and the current epoch does not reach exactly the moderators now.
+/// `seed` is fresh randomness (the epoch key derives from it).
+pub fn rotation(
+    sk: &SigningKey,
+    state: &IndexState,
+    view: &AuthorityView,
+    seed: [u8; 32],
+) -> Option<IndexBody> {
+    use freetalk_index_core::seal::{derive_epoch_key, next_epoch, Keyring};
+    use freetalk_index_core::EpochScope;
+    let me = Key(sk.verifying_key());
+    if me != view.owner && !view.admins.contains(&me) {
+        return None;
+    }
+    let scope = EpochScope::Moderators;
+    if !view.needs_rotation(&scope) {
+        return None;
+    }
+    let ring = Keyring::open(state, view, sk);
+    let next = view.current_epoch(&scope).map_or(0, |(_, e)| e.epoch + 1);
+    Some(next_epoch(
+        view,
+        scope,
+        &derive_epoch_key(&seed, &scope, next),
+        &ring,
+    ))
+}
+
 /// Why [`write_all`] stopped early.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WriteStop {
@@ -144,7 +178,11 @@ pub fn write_all(
     for _ in 0..64 {
         let view = state.materialize(&owner);
         let bodies = plan(facts, &sk.verifying_key(), state, &view);
-        let Some(body) = bodies.into_iter().next() else {
+        let Some(body) = bodies
+            .into_iter()
+            .next()
+            .or_else(|| rotation(sk, state, &view, rand::random()))
+        else {
             return (written, None);
         };
         let record = match IndexRecord::sign(&owner, state.heads(), body, sk) {
@@ -178,6 +216,14 @@ mod tests {
         SigningKey::from_bytes(&[b; 32])
     }
 
+    /// What `write_all` wrote besides the moderators' key epochs.
+    fn without_epochs(written: Vec<IndexRecord>) -> Vec<IndexRecord> {
+        written
+            .into_iter()
+            .filter(|r| !matches!(r.body, IndexBody::KeyEpoch { .. }))
+            .collect()
+    }
+
     fn cat(id: i64, name: &str) -> RoomCategory {
         let c = example_category(name, None);
         RoomCategory {
@@ -208,6 +254,7 @@ mod tests {
         let mut state = IndexState::default();
         let (written, stop) = write_all(&f, &owner, &mut state);
         assert_eq!(stop, None);
+        let written = without_epochs(written);
         assert_eq!(written.len(), 3, "one admin add, two categories");
         let view = state.materialize(&owner.verifying_key());
         assert!(view.admins.contains(&Key(alice.verifying_key())));
@@ -233,6 +280,14 @@ mod tests {
         // The owner removes her as a deputy in River.
         let f = facts(&owner, &[], vec![cat(10, "General")]);
         let (written, _) = write_all(&f, &owner, &mut state);
+        assert!(
+            matches!(
+                written.last().map(|r| &r.body),
+                Some(IndexBody::KeyEpoch { .. })
+            ),
+            "the moderators' key rotates after the removal"
+        );
+        let written = without_epochs(written);
         assert_eq!(written.len(), 1);
         match &written[0].body {
             IndexBody::AdminRemove { key, frontier } => {
@@ -320,5 +375,41 @@ mod tests {
         assert!(plan(&f, &bob.verifying_key(), &state, &view).is_empty());
         let private = RoomFacts { private: true, ..f };
         assert!(plan(&private, &owner.verifying_key(), &state, &view).is_empty());
+    }
+
+    #[test]
+    fn the_moderators_key_rotates_when_they_change_and_only_then() {
+        use freetalk_index_core::seal::Keyring;
+        use freetalk_index_core::EpochScope;
+        let (owner, alice) = (sk(1), sk(2));
+        let ov = owner.verifying_key();
+        let mut state = IndexState::default();
+        let (w, _) = write_all(&facts(&owner, &[&alice], vec![]), &owner, &mut state);
+        let view = state.materialize(&ov);
+        let (e0, epoch) = view.current_epoch(&EpochScope::Moderators).unwrap();
+        assert_eq!(
+            epoch.recipients,
+            [Key(ov), Key(alice.verifying_key())].into()
+        );
+        assert!(w.iter().any(|r| r.id() == e0));
+        assert!(
+            write_all(&facts(&owner, &[&alice], vec![]), &owner, &mut state)
+                .0
+                .is_empty()
+        );
+        assert!(rotation(&alice, &state, &view, [7; 32]).is_none(), "fresh");
+        // A member who is not an admin never rotates.
+        assert!(rotation(&sk(3), &state, &view, [7; 32]).is_none());
+        // Alice stops being an admin: a new epoch she cannot open.
+        let (w, _) = write_all(&facts(&owner, &[], vec![]), &owner, &mut state);
+        let view = state.materialize(&ov);
+        let (e1, _) = view.current_epoch(&EpochScope::Moderators).unwrap();
+        assert_ne!(e0, e1);
+        assert!(w.iter().any(|r| r.id() == e1));
+        assert!(view.ignored.is_empty(), "{:?}", view.ignored);
+        let hers = Keyring::open(&state, &view, &alice);
+        assert!(hers.get(&e0).is_some() && hers.get(&e1).is_none());
+        let owners = Keyring::open(&state, &view, &owner);
+        assert!(owners.get(&e0).is_some() && owners.get(&e1).is_some());
     }
 }
