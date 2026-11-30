@@ -31,6 +31,8 @@ pub fn ComposeModal() -> Element {
     let mut title = use_signal(String::new);
     let mut text = use_signal(String::new);
     let mut show_emoji = use_signal(|| false);
+    // Why the last Send failed; cleared on the next attempt.
+    let mut error = use_signal(|| None::<String>);
     let route = use_route::<super::routes::Route>();
 
     crate::util::signal_guard::anchor();
@@ -73,7 +75,8 @@ pub fn ComposeModal() -> Element {
         None => "New post".to_string(),
     };
     let (max_title, max_text) = (board.max_title_size, board.max_message_size);
-    let close = move || {
+    let mut close = move || {
+        error.set(None);
         crate::util::defer(|| *COMPOSE.write() = None);
     };
     let mut send = {
@@ -85,10 +88,15 @@ pub fn ComposeModal() -> Element {
             if body.is_empty() || body.len() > max_text || title.peek().len() > max_title {
                 return;
             }
-            if super::send_post(title.peek().clone(), body, target.clone()) {
-                title.set(String::new());
-                text.set(String::new());
-                close();
+            let sent = super::send_post(title.peek().clone(), body, target.clone());
+            match sent {
+                Ok(()) => {
+                    title.set(String::new());
+                    text.set(String::new());
+                    error.set(None);
+                    close();
+                }
+                Err(e) => error.set(Some(format!("Failed to send: {e}"))),
             }
         }
     };
@@ -114,6 +122,9 @@ pub fn ComposeModal() -> Element {
                     }
                 }
                 div { class: "flex-1 overflow-y-auto px-6 py-4 space-y-4",
+                    if let Some(err) = error() {
+                        p { "data-testid": "compose-error", class: "text-sm text-red-500", "{err}" }
+                    }
                     if let Some((author, preview)) = reply_preview {
                         div {
                             "data-testid": "compose-reply-preview",

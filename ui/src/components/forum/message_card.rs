@@ -48,31 +48,39 @@ pub fn thread_line_style(
 /// Delete confirmation shared by every forum view: set `pending` to ask.
 #[component]
 pub fn DeleteConfirm(pending: Signal<Option<MessageId>>) -> Element {
+    let mut error = use_signal(|| None::<String>);
     let Some(id) = pending.read().clone() else {
         return rsx! {};
+    };
+    let mut close = move || {
+        error.set(None);
+        pending.set(None);
     };
     rsx! {
         div {
             class: "fixed inset-0 bg-black/50 flex items-center justify-center z-50",
-            onclick: move |_| pending.set(None),
+            onclick: move |_| close(),
             div {
                 class: "bg-panel rounded-lg shadow-xl p-6 max-w-sm mx-4",
                 onclick: move |e| e.stop_propagation(),
                 h3 { class: "text-lg font-semibold text-text mb-2", "Delete?" }
                 p { class: "text-text-muted text-sm mb-4", "This action cannot be undone." }
+                if let Some(err) = error() {
+                    p { "data-testid": "forum-delete-error", class: "text-sm text-red-500 mb-4", "{err}" }
+                }
                 div { class: "flex gap-3 justify-end",
                     button {
                         "data-testid": "forum-delete-cancel",
                         class: "px-4 py-2 rounded-lg bg-surface hover:bg-surface-hover text-text",
-                        onclick: move |_| pending.set(None),
+                        onclick: move |_| close(),
                         "Cancel"
                     }
                     button {
                         "data-testid": "forum-delete-confirm",
                         class: "px-4 py-2 rounded-lg bg-red-500 hover:bg-red-600 text-white",
-                        onclick: move |_| {
-                            super::delete_message(id.clone());
-                            pending.set(None);
+                        onclick: move |_| match super::delete_message(id.clone()) {
+                            Ok(()) => close(),
+                            Err(e) => error.set(Some(format!("Failed to delete: {e}"))),
                         },
                         "Delete"
                     }
@@ -99,6 +107,8 @@ pub fn MessageCard(
     let mut edit_title = use_signal(String::new);
     let mut edit_text = use_signal(String::new);
     let mut picker_open = use_signal(|| false);
+    // Why the last edit or reaction could not be sent.
+    let mut action_error = use_signal(|| None::<String>);
     let msg = message.clone();
     let id = msg.id.clone();
     let author_id = msg.author_id;
@@ -205,8 +215,13 @@ pub fn MessageCard(
                             let id = id.clone();
                             move |e: MouseEvent| {
                                 e.stop_propagation();
-                                super::edit_post(id.clone(), edit_title(), edit_text());
-                                editing.set(false);
+                                match super::edit_post(id.clone(), edit_title(), edit_text()) {
+                                    Ok(()) => {
+                                        action_error.set(None);
+                                        editing.set(false);
+                                    }
+                                    Err(err) => action_error.set(Some(format!("Failed to save: {err}"))),
+                                }
                             }
                         },
                         "Save"
@@ -232,6 +247,9 @@ pub fn MessageCard(
                 span { class: "text-accent text-sm", "Read more →" }
             }
         }
+        if let Some(err) = action_error() {
+            p { "data-testid": "forum-action-error", class: "text-sm text-red-500 mt-2", "{err}" }
+        }
         div { class: "flex flex-wrap items-center gap-2 mt-2",
             for (emoji, who) in sorted_reactions {
                 {
@@ -247,7 +265,9 @@ pub fn MessageCard(
                             onclick: move |ev| {
                                 ev.stop_propagation();
                                 if can_act {
-                                    super::toggle_reaction(&board, target.clone(), e.clone());
+                                    if let Err(err) = super::toggle_reaction(&board, target.clone(), e.clone()) {
+                                        action_error.set(Some(format!("Failed to react: {err}")));
+                                    }
                                 }
                             },
                             "{emoji} {who.len()}"
@@ -281,7 +301,9 @@ pub fn MessageCard(
                                             "data-testid": "forum-react-option-{emoji}",
                                             class: "w-10 h-10 flex items-center justify-center rounded-lg hover:bg-surface text-xl leading-none",
                                             onclick: move |_| {
-                                                super::toggle_reaction(&board, target.clone(), e.clone());
+                                                if let Err(err) = super::toggle_reaction(&board, target.clone(), e.clone()) {
+                                                    action_error.set(Some(format!("Failed to react: {err}")));
+                                                }
                                                 picker_open.set(false);
                                             },
                                             "{emoji}"

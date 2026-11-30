@@ -378,30 +378,37 @@ pub fn icon_is_valid(icon: &str) -> bool {
 }
 
 /// Queue a body on the open board's outbox. `seal` builds the private body,
-/// `public` the public one. Returns false (logged) if it could not be queued.
-fn submit(kind: PendingKind, public: RoomMessageBody, seal: SealInput) -> bool {
+/// `public` the public one. `Err` says why it could not be queued, in words
+/// a dialog can show.
+fn submit(kind: PendingKind, public: RoomMessageBody, seal: SealInput) -> Result<(), String> {
     let Some(room) = current_room_data_snapshot() else {
-        return false;
+        return Err("No board is open.".into());
     };
     let Some(identity) = ActionIdentity::of(&room) else {
         warn!("Forum: no identity for this board");
-        return false;
+        return Err("This device doesn't hold your key for this board.".into());
     };
     let body = match action_secret(&room) {
         None => (public, None),
         Some(Some((secret, version))) => (seal.seal(&secret, version), Some(seal)),
         Some(None) => {
             warn!("Forum: private board secret not on this device");
-            return false;
+            return Err("This private board's key hasn't reached this device yet.".into());
         }
     };
-    if body.0.content_len() > room.room_state.configuration.configuration.max_message_size {
+    let (len, max) = (
+        body.0.content_len(),
+        room.room_state.configuration.configuration.max_message_size,
+    );
+    if len > max {
         warn!("Forum: message over max_message_size dropped");
-        return false;
+        return Err(format!(
+            "It is too long: {len} bytes, and this board allows {max}."
+        ));
     }
     let owner = room.owner_vk;
     let Some(message) = unsigned_message(owner, &identity, body) else {
-        return false;
+        return Err("The message could not be encoded.".into());
     };
     crate::util::defer(move || {
         outbox_commit::submit_now(
@@ -412,11 +419,11 @@ fn submit(kind: PendingKind, public: RoomMessageBody, seal: SealInput) -> bool {
             identity.fallback_key,
         );
     });
-    true
+    Ok(())
 }
 
 /// Post (reply_to `None`), reply, or post into a category.
-pub fn send_post(title: String, text: String, reply_to: Option<MessageId>) -> bool {
+pub fn send_post(title: String, text: String, reply_to: Option<MessageId>) -> Result<(), String> {
     let author_name = current_room_data_snapshot()
         .and_then(|r| Some(own_display_name(&r, &r.self_verifying_key()?)))
         .unwrap_or_default();
@@ -460,7 +467,7 @@ pub fn send_category(
     icon: Option<String>,
     color: String,
     parent: Option<MessageId>,
-) -> bool {
+) -> Result<(), String> {
     let color = if color.is_empty() {
         DEFAULT_CATEGORY_COLOR.to_string()
     } else {
@@ -483,7 +490,11 @@ pub fn send_category(
     )
 }
 
-fn send_action(label: &'static str, effects: Vec<PendingEffect>, action: ActionContentV1) -> bool {
+fn send_action(
+    label: &'static str,
+    effects: Vec<PendingEffect>,
+    action: ActionContentV1,
+) -> Result<(), String> {
     let public = action_body(action.clone(), None).map(|(b, _)| b);
     match public {
         Some(public) => submit(
@@ -491,11 +502,11 @@ fn send_action(label: &'static str, effects: Vec<PendingEffect>, action: ActionC
             public,
             SealInput::Action(action),
         ),
-        None => false,
+        None => Err("The action could not be encoded.".into()),
     }
 }
 
-pub fn edit_post(target: MessageId, title: String, text: String) -> bool {
+pub fn edit_post(target: MessageId, title: String, text: String) -> Result<(), String> {
     send_action(
         "edit",
         vec![PendingEffect::Edit {
@@ -506,7 +517,7 @@ pub fn edit_post(target: MessageId, title: String, text: String) -> bool {
     )
 }
 
-pub fn edit_category(target: MessageId, edit: CategoryEditPayload) -> bool {
+pub fn edit_category(target: MessageId, edit: CategoryEditPayload) -> Result<(), String> {
     send_action(
         "edit",
         Vec::new(),
@@ -514,7 +525,7 @@ pub fn edit_category(target: MessageId, edit: CategoryEditPayload) -> bool {
     )
 }
 
-pub fn delete_message(target: MessageId) -> bool {
+pub fn delete_message(target: MessageId) -> Result<(), String> {
     send_action(
         "delete",
         vec![PendingEffect::Delete {
@@ -526,9 +537,9 @@ pub fn delete_message(target: MessageId) -> bool {
 
 /// One reaction per member per message: clicking your own emoji removes it,
 /// another emoji replaces it.
-pub fn toggle_reaction(board: &BoardView, target: MessageId, emoji: String) {
+pub fn toggle_reaction(board: &BoardView, target: MessageId, emoji: String) -> Result<(), String> {
     let Some(self_id) = board.self_id else {
-        return;
+        return Err("This device doesn't hold your key for this board.".into());
     };
     let existing = board.find(&target).and_then(|m| {
         m.reactions
@@ -544,7 +555,7 @@ pub fn toggle_reaction(board: &BoardView, target: MessageId, emoji: String) {
                 emoji: old.clone(),
             }],
             ActionContentV1::remove_reaction(target.clone(), old),
-        );
+        )?;
     }
     if existing.as_ref() != Some(&emoji) {
         send_action(
@@ -554,8 +565,9 @@ pub fn toggle_reaction(board: &BoardView, target: MessageId, emoji: String) {
                 emoji: emoji.clone(),
             }],
             ActionContentV1::reaction(target, emoji),
-        );
+        )?;
     }
+    Ok(())
 }
 
 #[cfg(test)]

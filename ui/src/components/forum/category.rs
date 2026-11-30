@@ -79,7 +79,7 @@ pub fn CategoryCard(
     let mut icon = use_signal(String::new);
     let color = use_signal(String::new);
     let mut color_w = color;
-    let mut error = use_signal(|| None::<&'static str>);
+    let mut error = use_signal(|| None::<String>);
     let nav = navigator();
 
     let Some(cat) = category.category.clone() else {
@@ -111,7 +111,7 @@ pub fn CategoryCard(
             div { class: "h-2", style: "background-color: {bar};" }
             div { class: "p-4",
                 if let Some(err) = error() {
-                    div { class: "mb-2 p-2 rounded text-xs text-red-500 border border-red-300", "{err}" }
+                    div { "data-testid": "category-edit-error", class: "mb-2 p-2 rounded text-xs text-red-500 border border-red-300", "{err}" }
                 }
                 if editing() {
                     div { class: "space-y-2", onclick: move |e| e.stop_propagation(),
@@ -148,18 +148,23 @@ pub fn CategoryCard(
                                     let id = id.clone();
                                     move |_| {
                                         if let Err(e) = validate(&name.read(), &icon.read()) {
-                                            error.set(Some(e));
+                                            error.set(Some(e.to_string()));
                                             return;
                                         }
                                         let desc = description.read().trim().to_string();
-                                        super::edit_category(id.clone(), CategoryEditPayload {
+                                        let sent = super::edit_category(id.clone(), CategoryEditPayload {
                                             new_name: name.read().trim().to_string(),
                                             new_description: (!desc.is_empty()).then_some(desc),
                                             new_icon: super::normalize_icon(&icon.read()),
                                             new_color: color.read().clone(),
                                         });
-                                        error.set(None);
-                                        editing.set(false);
+                                        match sent {
+                                            Ok(()) => {
+                                                error.set(None);
+                                                editing.set(false);
+                                            }
+                                            Err(e) => error.set(Some(format!("Failed to edit category: {e}"))),
+                                        }
                                     }
                                 },
                                 "Save"
@@ -227,7 +232,7 @@ pub fn CreateCategoryModal() -> Element {
     let mut description = use_signal(String::new);
     let mut icon = use_signal(String::new);
     let mut color = use_signal(|| DEFAULT_CATEGORY_COLOR.to_string());
-    let mut error = use_signal(|| None::<&'static str>);
+    let mut error = use_signal(|| None::<String>);
 
     crate::util::signal_guard::anchor();
     let parent = match CREATE_CATEGORY.try_read() {
@@ -264,7 +269,7 @@ pub fn CreateCategoryModal() -> Element {
                     p { class: "text-sm text-red-500", "Only board owners and admins can create categories." }
                 }
                 if let Some(err) = error() {
-                    p { class: "text-sm text-red-500", "{err}" }
+                    p { "data-testid": "create-category-error", class: "text-sm text-red-500", "{err}" }
                 }
                 div { class: "flex gap-2",
                     input {
@@ -307,23 +312,27 @@ pub fn CreateCategoryModal() -> Element {
                             let parent = parent.clone();
                             move |_| {
                                 if let Err(e) = validate(&name.read(), &icon.read()) {
-                                    error.set(Some(e));
+                                    error.set(Some(e.to_string()));
                                     return;
                                 }
                                 let desc = description.read().trim().to_string();
-                                if super::send_category(
+                                let sent = super::send_category(
                                     name.read().trim().to_string(),
                                     (!desc.is_empty()).then_some(desc),
                                     super::normalize_icon(&icon.read()),
                                     color.read().clone(),
                                     parent.clone(),
-                                ) {
-                                    name.set(String::new());
-                                    description.set(String::new());
-                                    icon.set(String::new());
-                                    color.set(DEFAULT_CATEGORY_COLOR.to_string());
-                                    error.set(None);
-                                    close();
+                                );
+                                match sent {
+                                    Ok(()) => {
+                                        name.set(String::new());
+                                        description.set(String::new());
+                                        icon.set(String::new());
+                                        color.set(DEFAULT_CATEGORY_COLOR.to_string());
+                                        error.set(None);
+                                        close();
+                                    }
+                                    Err(e) => error.set(Some(format!("Failed to create category: {e}"))),
                                 }
                             }
                         },
