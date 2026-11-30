@@ -102,11 +102,28 @@ pub fn parse_id(s: &str) -> Option<MessageId> {
         .map(|h| MessageId(freenet_scaffold::util::FastHash(h)))
 }
 
+/// Why you can't post, reply or react on a board (`BoardView::post_block_reason`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PostBlock {
+    /// Not a member: a member has to invite you (River's `UserNotMember`)
+    NotMember,
+    /// Banned by the owner's tree
+    Banned,
+    /// A private board whose current secret hasn't reached this device
+    MissingSecret,
+    /// This device doesn't hold your private key for the board
+    NoKey,
+}
+
 /// Everything about the open board the forum views need, read once per render.
 #[derive(Clone, PartialEq)]
 pub struct BoardView {
     pub owner_vk: ed25519_dalek::VerifyingKey,
     pub self_id: Option<MemberId>,
+    /// Your verifying key here, for the not-member notice's "copy your key"
+    pub self_vk: Option<ed25519_dalek::VerifyingKey>,
+    /// Why you can't post here, if you can't (`post_block_reason`)
+    pub post_block: Option<PostBlock>,
     pub is_owner: bool,
     /// Owner or one of the owner's deputies
     pub is_admin: bool,
@@ -129,9 +146,19 @@ impl BoardView {
         self.messages.iter().find(|m| &m.id == id)
     }
 
-    /// Whether you can post, reply or react here: a member, and synced.
+    /// Whether you can post, reply or react here: allowed to
+    /// (`post_block_reason`), and synced.
     pub fn can_act(&self) -> bool {
-        self.self_id.is_some() && !self.awaiting_sync
+        self.self_id.is_some() && !self.awaiting_sync && self.post_block.is_none()
+    }
+
+    /// `Ok` when you may post here, else why not. Says nothing about sync:
+    /// see `awaiting_sync`.
+    pub fn post_block_reason(&self) -> Result<(), PostBlock> {
+        match self.post_block {
+            None => Ok(()),
+            Some(reason) => Err(reason),
+        }
     }
 
     /// Categories (sorted oldest first) directly under `parent`.
@@ -318,6 +345,8 @@ pub fn board_view(room: &RoomData) -> BoardView {
     BoardView {
         owner_vk: room.owner_vk,
         self_id,
+        self_vk: room.self_verifying_key(),
+        post_block: post_block(room),
         is_owner: self_id == Some(owner_id),
         is_admin: self_id.is_some_and(|id| id == owner_id || admins.contains(&id)),
         admins,
@@ -325,6 +354,19 @@ pub fn board_view(room: &RoomData) -> BoardView {
         max_message_size: config.max_message_size,
         messages,
         awaiting_sync: room.is_awaiting_initial_sync(),
+    }
+}
+
+/// The same checks as River's composer (`conversation.rs`, `can_participate`
+/// and `missing_room_secret`).
+fn post_block(room: &RoomData) -> Option<PostBlock> {
+    use crate::room_data::SendMessageError;
+    match room.can_participate() {
+        Ok(()) if room.missing_room_secret() => Some(PostBlock::MissingSecret),
+        Ok(()) => None,
+        Err(SendMessageError::UserNotMember) => Some(PostBlock::NotMember),
+        Err(SendMessageError::UserBanned) => Some(PostBlock::Banned),
+        Err(SendMessageError::IdentityUnavailable) => Some(PostBlock::NoKey),
     }
 }
 

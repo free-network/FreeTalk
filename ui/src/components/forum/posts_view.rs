@@ -5,7 +5,8 @@ use super::category::CategoryCard;
 use super::compose::open_compose;
 use super::message_card::{CardStyle, DeleteConfirm, MessageCard};
 use super::routes::Route;
-use super::{current_board, parse_id};
+use super::{current_board, parse_id, BoardView, PostBlock};
+use crate::components::conversation::not_member_notification::NotMemberNotification;
 use crate::components::loading_dots::SmallDots;
 use dioxus::prelude::*;
 use river_core::room_state::message::MessageId;
@@ -30,6 +31,42 @@ fn crumb_icon(crumb: &super::ForumMessage) -> String {
         .as_ref()
         .and_then(|c| c.icon.clone())
         .unwrap_or_else(|| "📁".to_string())
+}
+
+/// Why you can't post here, as River's composer says it
+/// (`conversation.rs`). Nothing while the board syncs or when you can post.
+#[component]
+pub fn PostBlockNotice(board: BoardView) -> Element {
+    if board.awaiting_sync {
+        return rsx! {};
+    }
+    let notice = "px-4 py-3 mb-4 bg-error-bg text-danger rounded-lg text-sm";
+    match board.post_block_reason() {
+        Ok(()) => rsx! {},
+        Err(PostBlock::NotMember) => match board.self_vk {
+            Some(user_verifying_key) => rsx! {
+                div { "data-testid": "forum-not-member-notice", class: "-mx-4",
+                    NotMemberNotification { user_verifying_key }
+                }
+            },
+            None => rsx! {},
+        },
+        Err(PostBlock::Banned) => rsx! {
+            div { "data-testid": "forum-banned-notice", class: notice,
+                "You have been banned from sending messages on this board."
+            }
+        },
+        Err(PostBlock::MissingSecret) => rsx! {
+            div { "data-testid": "forum-missing-secret-notice", class: notice,
+                "This private board's key hasn't reached this device yet, so you can't send messages here until it does."
+            }
+        },
+        Err(PostBlock::NoKey) => rsx! {
+            div { "data-testid": "forum-no-key-notice", class: notice,
+                "This device doesn't hold your key for this board, so you can't send messages here."
+            }
+        },
+    }
 }
 
 #[component]
@@ -109,6 +146,7 @@ pub fn PostsView(category_id: Option<String>) -> Element {
                         }
                     }
                 }
+                PostBlockNotice { board: board.clone() }
                 if categories.is_empty() && posts.is_empty() && board.awaiting_sync {
                     Syncing {}
                 } else if categories.is_empty() && posts.is_empty() {
@@ -211,6 +249,9 @@ pub fn PostView(post_id: String) -> Element {
                                 on_reply,
                             }
                         }
+                    }
+                    div { class: "mt-6",
+                        PostBlockNotice { board: board.clone() }
                     }
                 }
             }
