@@ -65,6 +65,20 @@ pub fn viewed_is_public() -> bool {
     }
 }
 
+/// FreeTalk's bar above a board link that is still being looked up: River's
+/// pane under it says where the lookup stands and has its own Close.
+#[component]
+pub fn PublicBoardBar() -> Element {
+    rsx! {
+        div {
+            "data-testid": "public-board-loading-bar",
+            class: "flex items-center gap-2 px-4 py-3 border-b border-border bg-panel font-bold text-xl text-text",
+            img { src: asset!("/assets/freetalk_logo.svg"), class: "w-8 h-8", alt: "" }
+            span { "FreeTalk" }
+        }
+    }
+}
+
 /// Above River's chat view of a viewed board: back to the forum view.
 #[component]
 pub fn OpenAsForumBar() -> Element {
@@ -200,9 +214,8 @@ fn PublicList(
             nav { class: "flex items-center gap-2 mb-6 text-sm flex-wrap", "data-testid": "public-board-breadcrumbs",
                 button { class: "text-accent", "data-testid": "public-board-crumb-home", onclick: move |_| place.set(Place::Root), "🏠 Home" }
                 for crumb in path {
-                    span { class: "text-text-muted", "/" }
+                    span { key: "{crumb.id_string()}", class: "text-text-muted", "/" }
                     button {
-                        key: "{crumb.id_string()}",
                         "data-testid": "public-board-crumb-{crumb.id_string()}",
                         class: "text-accent",
                         onclick: {

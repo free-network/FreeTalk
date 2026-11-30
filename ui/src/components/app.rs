@@ -601,6 +601,10 @@ pub fn App() -> Element {
         }
     };
     let public_forum = viewed_public && !as_chat;
+    // Until the board's state arrives, River's pane shows where the lookup
+    // stands (looking, not found, invite-only, ...); FreeTalk shows that pane
+    // alone under its own bar rather than River's rail and members column.
+    let public_loading = viewing_room && !viewed_public && !as_chat;
     // River's viewer opens its history at the newest message, but behind the
     // forum view it is hidden and cannot scroll; do it once it shows.
     let public_chat_shown = viewed_public && as_chat;
@@ -764,7 +768,7 @@ pub fn App() -> Element {
                 div {
                     class: {
                         let is_rooms = *MOBILE_VIEW.read() == MobileView::Rooms;
-                        if public_forum {
+                        if public_forum || public_loading {
                             "hidden"
                         } else if is_rooms { "w-full md:w-64 md:flex-shrink-0 flex" } else { "hidden md:w-64 md:flex-shrink-0 md:flex" }
                     },
@@ -775,6 +779,8 @@ pub fn App() -> Element {
                         let is_chat = *MOBILE_VIEW.read() == MobileView::Chat;
                         if public_forum {
                             "hidden"
+                        } else if public_loading {
+                            "flex-1 flex flex-col min-w-0"
                         } else if is_chat {
                             "flex-1 flex flex-col min-w-0"
                         } else {
@@ -783,6 +789,9 @@ pub fn App() -> Element {
                     },
                     if viewed_public {
                         crate::components::forum::public_board::OpenAsForumBar {}
+                    }
+                    if public_loading {
+                        crate::components::forum::public_board::PublicBoardBar {}
                     }
                     // This column stacks the bar over the pane, so the pane
                     // needs a `min-h-0` box to shrink into: without one it
@@ -797,7 +806,7 @@ pub fn App() -> Element {
                         let is_members = *MOBILE_VIEW.read() == MobileView::Members;
                         let open = *MEMBERS_PANEL_OPEN.read();
                         match (is_members, open) {
-                            _ if public_forum => "hidden",
+                            _ if public_forum || public_loading => "hidden",
                             (true, Some(true)) => "w-full md:w-62 md:flex-shrink-0 flex",
                             (true, None) => "w-full md:w-62 md:flex-shrink-0 flex md:hidden lg:flex",
                             (true, Some(false)) => "w-full md:w-62 md:flex-shrink-0 flex md:hidden",
