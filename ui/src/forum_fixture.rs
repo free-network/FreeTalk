@@ -75,6 +75,28 @@ impl<'a> ForumWriter<'a> {
         id
     }
 
+    /// Signs `content` with the claimed time `time_ms` (not the writer's
+    /// next time): a backdated message. The writer's clock does not move.
+    pub fn add_at(
+        &mut self,
+        author_key: &SigningKey,
+        content: RoomMessageBody,
+        time_ms: u64,
+    ) -> MessageId {
+        let msg = AuthorizedMessageV1::new(
+            MessageV1 {
+                room_owner: self.owner_id,
+                author: MemberId::from(&author_key.verifying_key()),
+                time: signed_time(time_ms),
+                content,
+            },
+            author_key,
+        );
+        let id = msg.id();
+        self.messages.messages.push(msg);
+        id
+    }
+
     /// Sorts into the room's canonical order and rebuilds the actions cache.
     pub fn finish(self) {
         self.messages.messages.sort_by_key(|m| m.order_key());
@@ -191,5 +213,153 @@ pub fn add_long_lists(
     LongLists {
         long_thread,
         replies,
+    }
+}
+
+/// Where [`add_moderation_threads`] files its threads.
+pub struct ModerationCategories {
+    pub announcements: MessageId,
+    pub general: MessageId,
+    /// A subcategory of `general`, if the board has one (else `general`).
+    pub sub: Option<MessageId>,
+}
+
+/// The threads the example moderation (phase 2,
+/// `freetalk_index_core::fixtures::add_example_moderation`) acts on, by
+/// turns of `authors` (four, repeats allowed): a pinned one, an announced
+/// one and one outside the helpers' scope in Announcements; a closed thread
+/// with two replies and a third reply backdated to before them (outside the
+/// close's frontier); a reopened thread; a thread at the root that two
+/// moderators move at once; a duplicate merged into "Build tips", whose
+/// reply about fonts is split off; a post hidden then restored; a trashed
+/// thread; and a thread the ignored records target. `purged` is the id of a
+/// post the room no longer holds (its author was banned).
+pub fn add_moderation_threads(
+    w: &mut ForumWriter<'_>,
+    authors: [&SigningKey; 4],
+    cats: &ModerationCategories,
+    purged: MessageId,
+) -> freetalk_index_core::fixtures::ExamplePosts {
+    let [a, b, c, d] = authors;
+    let sub = cats.sub.clone().unwrap_or_else(|| cats.general.clone());
+    let pinned = w.add(
+        a,
+        titled_reply(
+            &cats.announcements,
+            "Board rules (pinned)",
+            "Be kind, stay on topic. A moderator pinned this thread.",
+        ),
+    );
+    let announced = w.add(
+        a,
+        titled_reply(
+            &cats.announcements,
+            "Read me first (announced)",
+            "An announcement shows above every list of the board.",
+        ),
+    );
+    let outside_scope = w.add(
+        b,
+        titled_reply(
+            &cats.announcements,
+            "Outside the helpers' category",
+            "A helper scoped to General tried to hide this; the board ignores it.",
+        ),
+    );
+    let closed_start = w.next_time_ms();
+    let closed = w.add(
+        a,
+        titled_reply(
+            &cats.general,
+            "Release schedule (closed)",
+            "Closed once it was answered. Replies after the close stay hidden.",
+        ),
+    );
+    let r1 = w.add(
+        b,
+        titled_reply(&closed, "", "Monthly, on the first Monday."),
+    );
+    let r2 = w.add(c, titled_reply(&r1, "", "Thanks, that settles it."));
+    // Claims a time before the counted replies, but the close's frontier
+    // does not name it: it stays hidden.
+    w.add_at(
+        d,
+        titled_reply(&closed, "", "Backdated: sneaking in after the close."),
+        closed_start + 1,
+    );
+    let reopened = w.add(
+        c,
+        titled_reply(
+            &cats.general,
+            "Feedback wanted (reopened)",
+            "Closed by mistake and reopened.",
+        ),
+    );
+    let moving = w.add(
+        d,
+        RoomMessageBody::public_post(
+            "Moving day".into(),
+            "Posted outside every category; two moderators filed it at once.".into(),
+        ),
+    );
+    let merged = w.add(
+        d,
+        titled_reply(
+            &sub,
+            "Duplicate: how do I build it?",
+            "Asked again; merged into the build tips.",
+        ),
+    );
+    let merge_target = w.add(
+        b,
+        titled_reply(&sub, "Build tips", "Collected advice on building."),
+    );
+    let split_reply = w.add(
+        c,
+        titled_reply(
+            &merge_target,
+            "",
+            "A tangent about fonts, split off into a thread of its own.",
+        ),
+    );
+    let hidden_restored = w.add(
+        c,
+        titled_reply(
+            &cats.general,
+            "Reported, then restored",
+            "Hidden after a report, restored when the report was found wrong.",
+        ),
+    );
+    let trashed = w.add(
+        d,
+        RoomMessageBody::public_post("Trashed thread".into(), "Spam, in the trash.".into()),
+    );
+    let untouched = w.add(
+        a,
+        titled_reply(
+            &cats.general,
+            "Still here (ignored records)",
+            "Three moderators without the power tried to hide or trash this.",
+        ),
+    );
+    freetalk_index_core::fixtures::ExamplePosts {
+        pinned,
+        announced,
+        closed,
+        closed_frontier: [r1, r2].into(),
+        reopened,
+        moving,
+        move_a: Some(cats.general.clone()),
+        move_b: Some(sub.clone()),
+        merged,
+        merge_target,
+        split_reply,
+        split_to: Some(cats.general.clone()),
+        hidden_restored,
+        trashed,
+        untouched,
+        outside_scope,
+        purged,
+        purged_category: None,
     }
 }

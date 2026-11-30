@@ -59,3 +59,29 @@ pub fn register_example_board(
         ids.announcements,
     )
 }
+
+/// [`register`], plus the example moderation (phase 2) on `posts`, signed by
+/// the index's keys and the fixed trash moderator.
+#[cfg(feature = "example-data")]
+pub fn register_with_moderation(
+    keys: ExampleKeys,
+    general: MessageId,
+    announcements: MessageId,
+    posts: &freetalk_index_core::fixtures::ExamplePosts,
+) -> ExampleIndex {
+    let mut ex = example_index_with(
+        keys,
+        ExampleCategories {
+            general,
+            announcements,
+            off_topic: pruned_category_id(),
+        },
+    );
+    freetalk_index_core::fixtures::add_example_moderation(
+        &mut ex,
+        &freetalk_index_core::fixtures::example_trash_moderator(),
+        posts,
+    );
+    super::set_local(ex.owner.verifying_key(), ex.state.clone());
+    ex
+}

@@ -138,6 +138,8 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
     let mallory = SigningKey::generate(&mut csprng);
     // A former admin: the board index revokes her (frontier revocation).
     let rita = SigningKey::generate(&mut csprng);
+    // A trash moderator whose grant the index revokes (phase 2).
+    let trent = SigningKey::generate(&mut csprng);
     let id = |sk: &SigningKey| MemberId::from(&sk.verifying_key());
 
     // Alice is the admin: the owner's member_info names her a deputy.
@@ -161,6 +163,7 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
         (&dave, &alice, "Dave Newcomer"),
         (&mallory, &bob, "Mallory Spammer"),
         (&rita, &alice, "Rita Revoked"),
+        (&trent, &alice, "Trent Trashman"),
     ] {
         state.members.members.push(AuthorizedMember::new(
             Member {
@@ -415,6 +418,13 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
         ),
     );
 
+    // Trent, the trash moderator, says hello (a member without messages
+    // would be pruned from the room).
+    w.add(
+        &trent,
+        titled_reply(&welcome, "", "Trent here: I keep the trash tidy."),
+    );
+
     // Reactions.
     w.add(
         &bob,
@@ -429,14 +439,31 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
         RoomMessageBody::reaction(answer, "\u{1F44D}".to_string()),
     );
 
-    // Mallory spams, and the owner bans her.
-    w.add(
+    // Threads the example moderation acts on (phase 2; the records are
+    // added to the board index below).
+    let moderation_posts = |w: &mut ForumWriter<'_>, purged| {
+        crate::forum_fixture::add_moderation_threads(
+            w,
+            [&owner_sk, &alice, &carol, &dave],
+            &crate::forum_fixture::ModerationCategories {
+                announcements: announcements.clone(),
+                general: general.clone(),
+                sub: Some(help.clone()),
+            },
+            purged,
+        )
+    };
+
+    // Mallory spams, and the owner bans her (a moderator purges the post:
+    // see the replacement notice in the board index).
+    let spam = w.add(
         &mallory,
         RoomMessageBody::public_post(
             "FREE TOKENS".to_string(),
             "Click my link for free tokens!!!".to_string(),
         ),
     );
+    let posts = moderation_posts(&mut w, spam);
     let banned_at = signed_time(w.next_time_ms());
     w.finish();
     state.bans.0.push(AuthorizedUserBan::new(
@@ -457,7 +484,7 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
         .normalized(&params)
         .expect("the sample board normalizes");
     room.room_state.recent_messages.rebuild_actions_state();
-    let index = freetalk_index_core::fixtures::example_index_with(
+    let mut index = freetalk_index_core::fixtures::example_index_with(
         freetalk_index_core::fixtures::ExampleKeys {
             owner: owner_sk,
             admin: alice,
@@ -471,6 +498,7 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
             off_topic: pruned,
         },
     );
+    freetalk_index_core::fixtures::add_example_moderation(&mut index, &trent, &posts);
     (room, index)
 }
 

@@ -400,6 +400,61 @@ mod tests {
         assert_eq!(path, ["General chat", "Off-topic", "Retro computing"]);
     }
 
+    /// The sample board's moderation (phase 2) reaches the forum: every
+    /// action shows, and the ignored records change nothing.
+    #[test]
+    fn the_sample_board_shows_its_moderation() {
+        let (room, ex) = crate::sample_board::build_sample_board_and_index();
+        let ix = BoardIndex::new(room.owner_vk, ex.state.clone(), Source::Local);
+        let dom = VirtualDom::new(|| rsx! {});
+        let b = dom.in_scope(ScopeId::ROOT, || {
+            crate::components::forum::board_view(&room, Some(&ix))
+        });
+        let by_title = |t: &str| b.messages.iter().find(|m| m.title == t).cloned();
+        let thread = |t: &str| by_title(t).unwrap_or_else(|| panic!("{t} shows"));
+        let pinned = thread("Board rules (pinned)");
+        assert!(b.is_pinned(&pinned.id));
+        assert_eq!(
+            b.posts_in(pinned.parent.as_ref())[0].id,
+            pinned.id,
+            "a pinned thread heads its list"
+        );
+        let announced = thread("Read me first (announced)");
+        assert_eq!(b.announcements(), vec![announced]);
+        let closed = thread("Release schedule (closed)");
+        assert!(b.is_closed(&closed.id));
+        assert_eq!(b.replies_to(&closed.id).len(), 1, "the counted reply");
+        assert_eq!(b.moderation.late_replies.get(&closed.id), Some(&1));
+        assert!(!b.messages.iter().any(|m| m.text.starts_with("Backdated")));
+        assert!(!b.is_closed(&thread("Feedback wanted (reopened)").id));
+        let moving = thread("Moving day");
+        assert!(
+            moving.parent.is_some(),
+            "filed by one of the concurrent moves"
+        );
+        assert!(by_title("Duplicate: how do I build it?").is_some_and(|m| {
+            b.find(m.parent.as_ref().unwrap())
+                .is_some_and(|t| t.title == "Build tips (merged)")
+        }));
+        let split = thread("A tangent (split off)");
+        assert!(b
+            .find(split.parent.as_ref().unwrap())
+            .is_some_and(|c| c.is_category()));
+        thread("Reported, then restored");
+        assert!(by_title("Trashed thread").is_none());
+        assert!(b
+            .moderation
+            .removed
+            .iter()
+            .any(|r| r.trashed && r.message.title == "Trashed thread"));
+        thread("Still here (ignored records)");
+        thread("Outside the helpers' category");
+        assert_eq!(b.notices_in(None).len(), 1, "the purged spam's notice");
+        let v = b.moderation.view.as_ref().unwrap();
+        let ignored = v.verdicts.values().filter(|r| r.is_err()).count();
+        assert_eq!(ignored, 4, "{:?}", v.verdicts);
+    }
+
     #[test]
     fn the_owner_mirrors_the_sample_board_once_and_keeps_index_edits() {
         let (room, ex) = crate::sample_board::build_sample_board_and_index();

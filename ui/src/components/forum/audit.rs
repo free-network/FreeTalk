@@ -366,3 +366,58 @@ pub fn author_of(board: &BoardView, p: &MessageId) -> Option<MemberId> {
     })
 }
 
+#[cfg(all(test, debug_assertions))]
+mod tests {
+    use super::*;
+    use crate::board_index::Source;
+
+    /// The sample board's log: newest first, every moderation record with
+    /// its reason, the close's frontier, and the four ignored records with
+    /// why.
+    #[test]
+    fn the_sample_board_log_says_who_what_why_and_what_was_ignored() {
+        let (room, ex) = crate::sample_board::build_sample_board_and_index();
+        let ix = BoardIndex::new(room.owner_vk, ex.state.clone(), Source::Local);
+        let dom = VirtualDom::new(|| rsx! {});
+        let b = dom.in_scope(ScopeId::ROOT, || {
+            crate::components::forum::board_view(&room, Some(&ix))
+        });
+        let names: HashMap<[u8; 32], String> = [
+            (ex.owner.verifying_key().to_bytes(), "Owner".to_string()),
+            (ex.helper.verifying_key().to_bytes(), "Carol".to_string()),
+        ]
+        .into();
+        let rows = log_rows(&ix, &b, &names);
+        assert_eq!(rows.len(), ex.state.len());
+        let moderation: Vec<&LogRow> = rows.iter().filter(|r| r.moderation).collect();
+        assert!(moderation.iter().all(|r| r.reason.is_some()));
+        let close = moderation
+            .iter()
+            .find(|r| r.what.starts_with("Close \u{201C}Release schedule"))
+            .expect("the close");
+        assert_eq!(close.frontier.as_deref(), Some("2 replies counted"));
+        assert_eq!(close.reason.as_deref(), Some("Resolved: Answered"));
+        let ignored: Vec<&&LogRow> = moderation.iter().filter(|r| r.ignored.is_some()).collect();
+        assert_eq!(ignored.len(), 4);
+        let scope = ignored
+            .iter()
+            .find(|r| r.who == "Carol")
+            .expect("the helper's out-of-scope hide");
+        assert!(scope.ignored.as_ref().unwrap().contains("hide posts"));
+        assert!(
+            ignored
+                .iter()
+                .filter(|r| r.ignored.as_ref().unwrap().starts_with("Revoked"))
+                .count()
+                == 2
+        );
+        // Newest first: the last record written is the first row.
+        assert_eq!(rows[0].id, short(ex.state.topological().last().unwrap()));
+        // Revocations show their frontier.
+        assert!(
+            rows.iter()
+                .any(|r| !r.moderation
+                    && r.frontier.as_deref().is_some_and(|f| f.contains("revoked")))
+        );
+    }
+}

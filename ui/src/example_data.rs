@@ -1395,10 +1395,22 @@ fn add_forum_layout_content(room: &mut CreatedRoom) {
         ),
     );
     add_long_lists(&mut w, &[&owner_sk, &deputy_sk], &long);
+    // Threads for the example moderation (phase 2). The purged post's id
+    // names nothing in the room: its author's ban took it away.
+    let posts = crate::forum_fixture::add_moderation_threads(
+        &mut w,
+        [&owner_sk, &deputy_sk, &owner_sk, &deputy_sk],
+        &crate::forum_fixture::ModerationCategories {
+            announcements: announcements.clone(),
+            general: general.clone(),
+            sub: None,
+        },
+        river_core::room_state::message::MessageId(freenet_scaffold::util::FastHash(4_242)),
+    );
     w.finish();
 
     let fixed = freetalk_index_core::fixtures::ExampleKeys::fixed();
-    crate::board_index::example::register(
+    crate::board_index::example::register_with_moderation(
         freetalk_index_core::fixtures::ExampleKeys {
             owner: owner_sk,
             admin: deputy_sk,
@@ -1406,6 +1418,7 @@ fn add_forum_layout_content(room: &mut CreatedRoom) {
         },
         general,
         announcements,
+        &posts,
     );
 }
 
