@@ -70,6 +70,7 @@
           shellHook = ''
             echo "FreeTalk environment"
             echo "  cargo make test     - run contract/common/delegate tests"
+            echo "  cd ui && npm ci && npm run build:css  - once, before dx serve (builds ui/assets/styles.css)"
             echo "  dx serve            - start UI dev server (from ui/)"
             echo "Rust: $(rustc --version) | $(dx --version) | wasm-bindgen $(wasm-bindgen --version)"
           '';
