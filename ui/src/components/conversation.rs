@@ -2457,7 +2457,16 @@ pub fn Conversation() -> Element {
     let on_group_edit = use_callback(move |(msg_id, new_text): (MessageId, String)| {
         handle_edit_message(msg_id, new_text);
     });
+    // FreeTalk's "Latest events" renders this read-only, without a composer:
+    // Reply opens the forum's composer instead, and the header leaves out
+    // the room-list and members switches the forum layout has no panels for.
+    let read_only_history =
+        try_consume_context::<crate::components::forum::ReadOnlyHistory>().is_some();
     let on_group_reply = use_callback(move |ctx: ReplyContext| {
+        if read_only_history {
+            crate::components::forum::compose::open_compose(Some(ctx.message_id));
+            return;
+        }
         replying_to.set(Some(ctx));
         if let Some(window) = web_sys::window() {
             if let Some(doc) = window.document() {
@@ -2568,6 +2577,7 @@ pub fn Conversation() -> Element {
                                 // `gap-2` keep this switch-rooms button clear of the room-name
                                 // tap target so a touch user does not open the room-details
                                 // modal by mistake when reaching for the room list (#402).
+                                if !read_only_history {
                                 button {
                                     // `relative` anchors the unread badge overlay.
                                     class: "relative md:hidden flex-shrink-0 mr-1 p-2 rounded-lg text-text-muted hover:text-text hover:bg-surface transition-colors",
@@ -2592,6 +2602,7 @@ pub fn Conversation() -> Element {
                                     // (and DMs) are invisible on mobile while a room fills
                                     // the screen — surface them on the room-list button.
                                     CountBadge { count: panel_unread(), position: "top-0 right-0", testid: "hamburger-unread-badge" }
+                                }
                                 }
                                 // Description is a sibling of the title button, not a child:
                                 // `<a>` is interactive content and cannot be nested inside
@@ -2795,6 +2806,7 @@ pub fn Conversation() -> Element {
                                     // 768px and wider: show or hide the member panel, for
                                     // this session (`MEMBERS_PANEL_OPEN`, no localStorage):
                                     // the opposite of what is shown now, held at any width.
+                                    if !read_only_history {
                                     button {
                                         "data-testid": "members-panel-toggle",
                                         class: "hidden md:inline-flex items-center gap-1 h-8 px-2 rounded-lg text-text-muted hover:text-text hover:bg-surface aria-pressed:bg-surface aria-pressed:text-text transition-colors flex-shrink-0",
@@ -2837,6 +2849,7 @@ pub fn Conversation() -> Element {
                                         },
                                         {line_icon(PEOPLE_ICON_PATH, 19)}
                                         span { class: "text-[12.5px] font-bold tabular-nums", "{member_count}" }
+                                    }
                                     }
                                 }
                             }
