@@ -1547,11 +1547,21 @@ fn get_time_from_millis(ms: u64) -> river_core::SignedTime {
 // Test function to create the example data
 #[cfg(test)]
 mod tests {
+    /// `create_example_rooms` registers the example boards' board indexes
+    /// in one process-wide table (`board_index::set_local`), keyed by owner,
+    /// so two tests building the rooms at once could read each other's
+    /// index (its message ids differ by build time): they take turns.
+    fn example_lock() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// A fixture a `?room=` link opens must not also be one of the user's own
     /// rooms: the viewer closes itself for a room the user holds, so a seed
     /// collision (0x54 once did) makes the fixture unopenable.
     #[test]
     fn viewable_fixtures_are_not_in_the_example_room_list() {
+        let _shared = example_lock();
         let rooms = create_example_rooms();
         for (kind, vk, _) in viewable_fixtures() {
             assert!(
@@ -1854,6 +1864,7 @@ mod tests {
     /// pass while the browser shows nothing.
     #[test]
     fn every_example_room_shows_the_impersonation_warning() {
+        let _shared = example_lock();
         use crate::components::members::{
             deputy_badges_for_viewer, impersonation_checker_for_viewer,
             impersonation_warning_for_display, privilege_in_view,
@@ -1938,6 +1949,7 @@ mod tests {
     /// nests the categories.
     #[test]
     fn the_forum_layout_board_pages_groups_and_nests() {
+        let _shared = example_lock();
         use crate::components::forum::layout::{REPLIES_PER_PAGE, THREADS_PER_PAGE};
         use dioxus::prelude::*;
         let mut room = create_room_with_owner(
@@ -1987,6 +1999,7 @@ mod tests {
     /// all in a state that verifies.
     #[test]
     fn the_example_forum_board_shows_your_pending_thread_and_a_warning() {
+        let _shared = example_lock();
         use crate::components::forum::queue::Approval;
         let rooms = create_example_rooms();
         let room = rooms
@@ -2033,6 +2046,7 @@ mod tests {
     /// Phase 4: the example forum board shows the example polls, counted.
     #[test]
     fn the_example_forum_board_has_polls() {
+        let _shared = example_lock();
         let rooms = create_example_rooms();
         let room = rooms
             .map
@@ -2068,6 +2082,7 @@ mod tests {
 
     #[test]
     fn example_forum_room_has_categories_posts_and_a_thread() {
+        let _shared = example_lock();
         use river_core::room_state::content::DecodedContent;
         let rooms = create_example_rooms();
         let room = rooms
@@ -2136,6 +2151,7 @@ mod tests {
 
     #[test]
     fn test_create_example_rooms() {
+        let _shared = example_lock();
         let rooms = create_example_rooms();
         assert_eq!(rooms.map.len(), 3);
 
