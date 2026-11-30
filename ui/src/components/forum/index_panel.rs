@@ -138,6 +138,7 @@ pub fn panel_rows(ix: &BoardIndex, names: &HashMap<[u8; 32], String>) -> PanelRo
             format!("Retire {}", category_name(category))
         }
         IndexBody::FrontierPage { .. } => "Frontier page".to_string(),
+        IndexBody::Moderate { .. } => "Moderation record".to_string(),
     };
     let record = |id: &RecordId| ix.state.records().get(id);
     PanelRows {

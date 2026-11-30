@@ -141,3 +141,40 @@ fn a_category_layout_round_trips_and_leaves_out_empty_fields() {
     };
     assert_eq!(layout, None);
 }
+
+fn golden_moderation() -> IndexRecord {
+    use freetalk_index_core::{ModAction, ModReason, ReasonCode};
+    let owner = sk(1);
+    IndexRecord::sign(
+        &owner.verifying_key(),
+        [RecordId([7; 32])].into(),
+        IndexBody::Moderate {
+            action: ModAction::Close {
+                post: cat(9),
+                frontier: [cat(10), cat(11)].into(),
+            },
+            reason: ModReason::new(ReasonCode::Resolved, ""),
+        },
+        &owner,
+    )
+    .unwrap()
+}
+
+/// Phase 2's moderation record: appended as the last body variant, its
+/// reason text left out when empty. Pins its encoding and id; the records
+/// before it keep theirs (the vectors above were produced before it existed).
+#[test]
+fn moderation_record_golden_vector() {
+    let r = golden_moderation();
+    let bytes = r.encode();
+    assert_eq!(hex(&bytes), "a467706172656e74738158200707070707070707070707070707070707070707070707070707070707070707667369676e657258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c64626f6479a1684d6f646572617465a266616374696f6ea165436c6f7365a264706f7374096866726f6e74696572820a0b66726561736f6ea164636f6465685265736f6c766564697369676e61747572655840fc7f90e5538b9d0f1315a4c9617b51d2cfc5161adbde44196693bd3d3abd3949f1c042dff1b68f66b0e49d7b91a3e78644563de3e7c1c2c88825be4cc3899e05");
+    assert_eq!(
+        hex(&r.id().0),
+        "b2c60becc07a1fbcf4d328767c2c0f4c22a3679c20ae569f9864dbc0dd243a14"
+    );
+    assert!(
+        !bytes.windows(4).any(|w| w == b"text"),
+        "empty reason text left out"
+    );
+    assert_eq!(decode(&bytes), r);
+}

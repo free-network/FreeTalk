@@ -21,8 +21,8 @@ use serde::{Deserialize, Serialize};
 
 pub use materialize::{AuthorityView, CategoryView, GrantView, GroupView, Reason};
 pub use record::{
-    CategoryLayout, Frontier, GroupRole, IndexBody, IndexRecord, Key, Kind, Power, Principal,
-    RecordId,
+    CategoryLayout, Frontier, GroupRole, IndexBody, IndexRecord, Key, Kind, ModAction, ModReason,
+    Power, Principal, ReasonCode, RecordId, Subject,
 };
 pub use state::{IndexDelta, IndexState, IndexSummary, MAX_DELTA_RECORDS, MAX_RECORDS};
 

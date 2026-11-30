@@ -142,7 +142,7 @@ impl IndexState {
 
 /// Which removals count.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum Ctx {
+pub(crate) enum Ctx {
     /// Every effective removal.
     All,
     /// Effective removals in this record's causal past.
@@ -151,9 +151,9 @@ enum Ctx {
     Unrevoked,
 }
 
-struct Eval<'a> {
-    dag: Dag<'a>,
-    owner: Key,
+pub(crate) struct Eval<'a> {
+    pub(crate) dag: Dag<'a>,
+    pub(crate) owner: Key,
     admin_adds: BTreeMap<Key, Vec<usize>>,
     admin_removes: BTreeMap<Key, Vec<usize>>,
     group_creates: BTreeMap<RecordId, usize>,
@@ -170,7 +170,7 @@ struct Eval<'a> {
 }
 
 impl<'a> Eval<'a> {
-    fn new(state: &'a IndexState, owner: Key) -> Self {
+    pub(crate) fn new(state: &'a IndexState, owner: Key) -> Self {
         let dag = Dag::new(state.records());
         let mut e = Eval {
             owner,
@@ -231,7 +231,7 @@ impl<'a> Eval<'a> {
                     .entry(category.clone())
                     .or_default()
                     .push(i),
-                IndexBody::FrontierPage { .. } => {}
+                IndexBody::FrontierPage { .. } | IndexBody::Moderate { .. } => {}
             }
         }
         e.shape = (0..e.dag.len()).map(|i| e.check_shape(i)).collect();
@@ -382,7 +382,14 @@ impl<'a> Eval<'a> {
         })
     }
 
-    fn has_power(&self, k: &Key, power: Power, cats: &[&MessageId], x: usize, ctx: Ctx) -> bool {
+    pub(crate) fn has_power(
+        &self,
+        k: &Key,
+        power: Power,
+        cats: &[&MessageId],
+        x: usize,
+        ctx: Ctx,
+    ) -> bool {
         self.privileged(k, x, ctx)
             || self.grants.iter().any(|&g| {
                 let IndexBody::Grant {
@@ -429,6 +436,8 @@ impl<'a> Eval<'a> {
         let k = &r.signer;
         let ok = match &r.body {
             IndexBody::FrontierPage { .. } => true,
+            // Judged with the room's posts by `moderation.rs`, never here.
+            IndexBody::Moderate { .. } => true,
             _ if *k == self.owner => true,
             IndexBody::AdminAdd { .. } => false,
             IndexBody::AdminRemove { .. }
@@ -474,7 +483,7 @@ impl<'a> Eval<'a> {
             .all(|&m| !(self.dag.before(e, m) && self.valid(m, Ctx::All).is_ok()))
     }
 
-    fn view(self) -> AuthorityView {
+    pub(crate) fn view(&self) -> AuthorityView {
         let n = self.dag.len();
         // Removals first, in topological order: each is judged only by its
         // past, so every later question finds them memoized.
@@ -496,6 +505,11 @@ impl<'a> Eval<'a> {
         for &i in &self.dag.order {
             if !self.dag.complete[i] {
                 v.pending.insert(self.dag.ids[i]);
+                continue;
+            }
+            // Moderation has no authority of its own; its verdicts are
+            // `ModerationView::verdicts`.
+            if matches!(self.dag.recs[i].body, IndexBody::Moderate { .. }) {
                 continue;
             }
             match self.valid(i, Ctx::All) {

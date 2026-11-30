@@ -30,6 +30,10 @@ pub const MAX_NAME_BYTES: usize = 128;
 /// Bytes of a category's description; the other category strings take
 /// [`MAX_NAME_BYTES`].
 pub const MAX_DESCRIPTION_BYTES: usize = 2048;
+/// Bytes of a moderation reason's free text (phase 2).
+pub const MAX_REASON_BYTES: usize = 512;
+/// Bytes of a title a moderation record sets (retitle, split).
+pub const MAX_TITLE_BYTES: usize = 256;
 
 /// `blake3` of a record's canonical CBOR encoding (signature included).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -100,8 +104,9 @@ pub enum GroupRole {
     Member,
 }
 
-/// What a grant lets its principal do. Phase 0 enforces only
-/// `ManageCategories`; the rest are data for later phases. Variant names are
+/// What a grant lets its principal do. Phase 0 enforces `ManageCategories`,
+/// phase 2 the moderation powers (`EditPosts` to `ManageTrash`, see
+/// [`ModAction`]); the rest are data for later phases. Variant names are
 /// wire format: never rename one.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 pub enum Power {
@@ -208,6 +213,214 @@ pub enum IndexBody {
     },
     /// One page of a large frontier; carries no authority of its own.
     FrontierPage { entries: BTreeSet<RecordId> },
+    /// A moderation action on a room post (phase 2): pin, close, move, hide
+    /// and the rest, with its reason. Judged by `moderation.rs` against the
+    /// signer's powers for the post's category at this record's position;
+    /// an unauthorized one is held and ignored. Appended last: the earlier
+    /// variants encode as before.
+    Moderate {
+        action: ModAction,
+        reason: ModReason,
+    },
+}
+
+/// Why a moderator acted. Variant names are wire format: never rename one.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Serialize, Deserialize)]
+pub enum ReasonCode {
+    #[default]
+    Other,
+    Spam,
+    OffTopic,
+    Duplicate,
+    Abuse,
+    Illegal,
+    /// The question is answered, the matter settled.
+    Resolved,
+    /// Tidying up: filing, merging, splitting.
+    Housekeeping,
+}
+
+impl ReasonCode {
+    pub const ALL: [ReasonCode; 8] = [
+        ReasonCode::Other,
+        ReasonCode::Spam,
+        ReasonCode::OffTopic,
+        ReasonCode::Duplicate,
+        ReasonCode::Abuse,
+        ReasonCode::Illegal,
+        ReasonCode::Resolved,
+        ReasonCode::Housekeeping,
+    ];
+}
+
+/// The reason every moderation record carries: a code, and optional text
+/// (left out when empty).
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct ModReason {
+    pub code: ReasonCode,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+}
+
+impl ModReason {
+    pub fn new(code: ReasonCode, text: impl Into<String>) -> Self {
+        ModReason {
+            code,
+            text: text.into(),
+        }
+    }
+}
+
+/// What a moderation record does to a room post (`post`: a `MessageId` of
+/// the board's room). Records on the same subject (see [`ModAction::subjects`])
+/// supersede those in their causal past; concurrent ones resolve by the
+/// highest record id. Variant names are wire format.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum ModAction {
+    /// Pin a thread at the top of its category. `PinPosts`.
+    Pin {
+        post: MessageId,
+    },
+    Unpin {
+        post: MessageId,
+    },
+    /// Show a thread at the top of every list of the board. `PinPosts` for
+    /// the whole board.
+    Announce {
+        post: MessageId,
+    },
+    Unannounce {
+        post: MessageId,
+    },
+    /// Close a thread: only the replies in `frontier` (the ones the closer
+    /// held) still show, so a reply sent or backdated after the close does
+    /// not enter it. `ClosePosts`.
+    Close {
+        post: MessageId,
+        frontier: BTreeSet<MessageId>,
+    },
+    /// Supersedes a close. `ClosePosts`.
+    Reopen {
+        post: MessageId,
+    },
+    /// File a thread under `to` (`None`: the board root). `MovePosts` for
+    /// where it is and for `to`.
+    Move {
+        post: MessageId,
+        to: Option<MessageId>,
+    },
+    /// Make thread `post` (and its replies) a reply to thread `into`.
+    /// `MovePosts` for both threads' categories.
+    Merge {
+        post: MessageId,
+        into: MessageId,
+    },
+    /// Make reply `post` (and its replies) a thread of its own under `to`,
+    /// titled `title`. `MovePosts` for where it is and for `to`.
+    Split {
+        post: MessageId,
+        to: Option<MessageId>,
+        title: String,
+    },
+    /// Hide a post from readers; it stays in the room. `HidePosts`.
+    Hide {
+        post: MessageId,
+    },
+    /// Move a post to the board's trash. `ManageTrash`.
+    Trash {
+        post: MessageId,
+    },
+    /// Undo a hide (`HidePosts`) or a trash (`ManageTrash`), whichever it
+    /// supersedes.
+    Restore {
+        post: MessageId,
+    },
+    /// Give a thread a new title. `EditPosts`.
+    Retitle {
+        post: MessageId,
+        title: String,
+    },
+    /// A replacement notice for a purged post (its author banned through
+    /// River, so the room no longer holds it), shown under `category`.
+    /// Empty `text` withdraws it. `HidePosts` for `category`.
+    Notice {
+        post: MessageId,
+        category: Option<MessageId>,
+        text: String,
+    },
+}
+
+/// The kinds of state a moderation record sets on a post; records on the
+/// same (subject, post) supersede each other.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Subject {
+    Pin,
+    Announce,
+    Close,
+    /// Hide, trash, restore.
+    Visibility,
+    /// Move, merge, split.
+    Place,
+    /// Retitle, split.
+    Title,
+    Notice,
+}
+
+impl ModAction {
+    /// The post the action is about.
+    pub fn post(&self) -> &MessageId {
+        match self {
+            ModAction::Pin { post }
+            | ModAction::Unpin { post }
+            | ModAction::Announce { post }
+            | ModAction::Unannounce { post }
+            | ModAction::Close { post, .. }
+            | ModAction::Reopen { post }
+            | ModAction::Move { post, .. }
+            | ModAction::Merge { post, .. }
+            | ModAction::Split { post, .. }
+            | ModAction::Hide { post }
+            | ModAction::Trash { post }
+            | ModAction::Restore { post }
+            | ModAction::Retitle { post, .. }
+            | ModAction::Notice { post, .. } => post,
+        }
+    }
+
+    /// The subjects this action sets (a split sets the place and the title).
+    pub fn subjects(&self) -> &'static [Subject] {
+        match self {
+            ModAction::Pin { .. } | ModAction::Unpin { .. } => &[Subject::Pin],
+            ModAction::Announce { .. } | ModAction::Unannounce { .. } => &[Subject::Announce],
+            ModAction::Close { .. } | ModAction::Reopen { .. } => &[Subject::Close],
+            ModAction::Move { .. } | ModAction::Merge { .. } => &[Subject::Place],
+            ModAction::Split { .. } => &[Subject::Place, Subject::Title],
+            ModAction::Hide { .. } | ModAction::Trash { .. } | ModAction::Restore { .. } => {
+                &[Subject::Visibility]
+            }
+            ModAction::Retitle { .. } => &[Subject::Title],
+            ModAction::Notice { .. } => &[Subject::Notice],
+        }
+    }
+
+    fn check_limits(&self) -> Result<(), String> {
+        match self {
+            ModAction::Close { frontier, .. } if frontier.len() > MAX_FRONTIER_ENTRIES => {
+                Err("close frontier too large".into())
+            }
+            ModAction::Split { title, .. } | ModAction::Retitle { title, .. }
+                if title.len() > MAX_TITLE_BYTES || title.contains(['\n', '\r']) =>
+            {
+                Err(format!(
+                    "title longer than {MAX_TITLE_BYTES} bytes or on several lines"
+                ))
+            }
+            ModAction::Notice { text, .. } if text.len() > MAX_DESCRIPTION_BYTES => {
+                Err(format!("notice longer than {MAX_DESCRIPTION_BYTES} bytes"))
+            }
+            _ => Ok(()),
+        }
+    }
 }
 
 impl IndexBody {
@@ -228,6 +441,7 @@ impl IndexBody {
             IndexBody::Grant { .. } | IndexBody::GrantRevoke { .. } => Kind::Grant,
             IndexBody::Category { .. } => Kind::Category,
             IndexBody::FrontierPage { .. } => Kind::FrontierPage,
+            IndexBody::Moderate { .. } => Kind::Moderation,
         }
     }
 
@@ -331,6 +545,10 @@ impl IndexBody {
                     Ok(())
                 }
             }
+            IndexBody::Moderate { action, reason } => {
+                str_ok(&reason.text, MAX_REASON_BYTES, "reason")?;
+                action.check_limits()
+            }
         }
     }
 }
@@ -344,16 +562,18 @@ pub enum Kind {
     Grant,
     Category,
     FrontierPage,
+    Moderation,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] = [
+    pub const ALL: [Kind; 7] = [
         Kind::Admin,
         Kind::Group,
         Kind::GroupMembership,
         Kind::Grant,
         Kind::Category,
         Kind::FrontierPage,
+        Kind::Moderation,
     ];
 
     /// A record not signed by the owner is dropped when its causal past
@@ -368,6 +588,9 @@ impl Kind {
             Kind::Grant => 512,
             Kind::Category => 1024,
             Kind::FrontierPage => 256,
+            // Phase 2. The index is never pruned and holds at most 4096
+            // records (`MAX_RECORDS`), so moderation shares that bound.
+            Kind::Moderation => 2048,
         }
     }
 }
