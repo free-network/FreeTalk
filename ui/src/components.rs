@@ -126,6 +126,14 @@ mod volatile_value_binding_audit {
         r#"components/room_list/room_name_field.rs <input> "{room_name}""#,
         // The join composer: `oninput` writes every keystroke into `draft`.
         r#"components/viewed_room.rs <textarea> "{draft}""#,
+        // FreeTalk forum forms: each `oninput` writes the bound local signal.
+        r#"components/forum/category.rs <input> "{icon}""#,
+        r#"components/forum/category.rs <input> "{name}""#,
+        r#"components/forum/category.rs <textarea> "{description}""#,
+        r#"components/forum/compose.rs <input> "{title}""#,
+        r#"components/forum/compose.rs <textarea> "{text}""#,
+        r#"components/forum/message_card.rs <input> "{edit_title}""#,
+        r#"components/forum/message_card.rs <textarea> "{edit_text}""#,
     ];
 
     /// Read-only display controls, pinned exactly for the same reason: a bare
