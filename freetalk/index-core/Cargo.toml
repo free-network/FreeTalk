@@ -20,14 +20,16 @@ river-core = { path = "../../common", default-features = false }
 # Phase 3, client side only (the `seal` feature): sealing reports and epoch
 # keys. The contract never enables it, so its WASM does not carry them.
 aes-gcm = { workspace = true, optional = true }
+x25519-dalek = { workspace = true, optional = true }
 
 [features]
 default = []
 # Key epochs' crypto: wrap an epoch key to members with River's ECIES
 # (`river_core::ecies`, deterministic, no randomness), chain and seal with
-# AES-256-GCM under a nonce derived from the key and the plaintext. Used by
-# the UI and the tests; never by the contract.
-seal = ["dep:aes-gcm", "river-core/ecies", "river-core/ecies-client"]
+# AES-256-GCM under a nonce derived from the key and the plaintext, and seal
+# a report to an epoch's X25519 public key. Used by the UI and the tests;
+# never by the contract.
+seal = ["dep:aes-gcm", "dep:x25519-dalek", "river-core/ecies", "river-core/ecies-client"]
 
 [dev-dependencies]
 # The versions and features common/ already uses, so Cargo.lock gains no package.

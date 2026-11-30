@@ -913,6 +913,7 @@ pub fn add_example_epochs(ex: &mut ExampleIndex, outsider: &Key) -> ExampleEpoch
         IndexBody::KeyEpoch {
             scope,
             epoch: 0,
+            public: crate::record::Bytes(crate::seal::epoch_public(&stray).to_vec()),
             wraps: [(
                 Key(moderator.verifying_key()),
                 wrap(&stray, &Key(moderator.verifying_key())),
@@ -927,6 +928,7 @@ pub fn add_example_epochs(ex: &mut ExampleIndex, outsider: &Key) -> ExampleEpoch
         IndexBody::KeyEpoch {
             scope,
             epoch: 0,
+            public: crate::record::Bytes(crate::seal::epoch_public(&stray).to_vec()),
             wraps: [(*outsider, wrap(&stray, outsider))].into(),
             chain: Default::default(),
         },

@@ -10,6 +10,11 @@
 //!   plaintexts under one key give equal boxes, which reveals only that they
 //!   are equal; distinct plaintexts never share a nonce. No randomness, so
 //!   the example data is the same on every build.
+//! - **Seal to an epoch** (a report, by someone who does not hold the
+//!   epoch): X25519 to the epoch's public key, which derives from its key.
+//!   The ephemeral secret derives from the sender's signing key, the epoch
+//!   and the plaintext, so it is unpredictable to anyone but the sender and
+//!   never repeats for two plaintexts.
 //! - **Keyring**: what a key can open: the epochs wrapped to it, then
 //!   everything those chain back to. A key left out of an epoch cannot open
 //!   it nor anything after it, because epochs chain only backwards.
@@ -29,6 +34,47 @@ pub type EpochKey = [u8; 32];
 
 const NONCE_DOMAIN: &str = "freetalk-index/v1 seal nonce";
 const DERIVE_DOMAIN: &str = "freetalk-index/v1 epoch key";
+const X25519_DOMAIN: &str = "freetalk-index/v1 epoch x25519";
+const EPHEMERAL_DOMAIN: &str = "freetalk-index/v1 report ephemeral";
+const SHARED_DOMAIN: &str = "freetalk-index/v1 report key";
+
+fn epoch_secret(key: &EpochKey) -> x25519_dalek::StaticSecret {
+    x25519_dalek::StaticSecret::from(blake3::derive_key(X25519_DOMAIN, key))
+}
+
+/// The X25519 public key of the epoch whose key is `key`.
+pub fn epoch_public(key: &EpochKey) -> [u8; 32] {
+    x25519_dalek::PublicKey::from(&epoch_secret(key)).to_bytes()
+}
+
+fn report_key(shared: &[u8; 32], ephemeral: &[u8; 32], public: &[u8; 32]) -> EpochKey {
+    let mut h = blake3::Hasher::new_derive_key(SHARED_DOMAIN);
+    h.update(shared);
+    h.update(ephemeral);
+    h.update(public);
+    *h.finalize().as_bytes()
+}
+
+/// Seals `plaintext` to the epoch with public key `public`, by the holder
+/// of `sender`. Returns the ephemeral public key and the box.
+pub fn seal_to(public: &[u8; 32], sender: &SigningKey, plaintext: &[u8]) -> ([u8; 32], SealedBox) {
+    let mut h = blake3::Hasher::new_keyed(&sender.to_bytes());
+    h.update(EPHEMERAL_DOMAIN.as_bytes());
+    h.update(public);
+    h.update(plaintext);
+    let eph = x25519_dalek::StaticSecret::from(*h.finalize().as_bytes());
+    let eph_pub = x25519_dalek::PublicKey::from(&eph).to_bytes();
+    let shared = eph.diffie_hellman(&x25519_dalek::PublicKey::from(*public));
+    let key = report_key(shared.as_bytes(), &eph_pub, public);
+    (eph_pub, seal(&key, plaintext))
+}
+
+/// Opens what [`seal_to`] sealed to the epoch whose key is `key`.
+pub fn open_from(key: &EpochKey, ephemeral: &[u8; 32], sealed: &SealedBox) -> Option<Vec<u8>> {
+    let public = epoch_public(key);
+    let shared = epoch_secret(key).diffie_hellman(&x25519_dalek::PublicKey::from(*ephemeral));
+    open(&report_key(shared.as_bytes(), ephemeral, &public), sealed)
+}
 
 /// Wraps `key` to `member`.
 pub fn wrap(key: &EpochKey, member: &Key) -> WrappedKey {
@@ -112,6 +158,7 @@ pub fn next_epoch(
     IndexBody::KeyEpoch {
         scope,
         epoch: highest.map_or(0, |h| h + 1),
+        public: Bytes(epoch_public(key).to_vec()),
         wraps: members.iter().map(|m| (*m, wrap(key, m))).collect(),
         chain,
     }
@@ -133,27 +180,43 @@ impl Keyring {
             .values()
             .flat_map(|m| m.keys().copied())
             .collect();
-        let bodies: BTreeMap<
-            RecordId,
-            (&BTreeMap<Key, WrappedKey>, &BTreeMap<RecordId, SealedBox>),
-        > = state
+        type Body<'a> = (
+            &'a Bytes,
+            &'a BTreeMap<Key, WrappedKey>,
+            &'a BTreeMap<RecordId, SealedBox>,
+        );
+        let bodies: BTreeMap<RecordId, Body> = state
             .records()
             .iter()
             .filter(|(id, _)| effective.contains(id))
             .filter_map(|(id, r)| match &r.body {
-                IndexBody::KeyEpoch { wraps, chain, .. } => Some((*id, (wraps, chain))),
+                IndexBody::KeyEpoch {
+                    public,
+                    wraps,
+                    chain,
+                    ..
+                } => Some((*id, (public, wraps, chain))),
                 _ => None,
             })
             .collect();
+        // A key counts only if it matches its epoch's public key, so a
+        // mismatched record cannot make reports unreadable silently.
+        let fits = |id: &RecordId, k: &EpochKey| {
+            bodies
+                .get(id)
+                .is_some_and(|(p, _, _)| p.0.as_slice() == epoch_public(k))
+        };
         let mut keys: BTreeMap<RecordId, EpochKey> = BTreeMap::new();
-        for (id, (wraps, _)) in &bodies {
+        for (id, (_, wraps, _)) in &bodies {
             if let Some(k) = wraps.get(&me).and_then(|w| unwrap(w, sk)) {
-                keys.insert(*id, k);
+                if fits(id, &k) {
+                    keys.insert(*id, k);
+                }
             }
         }
         let mut todo: Vec<RecordId> = keys.keys().copied().collect();
         while let Some(id) = todo.pop() {
-            let Some((_, chain)) = bodies.get(&id) else {
+            let Some((_, _, chain)) = bodies.get(&id) else {
                 continue;
             };
             let k = keys[&id];
@@ -163,6 +226,9 @@ impl Keyring {
                 }
                 if let Some(bytes) = open(&k, sealed) {
                     if let Ok(pk) = <EpochKey>::try_from(bytes.as_slice()) {
+                        if !fits(prev, &pk) {
+                            continue;
+                        }
                         keys.insert(*prev, pk);
                         todo.push(*prev);
                     }

@@ -9,9 +9,11 @@ use std::collections::BTreeSet;
 
 use ed25519_dalek::SigningKey;
 use freetalk_index_core::fixtures::*;
-use freetalk_index_core::seal::{derive_epoch_key, next_epoch, open, seal, wrap, Keyring};
+use freetalk_index_core::seal::{
+    derive_epoch_key, epoch_public, next_epoch, open, open_from, seal, seal_to, wrap, Keyring,
+};
 use freetalk_index_core::{
-    CategoryLayout, EpochScope, Frontier, IndexBody, IndexRecord, IndexState, Key, MemberAction,
+    Bytes, CategoryLayout, EpochScope, Frontier, IndexBody, IndexRecord, IndexState, Key, MemberAction,
     ModAction, ModReason, Power, Principal, Reason, ReasonCode, RecordId, ReportAction,
 };
 use proptest::prelude::*;
@@ -122,6 +124,13 @@ fn an_epoch_reaches_the_moderators_and_a_removed_one_cannot_open_the_next() {
     assert_eq!(owners.get(&e0), Some(&k0), "the chain leads back");
     let new_report = seal(&k1, b"sealed after the rotation");
     assert_eq!(open(&k0, &new_report), None);
+    // A member who holds no epoch seals a report to the current one.
+    let public = v.epochs[&MODS][&e1].public;
+    let (eph, boxed) = seal_to(&public, &member, b"a report");
+    assert_eq!(open_from(&k1, &eph, &boxed).unwrap(), b"a report");
+    assert_eq!(open_from(&k0, &eph, &boxed), None, "nor by the old epoch");
+    let (eph2, _) = seal_to(&public, &member, b"another report");
+    assert_ne!(eph, eph2, "a fresh ephemeral per report");
     assert_eq!(
         open(owners.get(&e0).unwrap(), &old_report).unwrap(),
         b"sealed before the removal"
@@ -168,6 +177,7 @@ fn an_epoch_concurrent_with_a_removal_is_rotated_away() {
     let body = IndexBody::KeyEpoch {
         scope: MODS,
         epoch: 0,
+        public: Bytes(epoch_public(&k).to_vec()),
         wraps: [&owner, &admin, &moderator]
             .iter()
             .map(|s| (key(s), wrap(&k, &key(s))))
@@ -198,6 +208,7 @@ fn epoch_authority_and_basis() {
     let epoch = |wraps, epoch, chain| IndexBody::KeyEpoch {
         scope: MODS,
         epoch,
+        public: Bytes(epoch_public(&k).to_vec()),
         wraps,
         chain,
     };
@@ -245,6 +256,7 @@ fn epoch_authority_and_basis() {
         IndexBody::KeyEpoch {
             scope,
             epoch: 0,
+            public: Bytes(epoch_public(&gk).to_vec()),
             wraps: [(key(&member), wrap(&gk, &key(&member)))].into(),
             chain: Default::default(),
         },
@@ -254,6 +266,7 @@ fn epoch_authority_and_basis() {
         IndexBody::KeyEpoch {
             scope,
             epoch: 0,
+            public: Bytes(epoch_public(&gk).to_vec()),
             wraps: [(key(&moderator), wrap(&gk, &key(&moderator)))].into(),
             chain: Default::default(),
         },

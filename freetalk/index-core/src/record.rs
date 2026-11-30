@@ -348,8 +348,8 @@ pub enum IndexBody {
         action: ModAction,
         reason: ModReason,
     },
-    /// Phase 3: a fresh symmetric key for `scope`, wrapped to each of its
-    /// members at this record's position (memvault §6 key epochs). `chain`
+    /// Phase 3: a fresh key for `scope`, wrapped to each of its members at
+    /// this record's position (memvault §6 key epochs). `chain`
     /// holds earlier epochs' keys (by their record ids) sealed under this
     /// one, so a holder of this epoch can open everything sealed before
     /// it, and nobody left out of it can open anything after. The basis
@@ -359,6 +359,9 @@ pub enum IndexBody {
     KeyEpoch {
         scope: EpochScope,
         epoch: u32,
+        /// The epoch's X25519 public key (32 bytes, derived from its key),
+        /// so anyone can seal to the epoch (a report) without holding it.
+        public: Bytes,
         wraps: BTreeMap<Key, WrappedKey>,
         chain: BTreeMap<RecordId, SealedBox>,
     },
@@ -721,7 +724,15 @@ impl IndexBody {
                 str_ok(&reason.text, MAX_REASON_BYTES, "reason")?;
                 action.check_limits()
             }
-            IndexBody::KeyEpoch { wraps, chain, .. } => {
+            IndexBody::KeyEpoch {
+                public,
+                wraps,
+                chain,
+                ..
+            } => {
+                if public.0.len() != 32 {
+                    return Err("key epoch public key is not 32 bytes".into());
+                }
                 if wraps.is_empty() || wraps.len() > MAX_EPOCH_RECIPIENTS {
                     return Err("key epoch wrapped to no one or too many".into());
                 }

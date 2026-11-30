@@ -2572,6 +2572,7 @@ dependencies = [
  "proptest",
  "river-core",
  "serde",
+ "x25519-dalek",
 ]
 
 [[package]]

@@ -85,6 +85,8 @@ pub struct CategoryView {
 #[derive(Clone, PartialEq, Debug)]
 pub struct EpochView {
     pub epoch: u32,
+    /// Its X25519 public key: what a report is sealed to.
+    pub public: [u8; 32],
     pub signer: Key,
     /// The keys it is wrapped to.
     pub recipients: BTreeSet<Key>,
@@ -591,6 +593,7 @@ impl<'a> Eval<'a> {
             epoch,
             wraps,
             chain,
+            ..
         } = &self.dag.recs[i].body
         else {
             return Ok(());
@@ -856,6 +859,7 @@ impl<'a> Eval<'a> {
                 IndexBody::KeyEpoch {
                     scope,
                     epoch,
+                    public,
                     wraps,
                     chain,
                 } => {
@@ -863,6 +867,7 @@ impl<'a> Eval<'a> {
                         id,
                         EpochView {
                             epoch: *epoch,
+                            public: public.0.as_slice().try_into().unwrap_or([0; 32]),
                             signer: r.signer,
                             recipients: wraps.keys().copied().collect(),
                             chain: chain.keys().copied().collect(),
