@@ -42,6 +42,11 @@ use river_core::room_state::member::MemberId;
 use river_core::room_state::message::{MessageId, RoomMessageBody};
 use std::collections::HashMap;
 
+/// Provided by the "Latest events" route: River's conversation renders its
+/// history read-only, without the message composer.
+#[derive(Clone, Copy)]
+pub struct ReadOnlyHistory;
+
 /// Colors offered for categories.
 pub const COLOR_PRESETS: &[(&str, &str)] = &[
     ("#6366f1", "Indigo"),

@@ -71,7 +71,7 @@ Routes are hash routes (`ui/src/components/forum/routes.rs`):
 | `#/board/<id>/category/<id>` | A category |
 | `#/board/<id>/post/<id>` | A post and its replies |
 | `#/board/<id>/members` | Members |
-| `#/board/<id>/chat` | The room as River chat |
+| `#/board/<id>/events` | Latest events: the board's message history as River shows it, read-only |
 | `#/board/<id>/admin` | Board administration |
 
 ## Patchset workflow

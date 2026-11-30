@@ -62,7 +62,7 @@ pub fn TopBar() -> Element {
     let links = rsx! {
         Link { to: Route::Board { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "📝 Posts" }
         Link { to: Route::Members { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "👥 Members" }
-        Link { to: Route::Chat { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "💬 Chat" }
+        Link { to: Route::Events { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "🕑 Latest events" }
         if board.is_admin {
             Link { to: Route::Admin { board_id: board_id.clone() }, class: nav_link, onclick: move |_| menu_open.set(false), "⚙ Admin" }
             if !board.awaiting_sync {

@@ -31,8 +31,8 @@ pub enum Route {
         Post { board_id: String, post_id: String },
         #[route("/board/:board_id/members")]
         Members { board_id: String },
-        #[route("/board/:board_id/chat")]
-        Chat { board_id: String },
+        #[route("/board/:board_id/events")]
+        Events { board_id: String },
         #[route("/board/:board_id/admin")]
         Admin { board_id: String },
         #[route("/:..route")]
@@ -50,7 +50,7 @@ fn board_route_of(route: &Route) -> Option<&str> {
         | Route::Category { board_id, .. }
         | Route::Post { board_id, .. }
         | Route::Members { board_id }
-        | Route::Chat { board_id }
+        | Route::Events { board_id }
         | Route::Admin { board_id } => Some(board_id),
         _ => None,
     }
@@ -194,9 +194,10 @@ fn Members(board_id: String) -> Element {
     }
 }
 
-/// River's chat view of the same room.
+/// "Latest events": River's message history of the board, read-only.
 #[component]
-fn Chat(board_id: String) -> Element {
+fn Events(board_id: String) -> Element {
+    use_context_provider(|| super::ReadOnlyHistory);
     rsx! {
         BoardGuard { board_id,
             div { class: "flex-1 flex min-h-0",

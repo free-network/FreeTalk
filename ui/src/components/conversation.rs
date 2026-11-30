@@ -3354,7 +3354,10 @@ pub fn Conversation() -> Element {
                         }
                     });
 
+                // FreeTalk's "Latest events" view shows the history without a composer.
+                let read_only = try_consume_context::<crate::components::forum::ReadOnlyHistory>().is_some();
                 match current_room_data.as_ref() {
+                    _ if read_only => rsx! {},
                     Some(_) if initial_sync_error.is_some() => {
                         let report = initial_sync_error.unwrap();
                         rsx! {
