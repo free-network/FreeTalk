@@ -39,6 +39,8 @@ riverctl message reply  <room-owner-vk> <message-id> "Thread reply."
 riverctl message react  <room-owner-vk> <message-id> 👍
 riverctl message edit   <room-owner-vk> <message-id> "Fixed typo."
 riverctl message delete <room-owner-vk> <message-id>
+riverctl message send   <room-owner-vk> "Post body" --title "Post title"   # FreeTalk post
+riverctl message edit   <room-owner-vk> <message-id> "New body" --title "New title"
 ```
 
 ## Direct messages
@@ -344,10 +346,17 @@ Run `riverctl <group> --help` or `riverctl <group> <cmd> --help` for full flags.
 
 | `type` | Meaning | Fields |
 |--------|---------|--------|
-| `message` | A new message | `message_id`, `room`, `author`, `author_verifying_key`, `nickname`, `content`, `timestamp`, `edited`, `reply_to`, `reactions` |
-| `edit` | A previously-streamed message's content changed | same as `message` (with the new `content` and `edited: true`) |
+| `message` | A new message | `message_id`, `room`, `author`, `author_verifying_key`, `nickname`, `title`, `content`, `category`, `timestamp`, `edited`, `reply_to`, `reactions` |
+| `edit` | A previously-streamed message's content or title changed | same as `message` (with the new `content`/`title` and `edited: true`) |
 | `delete` | A previously-streamed message was deleted | `message_id`, `room`, `author`, `author_verifying_key`, `nickname`, `timestamp` (no `content`) |
 | `reaction` | A surfaced message's reactions changed | `message_id`, `room`, `author`, `author_verifying_key`, `nickname`, `timestamp`, `reactions` (emoji → count), `reactors` (emoji → member IDs) |
+
+`title` is a FreeTalk post's title (`null` when untitled). `category` is `null`
+except on a FreeTalk category, where it is `{name, description, icon, color,
+parent_id, authorized}` with the latest permitted edit applied; `authorized` is
+false when the author is neither the owner nor an owner deputy, and readers
+ignore such a category. `message list --format json` carries the same two
+fields.
 
 `author` is the sender's member ID and `author_verifying_key` their full key.
 Compare each only with its own kind from `riverctl identity whoami`

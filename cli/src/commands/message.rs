@@ -293,9 +293,9 @@ pub async fn execute(command: MessageCommands, api: ApiClient, format: OutputFor
                                 &secrets,
                             );
 
-                            // Check if message is edited
+                            // Check if message is edited (text, title or category)
                             let msg_id = msg.id();
-                            let edited = room_state.recent_messages.is_edited(&msg_id);
+                            let edited = crate::api::message_is_edited(&room_state, msg);
                             let edited_indicator = if edited { " (edited)" } else { "" };
 
                             // Check for reply context (shared with the monitor
@@ -329,11 +329,17 @@ pub async fn execute(command: MessageCommands, api: ApiClient, format: OutputFor
                                 })
                                 .unwrap_or_default();
 
+                            // FreeTalk post title, escaped like a nickname.
+                            let title_prefix = crate::api::title_prefix_display(
+                                crate::api::message_title(&room_state, msg, &secrets).as_deref(),
+                            );
+
                             println!(
-                                "[{} - {}]: {}{}{}{}",
+                                "[{} - {}]: {}{}{}{}{}",
                                 local_time.format("%H:%M:%S"),
                                 nickname,
                                 reply_prefix,
+                                title_prefix,
                                 content,
                                 edited_indicator,
                                 reactions_str
@@ -387,8 +393,8 @@ pub async fn execute(command: MessageCommands, api: ApiClient, format: OutputFor
                                 &secrets,
                             );
 
-                            // Check edited status
-                            let edited = room_state.recent_messages.is_edited(&msg_id);
+                            // Check edited status (text, title or category)
+                            let edited = crate::api::message_is_edited(&room_state, msg);
 
                             // Get reactions
                             let reactions: std::collections::HashMap<String, usize> = room_state
@@ -435,7 +441,12 @@ pub async fn execute(command: MessageCommands, api: ApiClient, format: OutputFor
                                 "author": author_str,
                                 "author_verifying_key": author_verifying_key(msg.message.author),
                                 "nickname": nickname,
+                                "title": crate::api::message_title(&room_state, msg, &secrets),
                                 "content": content,
+                                "category": crate::api::category_json(
+                                    crate::api::category_display(&room_state, msg, &secrets)
+                                        .as_ref(),
+                                ),
                                 "timestamp": datetime.to_rfc3339(),
                                 "edited": edited,
                                 "reply_to": reply_to,

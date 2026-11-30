@@ -1221,6 +1221,16 @@ fn raw_message_body_text(
     msg: &river_core::room_state::message::AuthorizedMessageV1,
     secrets: &HashMap<u32, [u8; 32]>,
 ) -> String {
+    // FreeTalk categories render as their (edited) label; checked first since
+    // a private category would otherwise fall through to the raw-plaintext
+    // fallback below.
+    if let Some(category) = category_display(room_state, msg, secrets) {
+        return if category.authorized {
+            category_label(&category.content)
+        } else {
+            UNAUTHORIZED_CATEGORY_TEXT.to_string()
+        };
+    }
     room_state
         .recent_messages
         .effective_text(msg)
@@ -1274,6 +1284,183 @@ fn decrypt_private_body_text(
     // Decrypted but not a known text-bearing content type: show the raw
     // plaintext rather than falling back to "<encrypted>" (matches the UI).
     Some(String::from_utf8_lossy(&plaintext).to_string())
+}
+
+/// Decode a message body to its content, decrypting a private body with
+/// `secrets`; mirrors the UI forum's `open_content`. `None` for a body whose
+/// secret is unavailable, that fails to decrypt/decode, or whose private
+/// content type carries no displayable content (actions, events).
+fn open_message_content(
+    content: &river_core::room_state::message::RoomMessageBody,
+    secrets: &HashMap<u32, [u8; 32]>,
+) -> Option<river_core::room_state::content::DecodedContent> {
+    use river_core::room_state::content::{
+        CategoryContentV1, DecodedContent, ReplyContentV1, TextContentV1, CONTENT_TYPE_CATEGORY,
+        CONTENT_TYPE_REPLY, CONTENT_TYPE_TEXT,
+    };
+    use river_core::room_state::message::RoomMessageBody;
+
+    match content {
+        RoomMessageBody::Public { .. } => content.decode_content(),
+        RoomMessageBody::Private {
+            content_type,
+            ciphertext,
+            nonce,
+            secret_version,
+            ..
+        } => {
+            let secret = secrets.get(secret_version)?;
+            let plaintext =
+                river_core::ecies::decrypt_with_symmetric_key(secret, ciphertext, nonce).ok()?;
+            match *content_type {
+                CONTENT_TYPE_TEXT => TextContentV1::decode(&plaintext)
+                    .ok()
+                    .map(DecodedContent::Text),
+                CONTENT_TYPE_REPLY => ReplyContentV1::decode(&plaintext)
+                    .ok()
+                    .map(DecodedContent::Reply),
+                CONTENT_TYPE_CATEGORY => CategoryContentV1::decode(&plaintext)
+                    .ok()
+                    .map(DecodedContent::Category),
+                _ => None,
+            }
+        }
+    }
+}
+
+/// FreeTalk: the title to show for a post or reply — its author's latest
+/// retitle, else the original title. `None` when untitled, when the message is
+/// not a post (a category's name is its label, not a title), or when a private
+/// body cannot be opened.
+pub(crate) fn message_title(
+    room_state: &ChatRoomStateV1,
+    msg: &river_core::room_state::message::AuthorizedMessageV1,
+    secrets: &HashMap<u32, [u8; 32]>,
+) -> Option<String> {
+    use river_core::room_state::content::DecodedContent;
+
+    let content = open_message_content(&msg.message.content, secrets)?;
+    if !matches!(content, DecodedContent::Text(_) | DecodedContent::Reply(_)) {
+        return None;
+    }
+    let title = room_state
+        .recent_messages
+        .edited_title(&msg.id())
+        .map(str::to_string)
+        .or_else(|| content.title().map(str::to_string))?;
+    (!title.is_empty()).then_some(title)
+}
+
+/// Terminal rendering of a post title, spliced before the body: quoted and
+/// escaped like a nickname (a title is author-controlled and must not forge a
+/// row). Empty for an untitled message.
+pub(crate) fn title_prefix_display(title: Option<&str>) -> String {
+    match title {
+        Some(title) => format!("[title: {}] ", crate::deputies::display_nickname(title)),
+        None => String::new(),
+    }
+}
+
+/// A FreeTalk category as readers see it.
+pub(crate) struct CategoryDisplay {
+    /// The category with its newest permitted edit applied (the parent never
+    /// changes).
+    pub content: river_core::room_state::content::CategoryContentV1,
+    /// Whether the author is the room owner or an owner deputy. Readers (the
+    /// UI included) ignore categories from anyone else.
+    pub authorized: bool,
+}
+
+/// Shown in place of a category posted by someone who may not create them.
+pub(crate) const UNAUTHORIZED_CATEGORY_TEXT: &str = "[category by a non-admin, ignored]";
+
+/// The owner's deputies: FreeTalk's board admins, who may create and edit
+/// categories alongside the owner.
+pub(crate) fn board_admins(
+    room_state: &ChatRoomStateV1,
+    owner: river_core::room_state::member::MemberId,
+) -> Vec<river_core::room_state::member::MemberId> {
+    room_state.member_info.deputies_of(owner).to_vec()
+}
+
+/// Decode `msg` as a FreeTalk category (decrypting a private one), applying
+/// the newest edit by its author, the owner or an admin. `None` for any other
+/// message or an unopenable body.
+pub(crate) fn category_display(
+    room_state: &ChatRoomStateV1,
+    msg: &river_core::room_state::message::AuthorizedMessageV1,
+    secrets: &HashMap<u32, [u8; 32]>,
+) -> Option<CategoryDisplay> {
+    use river_core::room_state::content::{CategoryContentV1, CONTENT_TYPE_CATEGORY};
+
+    if msg.message.content.content_type() != CONTENT_TYPE_CATEGORY {
+        return None;
+    }
+    let mut content = open_message_content(&msg.message.content, secrets)?
+        .as_category()?
+        .clone();
+    let owner = msg.message.room_owner;
+    let admins = board_admins(room_state, owner);
+    if let Some(edit) = room_state
+        .recent_messages
+        .edited_category(&msg.id(), &admins)
+    {
+        content = CategoryContentV1 {
+            name: edit.new_name.clone(),
+            description: edit.new_description.clone(),
+            icon: edit.new_icon.clone(),
+            color: edit.new_color.clone(),
+            parent_category_id: content.parent_category_id,
+        };
+    }
+    let author = msg.message.author;
+    Some(CategoryDisplay {
+        content,
+        authorized: author == owner || admins.contains(&author),
+    })
+}
+
+/// A category's one-line label, e.g. `📁 General` (the icon defaults to a
+/// folder), matching `DecodedContent::to_display_string`.
+pub(crate) fn category_label(
+    category: &river_core::room_state::content::CategoryContentV1,
+) -> String {
+    format!(
+        "{} {}",
+        category.icon.as_deref().unwrap_or("📁"),
+        category.name
+    )
+}
+
+/// JSON form of a category (`null` for anything else), for `message list`
+/// and `message stream`.
+pub(crate) fn category_json(category: Option<&CategoryDisplay>) -> serde_json::Value {
+    match category {
+        None => serde_json::Value::Null,
+        Some(c) => json!({
+            "name": c.content.name,
+            "description": c.content.description,
+            "icon": c.content.icon,
+            "color": c.content.color,
+            "parent_id": c.content.parent_category_id.as_ref().map(|id| id.0 .0.to_string()),
+            "authorized": c.authorized,
+        }),
+    }
+}
+
+/// Whether a message shows as edited: a text edit or (FreeTalk) a category
+/// edit by someone allowed to make it.
+pub(crate) fn message_is_edited(
+    room_state: &ChatRoomStateV1,
+    msg: &river_core::room_state::message::AuthorizedMessageV1,
+) -> bool {
+    let messages = &room_state.recent_messages;
+    let id = msg.id();
+    messages.is_edited(&id)
+        || (messages.actions_state.category_edits.contains_key(&id)
+            && messages
+                .edited_category(&id, &board_admins(room_state, msg.message.room_owner))
+                .is_some())
 }
 
 /// Resolve a mention token's member_id to its *current* public nickname, for
@@ -1999,9 +2186,11 @@ pub(crate) fn message_event_json(
             msg.message.author,
         ),
         "nickname": nickname,
+        "title": message_title(room_state, msg, secrets),
         "content": content,
+        "category": category_json(category_display(room_state, msg, secrets).as_ref()),
         "timestamp": datetime.to_rfc3339(),
-        "edited": room_state.recent_messages.is_edited(&msg_id),
+        "edited": message_is_edited(room_state, msg),
         "reply_to": reply_to,
         "reactions": reactions_map,
     })
@@ -5971,7 +6160,11 @@ impl ApiClient {
     ) -> Result<()> {
         for msg in room_state.recent_messages.display_messages() {
             let key = monitor_seen_key(msg);
-            let content = message_display_text_with_secrets(room_state, msg, secrets);
+            let mut content = message_display_text_with_secrets(room_state, msg, secrets);
+            // A retitle alone is an edit too (FreeTalk).
+            if let Some(title) = message_title(room_state, msg, secrets) {
+                content = format!("{title}\u{0}{content}");
+            }
             let is_edit = match classify_seen(seen, &key, &content) {
                 EmitKind::Unchanged => continue,
                 EmitKind::Edited => true,
@@ -6271,7 +6464,7 @@ impl ApiClient {
                 // the JSON path decrypt a private-room reply and unseal a nickname
                 // for values it never reads.
                 let msg_id = msg.id();
-                let edited = room_state.recent_messages.is_edited(&msg_id);
+                let edited = message_is_edited(room_state, msg);
                 let reactions = room_state.recent_messages.reactions(&msg_id);
                 let reply = reply_context_display_with_secrets(room_state, msg, secrets);
                 let author_str = msg.message.author.to_string();
@@ -6322,13 +6515,16 @@ impl ApiClient {
                 // name for this line (freenet/river#474).
                 let content_for_terminal =
                     message_display_text_for_terminal(room_state, msg, secrets);
+                let title_prefix =
+                    title_prefix_display(message_title(room_state, msg, secrets).as_deref());
 
                 format!(
-                    "{}[{} - {}]: {}{}{}{}",
+                    "{}[{} - {}]: {}{}{}{}{}",
                     edit_prefix,
                     local_time.format("%H:%M:%S"),
                     nickname,
                     reply_prefix,
+                    title_prefix,
                     content_for_terminal,
                     edited_indicator,
                     reactions_str
@@ -11741,9 +11937,14 @@ mod monitor_tests {
         for (label, event) in emitted_events(&state, &original, &owner_vk, &secrets) {
             let mut expected: Vec<&str> = common.to_vec();
             match label {
-                "message" | "edit" => {
-                    expected.extend(["content", "edited", "reply_to", "reactions"])
-                }
+                "message" | "edit" => expected.extend([
+                    "title",
+                    "content",
+                    "category",
+                    "edited",
+                    "reply_to",
+                    "reactions",
+                ]),
                 "reaction" => expected.extend(["reactions", "reactors"]),
                 "delete" => {}
                 other => panic!("unhandled event type {other}"),
@@ -15936,5 +16137,233 @@ mod provisional_ban_tests {
             BanSafety::default()
         )
         .is_ok());
+    }
+}
+
+#[cfg(test)]
+mod freetalk_display_tests {
+    //! FreeTalk post titles and categories in `message list` / `message stream`.
+    use super::*;
+    use river_core::room_state::content::{
+        ActionContentV1, CategoryContentV1, CategoryEditPayload, TextContentV1,
+        ACTION_CONTENT_VERSION, CATEGORY_CONTENT_VERSION, CONTENT_TYPE_ACTION,
+        CONTENT_TYPE_CATEGORY,
+    };
+    use river_core::room_state::message::{AuthorizedMessageV1, MessageV1, RoomMessageBody};
+    use std::time::{Duration, SystemTime};
+
+    fn owner_sk() -> SigningKey {
+        SigningKey::from_bytes(&[21u8; 32])
+    }
+
+    fn other_sk() -> SigningKey {
+        SigningKey::from_bytes(&[22u8; 32])
+    }
+
+    fn authored(sk: &SigningKey, secs: u64, content: RoomMessageBody) -> AuthorizedMessageV1 {
+        AuthorizedMessageV1::new(
+            MessageV1 {
+                room_owner: MemberId::from(&owner_sk().verifying_key()),
+                author: MemberId::from(&sk.verifying_key()),
+                content,
+                time: (SystemTime::UNIX_EPOCH + Duration::from_secs(1_000 + secs)).into(),
+            },
+            sk,
+        )
+    }
+
+    fn state_of(messages: Vec<AuthorizedMessageV1>) -> ChatRoomStateV1 {
+        let mut state = ChatRoomStateV1::default();
+        state.recent_messages.messages = messages;
+        state.recent_messages.rebuild_actions_state();
+        state
+    }
+
+    fn category() -> CategoryContentV1 {
+        CategoryContentV1::new("General".into(), Some("talk".into()), "#22c55e".into())
+    }
+
+    fn edit_to(name: &str) -> CategoryEditPayload {
+        CategoryEditPayload {
+            new_name: name.into(),
+            new_description: None,
+            new_icon: Some("💬".into()),
+            new_color: "#000000".into(),
+        }
+    }
+
+    #[test]
+    fn untitled_message_has_no_title() {
+        let msg = authored(&owner_sk(), 0, RoomMessageBody::public("hi".into()));
+        let state = state_of(vec![msg.clone()]);
+        assert_eq!(message_title(&state, &msg, &HashMap::new()), None);
+        assert_eq!(title_prefix_display(None), "");
+        assert_eq!(message_display_text(&state, &msg), "hi");
+    }
+
+    #[test]
+    fn titled_post_shows_title_and_keeps_body_as_content() {
+        let msg = authored(
+            &owner_sk(),
+            0,
+            RoomMessageBody::public_post("Topic".into(), "Body".into()),
+        );
+        let state = state_of(vec![msg.clone()]);
+        let title = message_title(&state, &msg, &HashMap::new());
+        assert_eq!(title.as_deref(), Some("Topic"));
+        assert_eq!(message_display_text(&state, &msg), "Body");
+        assert_eq!(
+            title_prefix_display(title.as_deref()),
+            "[title: \"Topic\"] "
+        );
+    }
+
+    /// A title is author-controlled: control characters must not reach the
+    /// terminal.
+    #[test]
+    fn title_prefix_escapes_control_characters() {
+        assert_eq!(
+            title_prefix_display(Some("a\n\u{202e}b")),
+            "[title: \"a\\n\\u{202e}b\"] "
+        );
+    }
+
+    #[test]
+    fn edited_title_wins() {
+        let post = authored(
+            &owner_sk(),
+            0,
+            RoomMessageBody::public_post("Old".into(), "Body".into()),
+        );
+        let edit = authored(
+            &owner_sk(),
+            1,
+            RoomMessageBody::public_raw(
+                CONTENT_TYPE_ACTION,
+                ACTION_CONTENT_VERSION,
+                ActionContentV1::edit_with_title(post.id(), "New".into(), "Body 2".into()).encode(),
+            ),
+        );
+        let state = state_of(vec![post.clone(), edit]);
+        assert_eq!(
+            message_title(&state, &post, &HashMap::new()).as_deref(),
+            Some("New")
+        );
+        assert_eq!(message_display_text(&state, &post), "Body 2");
+        assert!(message_is_edited(&state, &post));
+    }
+
+    #[test]
+    fn private_title_decrypts_only_with_secret() {
+        let secret = [7u8; 32];
+        let bytes = TextContentV1::with_title("Hidden".into(), "Body".into()).encode();
+        let (ciphertext, nonce) = river_core::ecies::encrypt_with_symmetric_key(&secret, &bytes);
+        let msg = authored(
+            &owner_sk(),
+            0,
+            RoomMessageBody::private_text(ciphertext, nonce, 0),
+        );
+        let state = state_of(vec![msg.clone()]);
+        let secrets = HashMap::from([(0u32, secret)]);
+        assert_eq!(
+            message_title(&state, &msg, &secrets).as_deref(),
+            Some("Hidden")
+        );
+        assert_eq!(
+            message_display_text_with_secrets(&state, &msg, &secrets),
+            "Body"
+        );
+        assert_eq!(message_title(&state, &msg, &HashMap::new()), None);
+    }
+
+    #[test]
+    fn owner_category_renders_as_label() {
+        let cat = authored(&owner_sk(), 0, RoomMessageBody::category(category()));
+        let state = state_of(vec![cat.clone()]);
+        assert_eq!(message_display_text(&state, &cat), "📁 General");
+        // A category's name is its label, not a post title.
+        assert_eq!(message_title(&state, &cat, &HashMap::new()), None);
+        let shown = category_display(&state, &cat, &HashMap::new()).unwrap();
+        assert!(shown.authorized);
+        let json = category_json(Some(&shown));
+        assert_eq!(json["name"], "General");
+        assert_eq!(json["description"], "talk");
+        assert_eq!(json["color"], "#22c55e");
+        assert!(json["parent_id"].is_null());
+        assert_eq!(json["authorized"], true);
+        assert!(category_json(None).is_null());
+    }
+
+    #[test]
+    fn category_from_non_admin_is_marked_ignored() {
+        let cat = authored(&other_sk(), 0, RoomMessageBody::category(category()));
+        let state = state_of(vec![cat.clone()]);
+        assert_eq!(
+            message_display_text(&state, &cat),
+            UNAUTHORIZED_CATEGORY_TEXT
+        );
+        assert!(
+            !category_display(&state, &cat, &HashMap::new())
+                .unwrap()
+                .authorized
+        );
+    }
+
+    #[test]
+    fn category_shows_permitted_edit_only() {
+        let parent = authored(&owner_sk(), 0, RoomMessageBody::category(category()));
+        let cat = authored(
+            &owner_sk(),
+            1,
+            RoomMessageBody::category(category().with_parent(Some(parent.id()))),
+        );
+        // An edit by a non-admin is ignored.
+        let foreign = authored(
+            &other_sk(),
+            2,
+            RoomMessageBody::edit_category(cat.id(), edit_to("Hijacked")),
+        );
+        let state = state_of(vec![parent.clone(), cat.clone(), foreign]);
+        assert_eq!(message_display_text(&state, &cat), "📁 General");
+        assert!(!message_is_edited(&state, &cat));
+
+        let own = authored(
+            &owner_sk(),
+            3,
+            RoomMessageBody::edit_category(cat.id(), edit_to("Chat")),
+        );
+        let mut messages = state.recent_messages.messages.clone();
+        messages.push(own);
+        let state = state_of(messages);
+        assert_eq!(message_display_text(&state, &cat), "💬 Chat");
+        assert!(message_is_edited(&state, &cat));
+        // The parent survives the edit.
+        let json = category_json(category_display(&state, &cat, &HashMap::new()).as_ref());
+        assert_eq!(json["parent_id"], parent.id().0 .0.to_string());
+    }
+
+    #[test]
+    fn private_category_decrypts_with_secret() {
+        let secret = [9u8; 32];
+        let (ciphertext, nonce) =
+            river_core::ecies::encrypt_with_symmetric_key(&secret, &category().encode());
+        let cat = authored(
+            &owner_sk(),
+            0,
+            RoomMessageBody::private(
+                CONTENT_TYPE_CATEGORY,
+                CATEGORY_CONTENT_VERSION,
+                ciphertext,
+                nonce,
+                0,
+            ),
+        );
+        let state = state_of(vec![cat.clone()]);
+        let secrets = HashMap::from([(0u32, secret)]);
+        assert_eq!(
+            message_display_text_with_secrets(&state, &cat, &secrets),
+            "📁 General"
+        );
+        assert_eq!(message_display_text(&state, &cat), "<encrypted>");
     }
 }
