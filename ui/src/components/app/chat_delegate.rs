@@ -9042,7 +9042,9 @@ async fn do_save_rooms_to_delegate(force_flush: bool) -> Result<(), String> {
         // A local-only board (debug builds' sample board) is never persisted:
         // not its slot, not a tombstone, not its place in the meta
         // (`crate::local_only`).
-        rooms.map.retain(|vk, _| !crate::local_only::is_local_only(vk));
+        rooms
+            .map
+            .retain(|vk, _| !crate::local_only::is_local_only(vk));
         rooms
             .removed_rooms
             .retain(|vk| !crate::local_only::is_local_only(vk));
