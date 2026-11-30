@@ -41,6 +41,8 @@ riverctl message edit   <room-owner-vk> <message-id> "Fixed typo."
 riverctl message delete <room-owner-vk> <message-id>
 riverctl message send   <room-owner-vk> "Post body" --title "Post title"   # FreeTalk post
 riverctl message edit   <room-owner-vk> <message-id> "New body" --title "New title"
+riverctl category create <room-owner-vk> "General" --icon 💬 --description "Anything goes"
+riverctl category create <room-owner-vk> "Help" --parent <category-message-id>
 ```
 
 ## Direct messages
@@ -333,6 +335,7 @@ A public room can let newcomers in by proof of work instead of an invitation.
 | `room`     | `create`, `list`, `join`, `leave`, `republish`, `config`                |
 | `message`  | `send`, `list`, `stream`, `edit`, `delete`, `react`, `unreact`, `reply` |
 | `member`   | `list`, `set-nickname`, `ban`, `deputize`, `revoke-deputy`, `deputies`, `deputized-by` |
+| `category` | `create` (FreeTalk forum categories; owner or owner deputy only)       |
 | `invite`   | `create`, `accept`                                                      |
 | `dm`       | `send`, `list`, `invite`, `purge`, `accept`                             |
 | `identity` | `whoami`, `export`, `import`                                            |

@@ -1,3 +1,4 @@
+pub mod category;
 pub mod debug;
 pub mod dm;
 pub mod identity;

@@ -5490,6 +5490,79 @@ impl ApiClient {
         self.send_delta(room_owner_key, delta).await
     }
 
+    /// Create a FreeTalk category (owner or owner deputy only). The category
+    /// is sealed in a private room like any post. Returns the new category's
+    /// message ID, which posts and subcategories name as their parent.
+    pub async fn create_category(
+        &self,
+        room_owner_key: &VerifyingKey,
+        category: river_core::room_state::content::CategoryContentV1,
+    ) -> Result<river_core::room_state::message::MessageId> {
+        info!(
+            "Creating category in room owned by: {}",
+            bs58::encode(room_owner_key.as_bytes()).into_string()
+        );
+
+        let room_data = self.storage.get_room(room_owner_key)?.ok_or_else(|| {
+            anyhow!("Room not found. You must be a member of the room to create categories.")
+        })?;
+        let (signing_key, _, _contract_key_str) = room_data;
+
+        // Fresh state: admin status and the parent must be checked against
+        // what the network holds now.
+        let mut room_state = self.get_room(room_owner_key, false).await?;
+        refuse_banned_sender(&room_state, room_owner_key, &signing_key.verifying_key())?;
+        crate::commands::category::check_category_create(
+            &room_state,
+            room_owner_key,
+            author_member_id(&signing_key),
+            &category,
+        )
+        .map_err(|e| anyhow!(e))?;
+
+        let invitation_secrets = self.storage.get_invitation_secrets(room_owner_key)?;
+        let content = crate::private_room::build_category_body(
+            &room_state,
+            &signing_key,
+            &invitation_secrets,
+            &category,
+        )
+        .map_err(|e| anyhow!(e))?;
+
+        let message = river_core::room_state::message::MessageV1 {
+            room_owner: MemberId::from(*room_owner_key),
+            author: author_member_id(&signing_key),
+            content,
+            time: crate::signed_time::now().into(),
+        };
+        let auth_message =
+            river_core::room_state::message::AuthorizedMessageV1::new(message, &signing_key);
+        let category_id = auth_message.id();
+
+        let (members_delta, member_info_delta) =
+            self.build_rejoin_delta(&room_state, room_owner_key, &signing_key);
+        let delta = ChatRoomStateV1Delta {
+            recent_messages: Some(vec![auth_message]),
+            members: members_delta,
+            member_info: member_info_delta,
+            ..Default::default()
+        };
+
+        // Apply locally first: the contract runs the same apply, so a message
+        // dropped here would be dropped on the network too.
+        let params = ChatRoomParametersV1 {
+            owner: *room_owner_key,
+        };
+        room_state
+            .apply_delta(&room_state.clone(), &params, &Some(delta.clone()))
+            .map_err(|e| anyhow!("Failed to apply category delta: {:?}", e))?;
+        refuse_if_dropped(&room_state, &category_id)?;
+
+        self.storage.update_room_state(room_owner_key, room_state)?;
+        self.send_delta(room_owner_key, delta).await?;
+        Ok(category_id)
+    }
+
     /// Delete a message you sent
     pub async fn delete_message(
         &self,

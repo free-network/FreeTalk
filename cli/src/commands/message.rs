@@ -615,7 +615,7 @@ pub async fn execute(command: MessageCommands, api: ApiClient, format: OutputFor
 }
 
 /// Helper to parse room ID from base58-encoded string
-fn parse_room_id(room_id: &str) -> Result<VerifyingKey> {
+pub(crate) fn parse_room_id(room_id: &str) -> Result<VerifyingKey> {
     let room_owner_key_bytes = bs58::decode(room_id)
         .into_vec()
         .map_err(|e| anyhow::anyhow!("Invalid room ID: {}", e))?;
@@ -632,7 +632,7 @@ fn parse_room_id(room_id: &str) -> Result<VerifyingKey> {
 }
 
 /// Helper to parse message ID from string (i64 hash value)
-fn parse_message_id(message_id: &str) -> Result<MessageId> {
+pub(crate) fn parse_message_id(message_id: &str) -> Result<MessageId> {
     let hash_value: i64 = message_id
         .parse()
         .map_err(|e| anyhow::anyhow!("Invalid message ID (expected integer): {}", e))?;

@@ -10,7 +10,7 @@ use tracing_subscriber::EnvFilter;
 
 use riverctl::{
     api,
-    commands::{debug, dm, identity, invite, member, message, room},
+    commands::{category, debug, dm, identity, invite, member, message, room},
     config, output,
 };
 
@@ -93,6 +93,11 @@ enum Commands {
     Message {
         #[command(subcommand)]
         command: message::MessageCommands,
+    },
+    /// Forum category commands (FreeTalk)
+    Category {
+        #[command(subcommand)]
+        command: category::CategoryCommands,
     },
     /// Member management commands
     Member {
@@ -200,6 +205,9 @@ async fn run() -> Result<()> {
             Commands::Room { command } => room::execute(command, api_client, cli.format).await?,
             Commands::Message { command } => {
                 message::execute(command, api_client, cli.format).await?
+            }
+            Commands::Category { command } => {
+                category::execute(command, api_client, cli.format).await?
             }
             Commands::Member { command } => {
                 member::execute(command, api_client, cli.format).await?
