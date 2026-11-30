@@ -299,6 +299,9 @@ pub fn all_items() -> Vec<Item> {
         let Some(room) = rooms.map.get(&key) else {
             continue;
         };
+        if crate::category_rooms::is_category_room(room) {
+            continue;
+        }
         let mode = rooms.notification_mode(&key);
         if mode == NotificationMode::Muted {
             continue;
@@ -447,6 +450,9 @@ pub fn NotificationsView() -> Element {
                 .into_iter()
                 .filter_map(|k| {
                     let room = rooms.map.get(&k)?;
+                    if crate::category_rooms::is_category_room(room) {
+                        return None;
+                    }
                     let id = bs58::encode(k.as_bytes()).into_string();
                     let followed = match subs.boards.get(&id) {
                         Some(set) => {

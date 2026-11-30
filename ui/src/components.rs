@@ -165,6 +165,10 @@ mod volatile_value_binding_audit {
         r#"components/forum/reports.rs <select> "{warn_code():?}""#,
         r#"components/forum/reports.rs <select> "{warn_member}""#,
         r#"components/forum/reports.rs <textarea> "{text}""#,
+        // Phase 5: restricted categories' group members and the category
+        // to restrict; each `oninput` sets its own signal.
+        r#"components/forum/restricted_admin.rs <select> "{add}""#,
+        r#"components/forum/restricted_admin.rs <select> "{choose}""#,
         r#"components/forum/roles.rs <input> "{new_name}""#,
         r#"components/forum/roles.rs <select> "{add_member}""#,
         r#"components/forum/roles.rs <select> "{grant_category}""#,

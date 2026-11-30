@@ -304,11 +304,25 @@ fn boards() -> Vec<(VerifyingKey, String, BoardView)> {
         .into_iter()
         .filter_map(|k| {
             let room = rooms.map.get(&k)?;
+            if crate::category_rooms::is_category_room(room) {
+                return None;
+            }
             let index = crate::board_index::index_for(&k);
+            // Phase 5: with the restricted categories this client reads.
+            let extra: Vec<&crate::room_data::RoomData> = index
+                .as_ref()
+                .map(|ix| {
+                    ix.view
+                        .category_rooms
+                        .values()
+                        .filter_map(|c| rooms.map.get(&c.room_owner.0))
+                        .collect()
+                })
+                .unwrap_or_default();
             Some((
                 k,
                 room.display_name(),
-                super::board_view(room, index.as_deref()),
+                super::board_view_merged(room, index.as_deref(), &extra),
             ))
         })
         .collect()

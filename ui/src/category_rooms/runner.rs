@@ -161,12 +161,15 @@ pub fn run_now(board: VerifyingKey) {
 }
 
 /// The board owner makes `category` restricted: two groups (access, with
-/// `members`; moderators, empty), the category's room, then the
-/// `CategoryRoom` record. Must be the board owner on this device.
+/// `members`; moderators, empty) named after `group_label` (the index is
+/// public: a private board's caller passes no category name), the
+/// category's room named `name`, then the `CategoryRoom` record. Must be
+/// the board owner on this device.
 pub fn make_restricted(
     board: VerifyingKey,
     category: MessageId,
     name: String,
+    group_label: String,
     members: Vec<Key>,
 ) -> Result<(), String> {
     let (sk, nickname) = {
@@ -201,7 +204,7 @@ pub fn make_restricted(
     let access = crate::board_index::write_now(
         &board,
         IndexBody::GroupCreate {
-            name: format!("{name}: access"),
+            name: format!("{group_label}: access"),
             owners: Default::default(),
             members: members.into_iter().map(Principal::Key).collect(),
         },
@@ -210,7 +213,7 @@ pub fn make_restricted(
     let moderators = crate::board_index::write_now(
         &board,
         IndexBody::GroupCreate {
-            name: format!("{name}: moderators"),
+            name: format!("{group_label}: moderators"),
             owners: Default::default(),
             members: Default::default(),
         },

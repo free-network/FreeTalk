@@ -75,6 +75,8 @@ pub fn board_entries() -> (Vec<BoardEntry>, Option<String>) {
             .ordered_room_keys()
             .into_iter()
             .filter_map(|k| rooms.map.get(&k).map(|r| (k, r)))
+            // Phase 5: a restricted category's room is part of its board.
+            .filter(|(_, r)| !crate::category_rooms::is_category_room(r))
             .map(|(k, r)| {
                 let sync_error = initial_sync_error(r, &k);
                 let mode = rooms.notification_mode(&k);

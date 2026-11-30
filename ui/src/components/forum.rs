@@ -42,6 +42,7 @@ pub mod quote;
 pub mod render;
 pub mod reports;
 pub mod repost;
+pub mod restricted_admin;
 pub mod roles;
 pub mod room_records;
 pub mod routes;
