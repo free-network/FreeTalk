@@ -655,6 +655,11 @@ impl SyncInfo {
         let mut timed_out: Vec<VerifyingKey> = Vec::new();
 
         for (key, room_data) in rooms.map.iter() {
+            // A local-only board (debug builds' sample board) is never
+            // PUT, fetched or subscribed (`crate::local_only`).
+            if crate::local_only::is_local_only(key) {
+                continue;
+            }
             // Register new rooms automatically
             if !self.map.contains_key(key) {
                 self.register_new_room(*key);
@@ -747,6 +752,10 @@ impl SyncInfo {
         );
 
         for (key, room_data) in rooms.map.iter() {
+            // A local-only board's changes stay local (`crate::local_only`).
+            if crate::local_only::is_local_only(key) {
+                continue;
+            }
             if self.room_needs_update(key, &room_data.room_state) {
                 info!(
                     "Room {:?} needs update - state has changed",

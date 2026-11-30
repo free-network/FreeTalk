@@ -1789,7 +1789,14 @@ impl RoomSynchronizer {
         }
 
         // Collect all room owner keys that we're currently tracking
-        let room_owners: Vec<VerifyingKey> = ROOMS.read().map.keys().copied().collect();
+        // A local-only board is never fetched (`crate::local_only`).
+        let room_owners: Vec<VerifyingKey> = ROOMS
+            .read()
+            .map
+            .keys()
+            .filter(|vk| !crate::local_only::is_local_only(vk))
+            .copied()
+            .collect();
 
         if room_owners.is_empty() {
             info!("No rooms to refresh");

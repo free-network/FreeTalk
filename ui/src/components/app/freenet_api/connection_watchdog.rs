@@ -426,13 +426,21 @@ async fn send_liveness_probe() -> bool {
     // Prefer the room the user is viewing (so the resync targets the very room
     // whose updates may be stalling); fall back to any known room.
     let owner_vk = {
-        let current = CURRENT_ROOM.try_read().ok().and_then(|c| c.owner_key);
+        // Never a local-only board (`crate::local_only`): it is not on the
+        // network, so probing it would only ask for a seed PUT.
+        let current = CURRENT_ROOM
+            .try_read()
+            .ok()
+            .and_then(|c| c.owner_key)
+            .filter(|vk| !crate::local_only::is_local_only(vk));
         match current {
             Some(vk) => Some(vk),
-            None => ROOMS
-                .try_read()
-                .ok()
-                .and_then(|r| r.map.keys().next().copied()),
+            None => ROOMS.try_read().ok().and_then(|r| {
+                r.map
+                    .keys()
+                    .find(|vk| !crate::local_only::is_local_only(vk))
+                    .copied()
+            }),
         }
     };
     let Some(owner_vk) = owner_vk else {

@@ -9039,6 +9039,25 @@ async fn do_save_rooms_to_delegate(force_flush: bool) -> Result<(), String> {
     let (rooms, meta) = {
         let mut rooms = ROOMS.read().clone();
         rooms.current_room_key = CURRENT_ROOM.read().owner_key;
+        // A local-only board (debug builds' sample board) is never persisted:
+        // not its slot, not a tombstone, not its place in the meta
+        // (`crate::local_only`).
+        rooms.map.retain(|vk, _| !crate::local_only::is_local_only(vk));
+        rooms
+            .removed_rooms
+            .retain(|vk| !crate::local_only::is_local_only(vk));
+        rooms
+            .room_order
+            .retain(|vk| !crate::local_only::is_local_only(vk));
+        rooms
+            .notification_modes
+            .retain(|vk, _| !crate::local_only::is_local_only(vk));
+        if rooms
+            .current_room_key
+            .is_some_and(|vk| crate::local_only::is_local_only(&vk))
+        {
+            rooms.current_room_key = None;
+        }
         let mut meta = rooms.to_meta();
         // Persist which legacy generation supplied each migrated identity, so
         // a newer generation answering on a later load still outranks it

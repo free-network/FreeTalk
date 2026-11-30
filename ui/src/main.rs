@@ -17,6 +17,7 @@ mod fonts;
 mod forum_fixture;
 mod invite_qr;
 mod invites;
+mod local_only;
 mod nickname;
 #[allow(dead_code)]
 mod pending_invites;
