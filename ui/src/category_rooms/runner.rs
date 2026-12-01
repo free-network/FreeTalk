@@ -26,6 +26,7 @@ use super::reconcile::{self, Blocked, SyncAction};
 use crate::components::app::ROOMS;
 
 /// How often a connected client runs the job.
+#[cfg_attr(feature = "no-sync", allow(dead_code))]
 pub const TICK_MS: u64 = 15_000;
 
 /// The job's state for one category room, as the admin view shows it.

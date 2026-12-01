@@ -16,8 +16,6 @@
 //! The example forum board (you are a member): "Moderators' lounge", whose
 //! access group you are not in, so it shows its name only.
 
-use std::collections::BTreeSet;
-
 use ed25519_dalek::SigningKey;
 use freetalk_index_core::fixtures::{
     add_example_category_rooms, ExampleCategoryRooms, ExampleCategoryRoomsInput, ExampleIndex,
@@ -250,6 +248,7 @@ pub fn sample_rooms(
 #[cfg(feature = "example-data")]
 pub fn add_to_example_board(ix: &mut ExampleIndex, me: Key) -> (MessageId, MessageId) {
     use freenet_scaffold::util::FastHash;
+    use std::collections::BTreeSet;
     let lounge = MessageId(FastHash(4_401));
     let vault = MessageId(FastHash(4_402));
     let owner = ix.owner.clone();
