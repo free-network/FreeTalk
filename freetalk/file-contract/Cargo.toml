@@ -1,0 +1,25 @@
+[package]
+name = "freetalk-file-contract"
+version = "0.1.0"
+edition.workspace = true
+description = "FreeTalk file contract (an image: a content-addressed genesis plus chunks)"
+license = "LGPL-3.0-only"
+publish = false
+
+[dependencies]
+ciborium.workspace = true
+freenet-stdlib.workspace = true
+freetalk-file-core = { path = "../file-core" }
+# NOTE: like contracts/room-contract, no `rand`/`getrandom`: contracts are pure
+# and wasmtime has no getrandom backend (freenet/river#241).
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["freenet-main-contract"]
+contract = ["freenet-stdlib/contract"]
+freenet-main-contract = []
+
+[dev-dependencies]
+freetalk-file-core = { path = "../file-core", features = ["client"] }

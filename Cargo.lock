@@ -2597,6 +2597,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "freetalk-file-contract"
+version = "0.1.0"
+dependencies = [
+ "ciborium",
+ "freenet-stdlib 0.12.2",
+ "freetalk-file-core",
+]
+
+[[package]]
 name = "freetalk-file-core"
 version = "0.1.0"
 dependencies = [

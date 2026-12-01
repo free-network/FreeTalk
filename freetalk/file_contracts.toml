@@ -1,0 +1,27 @@
+# FreeTalk files (phase 7 images): legacy contract generations.
+#
+# The analogue of freetalk/archive_contracts.toml for the file contract
+# (freetalk/file-contract). A file lives at
+# ContractKey::from_params_and_code(FileParamsV1, file contract WASM), so
+# every change to the committed WASM (ui/public/contracts/
+# freetalk_file_contract.wasm) moves every file to a new key. This file
+# records the BLAKE3 code hash of every PREVIOUS generation; clients
+# (freetalk/client/src/protocol.rs) derive the old keys from it and, when a
+# file is not found at the current key, GET them newest first and copy the
+# file forward. A file authorizes itself by its hash, so any client may do
+# this (.claude/rules/contract-upgrade.md).
+#
+# The CURRENT generation is not listed: it is the bundled WASM. The first
+# generation (phase 7) has no predecessors, so this list starts empty.
+#
+# Fields per [[entry]], oldest first:
+#   version     = "F<n>"
+#   protocol    = the FileParamsV1::protocol that WASM served
+#   description = what changed after it
+#   date        = YYYY-MM-DD
+#   code_hash   = BLAKE3 of the WASM bytes, hex (what `b3sum` prints)
+#
+# Add an entry with scripts/freetalk-add-file-migration.sh BEFORE the
+# rebuild (scripts/freetalk-sync-wasm.sh, run by scripts/sync-wasm.sh) in the
+# generated WASM commit (freetalk-rebase skill). Never remove one.
+#
