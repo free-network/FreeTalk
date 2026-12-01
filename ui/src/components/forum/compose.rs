@@ -175,6 +175,9 @@ pub fn ComposeModal() -> Element {
     let mut close = move || {
         error.set(None);
         crate::util::defer(|| *COMPOSE.write() = None);
+        // Phase 7: uploads handed to sync leave the queue with the
+        // composer (they keep syncing).
+        crate::files::upload::clear_started();
     };
     let mut send = {
         let target = target.clone();

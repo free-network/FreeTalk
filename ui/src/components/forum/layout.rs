@@ -298,7 +298,10 @@ pub fn ThreadRow(
     on_open: EventHandler<MessageId>,
 ) -> Element {
     let id = post.id.clone();
-    let line = excerpt(&post.text);
+    // Phase 7: file references leave the excerpt; the row counts them.
+    let (text, file_refs) = crate::files::refs_of(&post.text);
+    let images = file_refs.len();
+    let line = excerpt(&text);
     let title = if post.title.trim().is_empty() {
         line.clone()
     } else {
@@ -344,6 +347,11 @@ pub fn ThreadRow(
                     }
                     span { "data-testid": "forum-thread-title", class: "font-medium text-text truncate", "{title}" }
                     super::poll_view::PollBadge { board: board.clone(), id: id.clone() }
+                    if images > 0 {
+                        span { "data-testid": "post-image-count", class: "text-xs text-text-muted",
+                            if images == 1 { "🖼 1 image" } else { "🖼 {images} images" }
+                        }
+                    }
                     if board.reposts.contains_key(&id) {
                         span { "data-testid": "forum-thread-repost-badge", class: "text-xs text-text-muted", title: "Moved here by a moderator (a repost)", "↪ Repost" }
                     }

@@ -166,6 +166,15 @@ pub fn edit(id: u64, f: impl FnOnce(&mut UploadItem) + 'static) {
     });
 }
 
+/// Drops the items already handed to sync (the composer closed).
+pub fn clear_started() {
+    crate::util::defer(|| {
+        UPLOADS
+            .write()
+            .retain(|i| !matches!(i.stage, Stage::Uploading { .. }))
+    });
+}
+
 pub fn remove(id: u64) {
     crate::util::defer(move || UPLOADS.write().retain(|i| i.id != id));
 }
