@@ -222,6 +222,12 @@ pub fn create_example_rooms() -> Rooms {
         map.insert(room.owner_vk, room.room_data);
     }
 
+    // FreeTalk: two private boards with sealed moderation, one seen by a
+    // moderator and one by a member (forum::private_example).
+    if fixture_requested("private-moderation") {
+        crate::components::forum::private_example::register(&mut map);
+    }
+
     // A room with members and no messages: the history renders no rows,
     // so nothing there asks for the avatar salt and the member panel must.
     if fixture_requested("empty-room") {

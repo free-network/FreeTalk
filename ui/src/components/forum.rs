@@ -37,6 +37,9 @@ pub mod permalink;
 pub mod poll_view;
 pub mod polls;
 pub mod posts_view;
+// Example data only (it builds on `crate::forum_fixture`).
+#[cfg(any(feature = "example-data", debug_assertions))]
+pub mod private_example;
 pub mod public_board;
 pub mod queue;
 pub mod quote;
