@@ -1231,7 +1231,7 @@ could repair evictions too).
 The leftovers of phases 2 to 5 changed the board index contract (a new
 generation, `I6` in `freetalk/index_contracts.toml`) and, because the
 archive contract carries copies of owner-signed index records, the archive
-contract (`A2`). Nothing under `common/`, `contracts/` or `delegates/`
+contract (its first legacy row, `A1` in `freetalk/archive_contracts.toml`). Nothing under `common/`, `contracts/` or `delegates/`
 changed; River's room contract and chat delegate WASM are byte-identical
 (checked by co-building with the WASM commit's toolchain).
 
