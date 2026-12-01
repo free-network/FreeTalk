@@ -11,7 +11,10 @@
 //! - the **category room sync** (phase 5): invites, removals, copied board
 //!   bans and deputies in each restricted category's room. Invites and
 //!   deputies need the owner's key; an admin only bans (as the room's
-//!   deputy) and is told what waits for the owner.
+//!   deputy) and is told what waits for the owner;
+//! - the **index writer** (phase 0b): on the owner's key the index's admins
+//!   follow River's deputies; on the owner's or an admin's key the room's
+//!   categories are mirrored and the moderators' key epoch rotates.
 //!
 //! `--once` runs one pass; otherwise it runs a pass every `--interval`
 //! seconds until interrupted, keeping what it read, so an archive the
@@ -52,6 +55,10 @@ pub enum FreetalkCommands {
         /// Do not sync the restricted categories' rooms
         #[arg(long)]
         no_category_rooms: bool,
+        /// Do not run the index writer (admins following River's deputies,
+        /// mirrored categories, the moderators' key epoch)
+        #[arg(long)]
+        no_index: bool,
         /// Archive every thread now, not only those River is about to prune
         #[arg(long)]
         archive_now: bool,
@@ -149,6 +156,7 @@ pub async fn execute(
             interval,
             no_archive,
             no_category_rooms,
+            no_index,
             archive_now,
         } => {
             let board = crate::commands::message::parse_room_id(&board)?;
@@ -164,6 +172,7 @@ pub async fn execute(
             let opts = Options {
                 archive: !no_archive,
                 category_rooms: !no_category_rooms,
+                index: !no_index,
                 force: archive_now,
             };
             let mut rooms = ApiRooms(&api);
@@ -184,7 +193,6 @@ pub async fn execute(
         }
     }
 }
-
 
 #[cfg(test)]
 mod tests;

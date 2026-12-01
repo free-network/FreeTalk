@@ -16,6 +16,7 @@ use river_core::room_state::{ChatRoomParametersV1, ChatRoomStateV1, ChatRoomStat
 
 use super::sync::{Got, Net, Options, Rooms, Syncer};
 
+#[allow(clippy::large_enum_variant)]
 enum Held {
     Index(IndexState),
     Archive(ArchiveParamsV1, ArchiveState),
@@ -54,7 +55,7 @@ impl Net for FakeNet {
         self.puts += 1;
         let id = *ContractKey::from_params_and_code(
             Parameters::from(params.clone()),
-            &ContractCode::from(code.to_vec()),
+            ContractCode::from(code.to_vec()),
         )
         .id();
         if code == index::INDEX_CONTRACT_WASM {
@@ -122,6 +123,7 @@ impl Rooms for FakeRooms {
 const ALL: Options = Options {
     archive: true,
     category_rooms: true,
+    index: true,
     force: false,
 };
 
@@ -288,38 +290,64 @@ async fn an_index_only_at_an_earlier_generation_is_read_and_copied_forward() {
     let Some(Held::Index(now)) = net.held.get(index::board_index_key(&board).id()) else {
         panic!("copied forward");
     };
-    assert_eq!(now.records().len(), b.index.records().len());
+    assert!(
+        b.index.records().keys().all(|id| now.records().contains_key(id)),
+        "every record of the old generation carried forward"
+    );
     // The category room sync ran on the index read from the old key.
     assert_eq!(r.category_rooms.len(), 1);
 }
 
+/// The owner makes Bob a River deputy; one headless pass mirrors him into
+/// the index's admins and grants him an archivist grant, and a second pass
+/// writes nothing.
 #[tokio::test]
-async fn the_owner_grants_a_new_admin() {
+async fn a_new_river_deputy_becomes_an_index_admin_and_archivist() {
     let b = HeadlessBoard::new();
     let board = b.owner.verifying_key();
     let (mut net, mut rooms) = setup(&b);
-    let mut ix = b.index.clone();
-    let r = freetalk_index_core::IndexRecord::sign(
-        &board,
-        ix.heads(),
-        freetalk_index_core::IndexBody::AdminAdd {
-            key: freetalk_index_core::Key(b.bob.verifying_key()),
-        },
-        &b.owner,
-    )
-    .unwrap();
-    ix.apply_delta(&board, &IndexDelta { records: vec![r] })
+    let bob = MemberId::from(&b.bob.verifying_key());
+    let info = freetalk_client::reconcile::deputies_update(&b.board_room, &b.owner, &[bob], &[])
+        .expect("Bob becomes a deputy");
+    rooms
+        .send(
+            &board,
+            &ChatRoomStateV1Delta {
+                member_info: Some(vec![info]),
+                ..Default::default()
+            },
+        )
+        .await
         .unwrap();
-    net.held
-        .insert(*index::board_index_key(&board).id(), Held::Index(ix));
     let mut s = Syncer::new(board, b.owner.clone(), HashMap::new());
     let r = s.pass(&mut net, &mut rooms, ALL).await.unwrap();
+    assert!(r.index_written >= 1, "{r:?}");
     assert_eq!(r.grants_written, 1);
     let Some(Held::Index(now)) = net.held.get(index::board_index_key(&board).id()) else {
         panic!("index held");
     };
     let view = now.materialize(&board);
-    assert!(view
-        .archivist_grant(&freetalk_index_core::Key(b.bob.verifying_key()))
-        .is_some());
+    let bob_key = freetalk_index_core::Key(b.bob.verifying_key());
+    assert!(view.admins.contains(&bob_key));
+    assert!(view.archivist_grant(&bob_key).is_some());
+    // The room's General category is mirrored into the index too.
+    assert!(view.categories.contains_key(&b.general));
+    let r = s.pass(&mut net, &mut rooms, ALL).await.unwrap();
+    assert_eq!((r.index_written, r.grants_written), (0, 0));
+}
+
+/// An admin's key mirrors categories but never changes the admins.
+#[tokio::test]
+async fn an_admin_mirrors_categories_but_not_admins() {
+    let b = HeadlessBoard::new();
+    let board = b.owner.verifying_key();
+    let (mut net, mut rooms) = setup(&b);
+    let mut s = Syncer::new(board, b.admin.clone(), HashMap::new());
+    s.pass(&mut net, &mut rooms, ALL).await.unwrap();
+    let Some(Held::Index(now)) = net.held.get(index::board_index_key(&board).id()) else {
+        panic!("index held");
+    };
+    let view = now.materialize(&board);
+    assert!(view.categories.contains_key(&b.general));
+    assert_eq!(view.admins, b.index.materialize(&board).admins);
 }

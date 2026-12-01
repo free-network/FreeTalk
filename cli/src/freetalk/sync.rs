@@ -61,6 +61,9 @@ pub trait Rooms {
 pub struct Options {
     pub archive: bool,
     pub category_rooms: bool,
+    /// The owner's or an admin's index writer: admins following River's
+    /// deputies (owner), mirrored categories, the moderators' key epoch.
+    pub index: bool,
     /// Archive every thread now (the app's Archive now), not only those
     /// River is about to prune.
     pub force: bool,
@@ -74,6 +77,8 @@ pub struct Report {
     pub index_records: usize,
     pub index_on_network: bool,
     pub grants_written: usize,
+    /// Records the index writer wrote (admins, categories, key epochs).
+    pub index_written: usize,
     pub archive: Option<ArchiveReport>,
     pub category_rooms: Vec<CategoryReport>,
     pub notes: Vec<String>,
@@ -444,9 +449,27 @@ impl Syncer {
             .await?
             .ok_or_else(|| anyhow!("the board's room is not on the network"))?;
         self.read_index(net).await?;
-        let view = self.index.materialize(&board);
         let me = Key(self.me.verifying_key());
         let owner = self.is_owner();
+        // The index writer first, so the grants below follow this pass's
+        // admins (a deputy added in River gets its grant in the same pass).
+        if opts.index {
+            let before = self.index.materialize(&board);
+            if owner || before.admins.contains(&me) {
+                let private = board_state.configuration.configuration.privacy_mode
+                    == river_core::room_state::privacy::PrivacyMode::Private;
+                let facts = freetalk_client::writer::room_facts(&board, &board_state, private);
+                let (written, stop) =
+                    freetalk_client::writer::write_all(&facts, &self.me, &mut self.index);
+                report.index_written = written.len();
+                if let Some(stop) = stop {
+                    report
+                        .notes
+                        .push(format!("index writer stopped early: {stop:?}"));
+                }
+            }
+        }
+        let view = self.index.materialize(&board);
         let admin = view.admins.contains(&me);
         let archivist = job::may_archive(&me.0, &board, Some(&view));
         report.role = if owner {
