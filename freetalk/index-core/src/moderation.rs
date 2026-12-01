@@ -50,6 +50,12 @@ pub struct BoardPosts {
     pub posts: BTreeMap<MessageId, Place>,
     /// Every category the board shows, with its parent (`None`: top level).
     pub categories: BTreeMap<MessageId, Option<MessageId>>,
+    /// Leftovers: the room's own parent of each room category, before the
+    /// index's records apply. A record's power is judged on the tree at its
+    /// position: a category's parent is the one its index records in the
+    /// record's causal past give, else the room's. Empty: the room's tree is
+    /// `categories`.
+    pub room_categories: BTreeMap<MessageId, Option<MessageId>>,
 }
 
 /// What the moderation records do now.
@@ -222,6 +228,37 @@ impl<'e, 'a> Moderation<'e, 'a> {
         out
     }
 
+    /// `c` and its ancestors in the tree at record `x`'s position: each
+    /// category's parent from the winning valid index category record in
+    /// `x`'s causal past, else the room's (a retired one ends the walk).
+    fn chain_at(&self, c: &Option<MessageId>, x: usize) -> Vec<MessageId> {
+        let room = if self.posts.room_categories.is_empty() {
+            &self.posts.categories
+        } else {
+            &self.posts.room_categories
+        };
+        let mut out: Vec<MessageId> = Vec::new();
+        let mut next = c.clone();
+        while let Some(c) = next {
+            if out.contains(&c) || out.len() >= MAX_CHAIN {
+                break;
+            }
+            let at = self.ev.category_records.get(&c).and_then(|recs| {
+                self.winner(recs, |j| {
+                    self.ev.dag.before(j, x) && self.ev.valid(j, Ctx::All).is_ok()
+                })
+            });
+            next = match at.map(|j| &self.ev.dag.recs[j].body) {
+                Some(IndexBody::Category { content, .. }) => content
+                    .as_ref()
+                    .and_then(|content| content.parent_category_id.clone()),
+                _ => room.get(&c).cloned().flatten(),
+            };
+            out.push(c);
+        }
+        out
+    }
+
     /// The winner among `records` (ids of one subject) that pass `keep`:
     /// the maximal ones, then the highest id.
     fn winner(&self, records: &[usize], keep: impl Fn(usize) -> bool) -> Option<usize> {
@@ -384,7 +421,7 @@ impl<'e, 'a> Moderation<'e, 'a> {
         }
         let k = &self.ev.dag.recs[i].signer;
         for (power, category) in self.needs(i)? {
-            let chain = self.chain(&category);
+            let chain = self.chain_at(&category, i);
             let cats: Vec<&MessageId> = chain.iter().collect();
             if !self.ev.has_power(k, power, &cats, i, Ctx::All) {
                 return Err(if self.ev.has_power(k, power, &cats, i, Ctx::Unrevoked) {

@@ -603,3 +603,52 @@ fn a_sealed_notice_and_a_sealed_title_take_effect_with_empty_text() {
     );
     assert!(!p.state.moderate(&p.owner, &posts).notices.contains_key(&cat(77)));
 }
+
+#[test]
+fn subcategory_coverage_is_the_tree_at_the_records_position() {
+    // A (100) and S (101). The room files S at the top level; an owner's
+    // index record later moves S under A. A moderator scoped to A hides a
+    // post in S before the move (ignored: S was not under A there) and
+    // after it (takes effect). Then the owner moves S back out: the later
+    // hide still stands, judged where it was written.
+    let (owner, moderator) = (sk(1), sk(3));
+    let mut p = Peer::new(&owner);
+    p.write(
+        &owner,
+        IndexBody::Grant {
+            principal: Principal::Key(key(&moderator)),
+            powers: [Power::HidePosts].into(),
+            categories: [cat(100)].into(),
+        },
+    );
+    let mut posts = BoardPosts::default();
+    posts.categories.insert(cat(100), None);
+    posts.categories.insert(cat(101), None);
+    posts.room_categories = posts.categories.clone();
+    posts.posts.insert(cat(1), Place::Category(Some(cat(101))));
+    posts.posts.insert(cat(2), Place::Category(Some(cat(101))));
+    let hide = |p: &mut Peer, post: i64| {
+        p.write(
+            &moderator,
+            IndexBody::Moderate {
+                action: ModAction::Hide { post: cat(post) },
+                reason: ModReason::default(),
+            },
+        )
+        .id()
+    };
+    let early = hide(&mut p, 1);
+    let mut under_a = content("S");
+    under_a.parent_category_id = Some(cat(100));
+    p.write(&owner, IndexBody::category(cat(101), Some(under_a)));
+    let late = hide(&mut p, 2);
+    p.write(&owner, IndexBody::category(cat(101), Some(content("S"))));
+    // The reader's current tree has S at the top level again.
+    let v = p.state.moderate(&p.owner, &posts);
+    assert_eq!(
+        v.verdicts.get(&early),
+        Some(&Err(Reason::MissingPower(Power::HidePosts)))
+    );
+    assert_eq!(v.verdicts.get(&late), Some(&Ok(())));
+    assert!(v.hidden.contains_key(&cat(2)) && !v.hidden.contains_key(&cat(1)));
+}

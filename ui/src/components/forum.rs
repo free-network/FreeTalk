@@ -761,6 +761,9 @@ pub fn board_view_merged(
     }
     // In the (time, id) order `room_records::collect` gives, across rooms.
     records.sort();
+    // Leftovers: the room's own category tree, before the index applies,
+    // so a moderation record's power is judged on the tree at its position.
+    let room_categories = moderation::board_posts(&messages).categories;
     let (groups, layouts) = match index {
         Some(index) => apply_index(
             &mut messages,
@@ -776,7 +779,8 @@ pub fn board_view_merged(
     let is_public = config.privacy_mode == river_core::room_state::privacy::PrivacyMode::Public;
     let moderation = match index {
         Some(index) => {
-            let posts = moderation::board_posts(&messages);
+            let mut posts = moderation::board_posts(&messages);
+            posts.room_categories = room_categories;
             let view = crate::board_index::moderation_for(index, &posts);
             // Leftovers: a private board's titles and notices are sealed to
             // the room; open them with its secrets.

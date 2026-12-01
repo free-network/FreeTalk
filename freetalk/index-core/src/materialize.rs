@@ -367,7 +367,7 @@ pub(crate) struct Eval<'a> {
     group_removes: BTreeMap<(RecordId, GroupRole, Principal), Vec<usize>>,
     grants: Vec<usize>,
     grant_revokes: BTreeMap<RecordId, Vec<usize>>,
-    category_records: BTreeMap<MessageId, Vec<usize>>,
+    pub(crate) category_records: BTreeMap<MessageId, Vec<usize>>,
     /// Phase 3: suspensions and lifts by member, resolutions by report.
     suspension_records: BTreeMap<Key, Vec<usize>>,
     resolve_records: BTreeMap<MessageId, Vec<usize>>,
@@ -759,7 +759,7 @@ impl<'a> Eval<'a> {
 
     /// Whether record `i` takes effect, with removals counted per `ctx`. A
     /// removal is always judged by its own causal past.
-    fn valid(&self, i: usize, ctx: Ctx) -> Result<(), Reason> {
+    pub(crate) fn valid(&self, i: usize, ctx: Ctx) -> Result<(), Reason> {
         let r = self.dag.recs[i];
         let ctx = match ctx {
             Ctx::Unrevoked => Ctx::Unrevoked,
