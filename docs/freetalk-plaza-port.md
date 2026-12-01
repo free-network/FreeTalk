@@ -1,6 +1,6 @@
 # Porting FreeTalk Plaza onto FreeTalk (River base, memvault patterns)
 
-Status: plan for discussion. Phases 0 to 6 are implemented; see their
+Status: plan for discussion. Phases 0 to 7 are implemented; see their
 "decisions" sections.
 
 FreeTalk Plaza (github.com/HostFat/FreeTalk-Plaza) is a fork of the
@@ -236,11 +236,11 @@ Legend:
 
 | Plaza feature | Where | Design |
 |---|---|---|
-| Image upload and display | Contract | memvault §3 files. A file contract's genesis holds name, MIME type, size, chunk size and chunk count. The chunks are leaf records, sealed with the board's or category's epoch key on private boards. The key is derived from the content hash, so identical uploads collapse. Readers check they hold every chunk |
-| Per-role and per-section image permissions | Index | an `attach images` power. Readers show a post's images only when its author held the power at the post's index position, or always for public uploads if the owner allows |
-| Takedown, denylist, retire | Index | a denylist record. Readers never fetch denied files |
-| Formats, metadata stripping, HEIC, crop, rotate, paste and drop, lightbox, thumbnails | UI | |
-| Upload queue, retry, renewal | UI | renewal depends on Freenet retention, an open question shared with the archive |
+| Image upload and display | Contract | memvault §3 files. A file contract's genesis holds MIME type, size, chunk size and chunk count, the content hash and each chunk's hash; the key is the genesis's hash, so identical uploads collapse and every byte authorizes itself by its hash. The chunks are leaf records, sealed with the room's River secret on private boards (the content hash then keyed, so the id names no plaintext). Readers check they hold every chunk. Done in phase 7 |
+| Per-role and per-section image permissions | Index | an `attach images` power. Readers show a post's images only when its author holds the power for the post's category now (posts have no index position, as for approvals), or always if the owner switched public uploads on |
+| Takedown, denylist, retire | Index | a denylist record (`RetireImages` on the whole board). Readers never fetch denied files |
+| Formats, metadata stripping, HEIC, crop, rotate, paste and drop, lightbox, thumbnails | UI | PNG, JPEG, WebP, GIF; canvas re-encode strips metadata (GIFs: extensions stripped, frames kept); HEIC only where the browser decodes it |
+| Upload queue, retry, renewal | UI | No renewal timer: Freenet evicts contracts only when a node's store (about 1 GB) is full, never by age. Files stay small (4 MiB cap) and whoever holds a whole verified copy (the uploader, any reader) PUTs it again when a GET misses |
 
 ### Scale
 
@@ -282,7 +282,7 @@ Legend:
 | 4 | Polls | S | |
 | 5 | Restricted categories as private rooms: derived owner keys, `CategoryRoom` index record, access and moderator groups, the sync job, reading several rooms, repost-to-move | L | private-board archives still need the chained secrets from `freetalk-archive.md` phase 4 |
 | 6 | Archive segments and the archivist (`freetalk-archive.md` phases 2–5) | L | |
-| 7 | Images: file contract, permissions, denylist, UI tooling | L | after the Freenet retention question is answered |
+| 7 | Images: file contract, permissions, denylist, UI tooling | L | done; retention answered (storage-pressure eviction only) |
 
 ## Phase 0 decisions
 
@@ -1356,6 +1356,135 @@ index, not the archives); River's tab title counting reports; a private
 board's category layout on the sample board (only the example-data
 fixture has one); a per-signer bound on archivists' batches.
 
+## Phase 7 decisions
+
+Phase 7 (images) adds two crates, `freetalk/file-core` and
+`freetalk/file-contract`, a new contract WASM
+(`ui/public/contracts/freetalk_file_contract.wasm`, first generation, its
+legacy list `freetalk/file_contracts.toml` empty, built by
+`scripts/freetalk-sync-wasm.sh` in its own cargo invocation), and two board
+index record kinds (a new index generation, `I7`; the archive contract
+carries index records, so it moves too, `A2`). Nothing under `common/`,
+`contracts/` or `delegates/` changed; River's room contract and chat
+delegate WASM are byte-identical (checked by co-building with the WASM
+commit's toolchain).
+
+- **The file contract authorizes by hash, not by signature.** Its
+  parameters are `FileParamsV1 { protocol, file }`, `file` being the BLAKE3
+  hash of the genesis's canonical CBOR. The genesis (`mime`, `size`,
+  `chunk_size`, `chunk_count`, `content_hash`, one hash per chunk, and the
+  room secret's version when sealed) must hash to the parameter, and each
+  chunk to its entry, with its exact length. So nobody can put other bytes
+  under a key, and the contract needs no keys (AGENTS.md's authorization
+  rule, met by content addressing). A genesis or chunk with the wrong hash
+  is an `Err` (wrong by itself, like a bad signature); a chunk that arrives
+  without its genesis is skipped, and a delta always carries the genesis to
+  a peer that lacks it. Merge is a set union under one genesis: the merge
+  laws hold by construction (proptest over partitions, orders and
+  groupings, plus summary/delta sync). The summary is `{ genesis: bool,
+  chunks: BTreeSet }`. Golden vectors pin a genesis, its id and a sealed id.
+- **The plan's genesis had a name; this one has none.** A name would make
+  two uploads of one image different files. The post's reference carries
+  the alt text instead, and the reader sniffs the format.
+- **Identical uploads collapse.** The genesis is a deterministic function of
+  the bytes (64 KiB chunks always), so two uploads of one image derive one
+  key; the example's duplicate post shows it.
+- **Caps.** 4 MiB per file (`MAX_FILE_BYTES`), 64 KiB chunks (4 to 256 KiB
+  accepted), 1 MiB per delta; only PNG, JPEG, WebP and GIF (no SVG: it can
+  script and fetch). The uploader scales images to at most 2048 px and,
+  when still over the cap, smaller and lossy (PNG becomes WebP, keeping
+  transparency).
+- **Private boards: the room's River secret, not an epoch key.** As the
+  leftovers did for member-readable text: every member of the room reads
+  it, and River's secret versions and invitations already carry old
+  versions forward. `file_key = derive_key("freetalk file key v1",
+  secret)`; the content hash is `keyed_hash(file_key, bytes)`, so a private
+  board's file id says nothing about its plaintext (not even that two
+  boards hold the same image); chunks are AES-256-GCM under
+  `derive_key("freetalk file chunk v1", file_key || content_hash)` with the
+  chunk index as nonce (the key is unique per content, so nonces never
+  repeat under a key), deterministic, so identical uploads to one room
+  under one secret version still collapse. The genesis then names no MIME
+  type, only the secret's version. Restricted categories use their own
+  room's secret. Size and chunk count still show.
+- **Retention: re-PUT on a miss, no renewal timer.** Freenet nodes evict
+  contracts only when their store (about 1 GB) is full, never by age. A
+  client that holds a whole, verified copy (the uploader, or any reader who
+  fetched it) PUTs it again when a GET misses; an uploader's files are read
+  again every 5 minutes while its page is open. Files are never subscribed
+  (they never change, only fill). `riverctl freetalk sync` does not re-PUT
+  files (it holds none); not done.
+- **Index records, appended last** (golden vectors in `phase7_test.rs`; the
+  earlier ones unchanged): `FilePolicy { public_uploads }`, owner only
+  (anyone else's held and ignored), and `FileDeny { file, denied, reason }`,
+  which needs `RetireImages` for the whole board (files are not filed in a
+  category, so a category-scoped grant is not enough). Both supersede
+  records on their subject in their causal past, concurrent ones resolve by
+  the highest id; `Kind::Files` caps non-owner records at 1024. A
+  proptest checks order independence. On private boards a denial's reason is
+  sealed to the moderators' epoch.
+- **Which images show, honestly.** The plan said "the power at the post's
+  index position", but a room post has no index position (phase 3's
+  approvals met the same). So a post's images show when its author holds
+  `AttachImages` for the post's category **now** (the category its thread
+  is filed in, subcategories covered), or the owner switched public uploads
+  on; the owner always may. Revoking the power hides that member's earlier
+  images too, and granting it again shows them; the files are unaffected.
+  Without an index (none fetched yet) only the owner's and River's
+  deputies' images show. A denied file (its id, or its thumbnail's) is never
+  fetched, whoever posted it.
+- **References are Markdown, no River change.** `![alt](freetalk-file:<id>)`,
+  optionally `?thumb=<id>`, in the post's text. River's renderer still shows
+  image syntax as text and never fetches anything; FreeTalk's card takes
+  well-formed references out of the text and shows the images under it,
+  drawn from bytes this client holds and verified (an object URL, or a
+  canvas where the page's CSP refuses `blob:` images). Thread rows count a
+  post's images; nothing is fetched for lists. Malformed references stay
+  text.
+- **Placeholders.** Denied ("removed by the board's moderators", with the
+  reason), not allowed ("can't attach images here"), loading (with parts),
+  partially available ("1 of 2 parts": everything the network or this
+  device has is here), blocked (not a supported image, a wrong hash, or a
+  private board's key this device lacks).
+- **Upload.** The composer offers Add image, paste and drop where this client
+  may attach images. Each image waits in the queue for alt text (an input
+  labelled for screen readers; empty alt shows "Image without a
+  description"), rotation and crop (quarter turns, four edge sliders), then
+  Upload re-encodes it through a canvas (EXIF, XMP, ICC text and comments
+  gone) and makes a 320 px WebP thumbnail, a file of its own. GIFs keep
+  their frames: no canvas, but their comment, plain-text and application
+  extensions are stripped (the loop count kept), and they cannot be cropped
+  or rotated. **HEIC**: there is no maintained browser-side decoder worth
+  shipping (libheif's WASM builds are megabytes, heic2any is unmaintained),
+  so HEIC is taken only where the browser decodes it itself (Safari) and is
+  re-encoded as JPEG; elsewhere the queue says to export a JPEG. The
+  reference goes into the post at once; the queue shows the parts the
+  network has confirmed and offers Retry; uploads leave the queue when the
+  composer closes and keep syncing.
+- **Moderation.** The lightbox offers Deny to `RetireImages` holders; the
+  admin view's Images section has the owner's public-uploads switch, deny by
+  id and Allow again; the role editor grants attach and retire images.
+- **Example data.** The sample board's News (and the example data's
+  Announcements): one image per format, a duplicate upload sharing one key,
+  a denied file, a post by a member without the power, a partially
+  available file (one of two chunks) and a file of exactly 4 MiB shown
+  through its thumbnail; Carol (sample) or the deputy (example data) holds
+  `AttachImages`, the moderator `RetireImages` and the denial, and an
+  admin's `FilePolicy` is ignored. In the example data you may attach images
+  in Development only. `?private-moderation=1`: an image sealed to the
+  private board's secret. Example files are held on the device, never
+  synced.
+- **River files touched:** `ui/Cargo.toml` (the dependency),
+  `ui/src/main.rs` (`mod files;`), `ui/src/components.rs` (the volatile
+  binding audit lists the upload queue's and the deny field's inputs),
+  `ui/src/example_data.rs` (the example posts and records); the root
+  `Cargo.toml` (two workspace members) and `Cargo.lock` (the new crates).
+
+Still open after phase 7: riverctl re-PUTting files; padding sealed files'
+sizes; a per-signer bound on denials beyond the kind's cap; images in
+search results and notifications (they show the reference's alt text only
+through the post's text).
+
 ## Open questions
 
 - **Freenet retention and size limits** for the index, segments and files.
@@ -1363,8 +1492,8 @@ fixture has one); a per-signer bound on archivists' batches.
   contract storage (about 1 GB) is exhausted; there is no time-based
   expiry, so nothing needs renewing on a timer. The concern is eviction
   under storage pressure: keep segments and files small, and have a reader
-  or archivist that holds a copy PUT it again when a GET misses. The size
-  limits (segment caps, image size) are still open.
+  or archivist that holds a copy PUT it again when a GET misses. Image
+  size: 4 MiB per file (phase 7); segment caps as in phase 6.
 - **Category rooms in River:**
   - Can a room invite a member's existing board key (an owner- or member-signed
     `AuthorizedMember` for a key the invitee already holds), and can the

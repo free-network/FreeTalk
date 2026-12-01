@@ -22,6 +22,7 @@ authorized state, deterministic summaries, signal safety).
 | Forum caps | `Configuration::forum()` (raises `max_recent_messages`/`max_members`; pruning is load-bearing for River's retention horizon, never remove it) | `configuration.rs` |
 | Title limit | `Configuration::max_title_size: Option<usize>` (appended last, byte-neutral); contract drops over-long/multi-line titles; readers check edited titles | `configuration.rs`, `message.rs`, `forum.rs` |
 | Archives (phase 6) | FreeTalk archive contracts per (board owner, category, segment), key from the committed `freetalk_archive_contract.wasm`; batches by the owner or index-granted archivists | `freetalk/archive-core`, `ui/src/archive/` |
+| Images (phase 7) | FreeTalk file contracts, key = hash of the file's genesis (content-addressed, no signatures), from the committed `freetalk_file_contract.wasm`; posts reference them by `![alt](freetalk-file:<id>)` in their text; the index's `AttachImages`, `FilePolicy`, `FileDeny` decide what shows | `freetalk/file-core`, `ui/src/files/` |
 | Headless jobs | `riverctl freetalk sync <board>`: the archivist and the category room sync without a UI, owner's or admin's key | `cli/src/freetalk/`, shared logic in `freetalk/client` |
 | Web app | contract `Dr6q4B1…` (`published-contract/contract-id.txt`) | links, grants |
 | Pointer records | FreeTalk's own author key `river:v1:vk:3Ah7Cwj…` | `pointer-records.toml`, `cli/src/pointer.rs` |
@@ -116,3 +117,11 @@ Old pre-port FreeTalk boards cannot migrate (different signed schema); don't try
   views in `forum/archive_view.rs`; archivist grants are index records
   (`IndexBody::ArchivistGrant`/`ArchivistRevoke`). Contract WASM and its legacy
   list `freetalk/archive_contracts.toml` belong to the generated WASM commit.
+- Images (phase 7): `freetalk/file-core` (genesis, chunks, merge; the
+  `client` feature builds, seals, assembles, sniffs, strips GIFs, parses
+  references and holds the example files), `ui/src/files/` (`sync` GET /
+  re-PUT on a miss / UPDATE, `upload` the queue, `view` post images,
+  placeholders, lightbox, upload panel, admin Images section, `js` the
+  canvas side, `example`); the rules are `files::board_images`, computed
+  into `BoardView::images`. Contract WASM and its legacy list
+  `freetalk/file_contracts.toml` belong to the generated WASM commit.
