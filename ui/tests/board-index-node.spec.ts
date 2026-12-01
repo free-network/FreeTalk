@@ -352,4 +352,85 @@ test.describe("Board index on a node @chromium-only", () => {
     }).toPass({ timeout: 300_000 });
     await member.context().close();
   });
+  test("the owner archives a thread; client 2 reads it from the archive after the room pruned it", async ({
+    browser,
+  }) => {
+    test.skip(!board, "the first test did not create a board");
+    test.skip(!APP_2, "set FREETALK_NODE_APP_URL_2 (a second origin) for the archive flow");
+    test.setTimeout(900_000);
+    // Phase 6. The owner posts a thread in a new category, archives it
+    // (Archive now), waits until the archive's segment is on the node, then
+    // lowers the room's message cap and posts past it, so River prunes the
+    // thread. Client 2 (another origin) reads it from the archive.
+    const owner = await freshPage(browser, APP!);
+    const of = app(owner);
+    await openBoard(owner, board, boardName);
+    await expect(async () => {
+      await byId(of, "new-category-button").click({ timeout: 3_000 });
+      await expect(byId(of, "create-category-name")).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 90_000 });
+    await byId(of, "create-category-name").fill("Archive Cat");
+    await byId(of, "create-category-submit").click();
+    await category(of, "Archive Cat").click({ timeout: 60_000 });
+    const title = `Archived smoke ${stamp}`;
+    await byId(of, "compose-post-button").click();
+    await byId(of, "compose-title-input").fill(title);
+    await byId(of, "compose-text-input").fill("Kept by the archive after the room prunes it");
+    await byId(of, "compose-send-button").click();
+    const row = (f: FrameLocator) =>
+      byId(f, "post-list").locator('[data-testid^="forum-post-item-"]', { hasText: title });
+    await expect(row(of)).toHaveCount(1, { timeout: 60_000 });
+
+    await goTo(owner, `#/board/${board}/admin`);
+    const section = byId(of, "archive-admin");
+    await expect(section).toBeVisible({ timeout: 60_000 });
+    const segment = section.locator('[data-testid^="archive-slot-"]', { hasText: "Archive Cat: segment 1" });
+    await expect(async () => {
+      await section.getByTestId("archive-now-button").click({ timeout: 3_000 });
+      await expect(segment).toBeVisible({ timeout: 10_000 });
+    }).toPass({ timeout: 180_000 });
+    // Pushed and read back from the node.
+    await expect(async () => {
+      const detail = await segment.getByTestId("archive-slot-detail").textContent({ timeout: 3_000 });
+      expect(detail).toMatch(/[1-9]\d* messages/);
+      expect(detail).not.toContain("unconfirmed");
+      expect(detail).not.toContain("not on the network");
+    }).toPass({ timeout: 180_000 });
+
+    // A cap of 4 messages, then five posts after the thread: River prunes it.
+    await byId(of, "admin-board-settings").click();
+    const cap = of
+      .locator("div.mb-4", { has: of.locator("label", { hasText: /^Max Recent Messages$/ }) })
+      .locator("input");
+    await cap.fill("4", { timeout: 30_000 });
+    await cap.press("Tab");
+    await byId(of, "edit-room-close-button").click();
+    await goTo(owner, `#/board/${board}`);
+    for (let i = 0; i < 5; i++) {
+      await byId(of, "compose-post-button").click({ timeout: 30_000 });
+      await byId(of, "compose-title-input").fill(`Filler ${i} ${stamp}`);
+      await byId(of, "compose-text-input").fill("Pushes the archived thread out of the room");
+      await byId(of, "compose-send-button").click();
+      await owner.waitForTimeout(2_000);
+    }
+    // The owner's own view now reads the thread from the archive.
+    await goTo(owner, `#/board/${board}`);
+    await category(of, "Archive Cat").click({ timeout: 60_000 });
+    await expect(row(of).getByTestId("forum-thread-archived-badge")).toBeVisible({ timeout: 120_000 });
+    await owner.waitForTimeout(20_000);
+    await owner.context().close();
+
+    const member = await freshPage(browser, APP_2!);
+    const mf = app(member);
+    await expect(async () => {
+      await member.reload();
+      await openBoard(member, board, boardName);
+      await category(mf, "Archive Cat").click({ timeout: 10_000 });
+      await expect(row(mf).getByTestId("forum-thread-archived-badge")).toBeVisible({ timeout: 45_000 });
+    }).toPass({ timeout: 300_000 });
+    await row(mf).click();
+    await expect(byId(mf, "forum-thread-archived")).toBeVisible({ timeout: 30_000 });
+    await expect(byId(mf, "forum-post-view")).toContainText("Kept by the archive");
+    await member.context().close();
+  });
 });
