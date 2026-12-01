@@ -781,3 +781,46 @@ pub fn add_example_polls(
         backdated_vote,
     }
 }
+
+/// Leftovers: a thread closed with more replies than one close frontier
+/// holds. The room holds `present` replies; the close also counts 1,100
+/// replies the room has pruned (fixed ids), so the frontier goes on pages.
+/// One more reply, written after the close, stays outside it (hidden).
+pub fn add_big_thread(
+    w: &mut ForumWriter<'_>,
+    author: &SigningKey,
+    repliers: [&SigningKey; 2],
+    category: &MessageId,
+    present: usize,
+) -> freetalk_index_core::fixtures::ExampleBigThread {
+    let thread = w.add(
+        author,
+        titled_reply(
+            category,
+            "Megathread (closed with 1,100+ replies)",
+            "Every reply ever posted here counts in its close; most of them \
+             have been pruned from the room. A close this big goes on pages \
+             in the board index.",
+        ),
+    );
+    let mut replies: std::collections::BTreeSet<MessageId> = (0..present)
+        .map(|n| {
+            w.add(
+                repliers[n % 2],
+                titled_reply(&thread, "", &format!("Megathread reply {}", n + 1)),
+            )
+        })
+        .collect();
+    replies.extend(
+        (0..1_100).map(|n| MessageId(freenet_scaffold::util::FastHash(7_700_000 + n as i64))),
+    );
+    w.add(
+        repliers[0],
+        titled_reply(
+            &thread,
+            "",
+            "Written after the close: outside its frontier, so hidden.",
+        ),
+    );
+    freetalk_index_core::fixtures::ExampleBigThread { thread, replies }
+}

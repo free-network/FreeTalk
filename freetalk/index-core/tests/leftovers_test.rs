@@ -512,3 +512,37 @@ proptest! {
         prop_assert_eq!(s.state.moderate(&p.owner, &posts), want);
     }
 }
+
+#[test]
+fn the_leftovers_example_shows_folds_a_capped_key_and_a_paged_close() {
+    use freetalk_index_core::fixtures::*;
+    let mut ex = example_index();
+    let big = example_big_thread(20, 1100);
+    let rec = add_example_leftovers(&mut ex, &big, MAX_SIGNER_RECORDS + 6);
+    let ov = ex.owner.verifying_key();
+    assert_eq!(rec.burst.len(), MAX_SIGNER_RECORDS + 6);
+    assert_eq!(rec.capped.len(), 6);
+    assert!(rec.folds.len() >= 16, "{} folds", rec.folds.len());
+    assert_eq!(rec.pages.len(), 1);
+    assert_eq!(ex.state.heads(), [rec.close].into());
+    // Moderation records are judged with the posts (verdicts below), not
+    // in the authority view.
+    let mut posts = BoardPosts::default();
+    posts.posts.insert(big.thread.clone(), Place::Category(None));
+    for r in big.replies.iter().take(20) {
+        posts.posts.insert(r.clone(), Place::Reply(big.thread.clone()));
+    }
+    let m = ex.state.moderate(&ov, &posts);
+    assert_eq!(m.closed[&big.thread], (rec.close, big.replies.clone()));
+    for id in rec.burst.iter().filter(|id| !rec.capped.contains(id)) {
+        assert_eq!(m.verdicts.get(id), Some(&Ok(())));
+    }
+    for id in &rec.capped {
+        assert_eq!(m.verdicts.get(id), Some(&Err(Reason::SignerCap)));
+    }
+    // A cheap one (no cap reached) folds too.
+    let mut small = example_index();
+    let r = add_example_leftovers(&mut small, &big, 70);
+    assert!(r.capped.is_empty());
+    assert!(!r.folds.is_empty());
+}

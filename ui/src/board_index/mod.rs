@@ -433,8 +433,18 @@ mod tests {
         assert_eq!(b.notices_in(None).len(), 1, "the purged spam's notice");
         let v = b.moderation.view.as_ref().unwrap();
         let ignored = v.verdicts.values().filter(|r| r.is_err()).count();
-        // Phase 2's four, and phase 3's unauthorized approval.
-        assert_eq!(ignored, 5, "{:?}", v.verdicts);
+        // Phase 2's four, phase 3's unauthorized approval, and the
+        // leftovers' burst past its signer's bound (six).
+        let capped = v
+            .verdicts
+            .values()
+            .filter(|r| **r == Err(freetalk_index_core::Reason::SignerCap))
+            .count();
+        assert_eq!(capped, 6);
+        assert_eq!(ignored, 5 + 6);
+        // The big thread is closed with every reply, on pages.
+        let big = by_title("Megathread (closed with 1,100+ replies)").expect("the big thread");
+        assert_eq!(v.closed[&big.id].1.len(), 1112);
     }
 
     /// Phase 3 on the sample board, as its owner (a moderator) sees it.

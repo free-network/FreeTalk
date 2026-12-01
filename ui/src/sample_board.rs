@@ -552,6 +552,8 @@ pub fn build_sample_board_archived() -> (
     // Phase 5: two restricted categories, and a post later moved into one.
     let phase5 =
         crate::category_rooms::example::add_main_room_parts(&mut w, &owner_sk, &carol, &general);
+    // Leftovers: a thread closed with more replies than one frontier holds.
+    let big = crate::forum_fixture::add_big_thread(&mut w, &alice, [&bob, &dave], &general, 12);
     let banned_at = w.next_time_ms();
     w.finish();
     // A second apart: the room orders bans by time.
@@ -613,6 +615,14 @@ pub fn build_sample_board_archived() -> (
         &mut index,
         category_rooms.first().map(|r| (&phase5.staff, r)),
         Some(&phase5.vault),
+    );
+    // Leftovers, last: a moderator's burst of concurrent records, past its
+    // bound (six ignored as over the signer's bound), folded by the owner's
+    // next write, a paged close of the big thread.
+    freetalk_index_core::fixtures::add_example_leftovers(
+        &mut index,
+        &big,
+        freetalk_index_core::state::MAX_SIGNER_RECORDS + 6,
     );
     (room, index, category_rooms, archives)
 }

@@ -1323,6 +1323,9 @@ fn add_forum_content(room: &mut CreatedRoom) {
         },
         &development,
     );
+    // Leftovers: a thread closed with more replies than one frontier holds.
+    let big =
+        crate::forum_fixture::add_big_thread(&mut w, &owner_sk, [&deputy_sk, &self_sk], &development, 6);
 
     w.finish();
 
@@ -1338,6 +1341,11 @@ fn add_forum_content(room: &mut CreatedRoom) {
     );
     // Phase 6: Off-topic's archived history (crate::archive::example).
     crate::archive::example::register_example_board(&room.room_data, &mut ex);
+    // Leftovers: a burst of 70 concurrent records (folded by the owner's
+    // next write) and a paged close of the big thread. The sample board
+    // (debug builds) also has a burst past the signer's bound.
+    freetalk_index_core::fixtures::add_example_leftovers(&mut ex, &big, 70);
+    crate::board_index::set_local(room.owner_vk, ex.state.clone());
 
     // FreeTalk's browser-local records for this board: drafts, read marks,
     // a followed category and an action in each feedback state.

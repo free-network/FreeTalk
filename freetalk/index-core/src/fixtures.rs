@@ -1310,3 +1310,154 @@ pub fn add_example_category_rooms(
         ignored_record,
     }
 }
+
+/// Leftovers: the big thread the example's paged close names.
+#[derive(Clone, Debug)]
+pub struct ExampleBigThread {
+    pub thread: MessageId,
+    /// Every reply the close counts: the ones the room holds and more the
+    /// room has pruned, past one frontier's 1024.
+    pub replies: BTreeSet<MessageId>,
+}
+
+/// The leftovers example's records, by what they show.
+#[derive(Clone, Debug)]
+pub struct ExampleLeftovers {
+    /// The owner's `PinPosts` grant to the burst key.
+    pub burst_grant: RecordId,
+    /// The burst: concurrent `Unpin`s of the big thread by one key, all on
+    /// the same parents, so the index is far wider than 64 heads.
+    pub burst: Vec<RecordId>,
+    /// Burst records past the key's bound (`Reason::SignerCap`): the
+    /// highest ids, when the burst is longer than `MAX_SIGNER_RECORDS`.
+    pub capped: Vec<RecordId>,
+    /// The folds the owner's next write needed.
+    pub folds: Vec<RecordId>,
+    /// The close's reply pages and the close itself.
+    pub pages: Vec<RecordId>,
+    pub close: RecordId,
+}
+
+/// The burst key of [`add_example_leftovers`]: a moderator whose client
+/// wrote far too many records at once.
+pub fn example_burst_key() -> SigningKey {
+    SigningKey::from_bytes(&[0xA6; 32])
+}
+
+/// Appends the leftovers example to `ex` (last, after every other example):
+/// the owner grants [`example_burst_key`] `PinPosts` on the board; that key
+/// writes `burst` concurrent `Unpin`s of the big thread (no effect; past
+/// `MAX_SIGNER_RECORDS` they are ignored as `SignerCap`); then the owner
+/// closes the big thread counting every reply of `big`, which folds the
+/// burst's heads first and puts the frontier on pages.
+pub fn add_example_leftovers(
+    ex: &mut ExampleIndex,
+    big: &ExampleBigThread,
+    burst: usize,
+) -> ExampleLeftovers {
+    use crate::record::{ModAction, ModReason, ReasonCode};
+    let ov = ex.owner.verifying_key();
+    let owner = ex.owner.clone();
+    let sam = example_burst_key();
+    let write = |ex: &mut ExampleIndex, signer: &SigningKey, body: IndexBody| {
+        let (rs, kept) = ex
+            .state
+            .write(&ov, body, signer)
+            .expect("example record signs");
+        assert!(kept, "example record kept");
+        rs
+    };
+    let burst_grant = write(
+        ex,
+        &owner,
+        IndexBody::Grant {
+            principal: Principal::Key(Key(sam.verifying_key())),
+            powers: [Power::PinPosts].into(),
+            categories: BTreeSet::new(),
+        },
+    )
+    .last()
+    .expect("a record")
+    .id();
+    let base = ex.state.heads();
+    let records: Vec<IndexRecord> = (0..burst)
+        .map(|n| {
+            IndexRecord::sign(
+                &ov,
+                base.clone(),
+                IndexBody::Moderate {
+                    action: ModAction::Unpin {
+                        post: big.thread.clone(),
+                    },
+                    reason: ModReason::new(ReasonCode::Other, format!("Burst {n}")),
+                },
+                &sam,
+            )
+            .expect("burst record signs")
+        })
+        .collect();
+    for chunk in records.chunks(crate::state::MAX_DELTA_RECORDS) {
+        ex.state
+            .apply_delta(
+                &ov,
+                &IndexDelta {
+                    records: chunk.to_vec(),
+                },
+            )
+            .expect("burst applies");
+    }
+    let mut ids: Vec<RecordId> = records.iter().map(IndexRecord::id).collect();
+    ids.sort();
+    let capped = ids
+        .iter()
+        .skip(crate::state::MAX_SIGNER_RECORDS)
+        .copied()
+        .collect();
+    let written = write(
+        ex,
+        &owner,
+        IndexBody::Moderate {
+            action: ModAction::Close {
+                post: big.thread.clone(),
+                frontier: big.replies.clone(),
+                pages: BTreeSet::new(),
+            },
+            reason: ModReason::new(
+                ReasonCode::Resolved,
+                "Closed with every reply it ever had, on pages.",
+            ),
+        },
+    );
+    let close = written.last().expect("the close").id();
+    let folds = written
+        .iter()
+        .filter(|r| matches!(r.body, IndexBody::Fold))
+        .map(IndexRecord::id)
+        .collect();
+    let pages = written
+        .iter()
+        .filter(|r| matches!(r.body, IndexBody::ReplyPage { .. }))
+        .map(IndexRecord::id)
+        .collect();
+    ExampleLeftovers {
+        burst_grant,
+        burst: ids,
+        capped,
+        folds,
+        pages,
+        close,
+    }
+}
+
+/// A big thread for tests: `present` replies the room holds (ids 3001..)
+/// and `pruned` more it no longer does (ids 4001..).
+pub fn example_big_thread(present: usize, pruned: usize) -> ExampleBigThread {
+    let m = |n: usize| MessageId(FastHash(n as i64));
+    ExampleBigThread {
+        thread: m(3000),
+        replies: (0..present)
+            .map(|i| m(3001 + i))
+            .chain((0..pruned).map(|i| m(40_001 + i)))
+            .collect(),
+    }
+}

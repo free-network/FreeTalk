@@ -134,6 +134,9 @@ pub struct LogRow {
     pub ignored: Option<String>,
     pub pending: bool,
     pub moderation: bool,
+    /// Leftovers: consecutive records by one signer that say the same (a
+    /// burst of concurrent records, a run of folds) are one row; this many.
+    pub count: usize,
 }
 
 /// The log rows, newest first (reverse topological order).
@@ -165,15 +168,32 @@ pub fn log_rows(
                         format!("{}: {}", reason_code_text(&reason.code), reason.text)
                     };
                     let frontier = match action {
-                        ModAction::Close { frontier, .. } => Some(format!(
-                            "{} {} counted",
-                            frontier.len(),
-                            if frontier.len() == 1 {
-                                "reply"
-                            } else {
-                                "replies"
-                            }
-                        )),
+                        ModAction::Close {
+                            frontier, pages, ..
+                        } => {
+                            // Leftovers: a paged close counts its pages too.
+                            let paged: usize = pages
+                                .iter()
+                                .filter_map(|p| match ix.state.records().get(p).map(|r| &r.body) {
+                                    Some(IndexBody::ReplyPage { entries }) => Some(entries.len()),
+                                    _ => None,
+                                })
+                                .sum();
+                            let n = frontier.len() + paged;
+                            Some(format!(
+                                "{n} {} counted{}",
+                                if n == 1 { "reply" } else { "replies" },
+                                if pages.is_empty() {
+                                    String::new()
+                                } else {
+                                    format!(
+                                        ", on {} {}",
+                                        pages.len() + 1,
+                                        "records (the close and its pages)"
+                                    )
+                                }
+                            ))
+                        }
                         _ => None,
                     };
                     let ignored = match verdicts.and_then(|v| v.get(id)) {
@@ -217,11 +237,45 @@ pub fn log_rows(
                 ignored,
                 pending,
                 moderation,
+                count: 1,
             })
         })
         .collect();
     rows.reverse();
-    rows
+    collapse_runs(rows)
+}
+
+/// Rows in a run at least this long collapse into one.
+const RUN: usize = 3;
+
+/// Collapses runs of consecutive rows by one signer saying the same thing
+/// (a burst, folds) into their first row with a count; its ignored note
+/// says how many of the run are ignored and why.
+pub fn collapse_runs(rows: Vec<LogRow>) -> Vec<LogRow> {
+    let mut out: Vec<LogRow> = Vec::new();
+    let mut i = 0;
+    while i < rows.len() {
+        let mut j = i + 1;
+        while j < rows.len() && rows[j].who == rows[i].who && rows[j].what == rows[i].what {
+            j += 1;
+        }
+        if j - i < RUN {
+            out.extend(rows[i..j].iter().cloned());
+        } else {
+            let run = &rows[i..j];
+            let mut row = run[0].clone();
+            row.count = run.len();
+            let ignored: Vec<&String> = run.iter().filter_map(|r| r.ignored.as_ref()).collect();
+            row.ignored = ignored.first().map(|why| {
+                format!("{} of these {}: {why}", ignored.len(), run.len())
+            });
+            row.reason = None;
+            row.pending = run.iter().any(|r| r.pending);
+            out.push(row);
+        }
+        i = j;
+    }
+    out
 }
 
 /// A post's title for the log: its thread title, the start of a reply, or
@@ -281,6 +335,9 @@ pub fn member_names(owner: &ed25519_dalek::VerifyingKey) -> Option<HashMap<[u8; 
 #[component]
 pub fn ModerationLog() -> Element {
     let mut only_moderation = use_signal(|| true);
+    // Leftovers: an index can hold thousands of records (a burst, folds),
+    // so the log shows the newest LOG_PAGE and grows on request.
+    let mut shown = use_signal(|| LOG_PAGE);
     crate::util::signal_guard::anchor();
     let key = match CURRENT_ROOM.try_read() {
         Ok(c) => c.owner_key,
@@ -296,10 +353,13 @@ pub fn ModerationLog() -> Element {
         return rsx! {};
     };
     let names = member_names(&key).unwrap_or_default();
-    let rows: Vec<LogRow> = log_rows(&ix, &board, &names)
+    let mut rows: Vec<LogRow> = log_rows(&ix, &board, &names)
         .into_iter()
         .filter(|r| !only_moderation() || r.moderation)
         .collect();
+    let total = rows.len();
+    rows.truncate(shown());
+    let more = total.saturating_sub(rows.len());
     rsx! {
         section { "data-testid": "moderation-log", class: "space-y-3",
             div { class: "flex items-center justify-between gap-3",
@@ -331,6 +391,9 @@ pub fn ModerationLog() -> Element {
                     }
                     p { class: "text-xs text-text-muted",
                         span { "data-testid": "moderation-log-who", "by {row.who}" }
+                        if row.count > 1 {
+                            span { "data-testid": "moderation-log-count", " · {row.count} records like this, newest" }
+                        }
                         " · record {row.id}"
                         if row.pending { " · waiting for its parents" }
                     }
@@ -345,9 +408,20 @@ pub fn ModerationLog() -> Element {
                     }
                 }
             }
+            if more > 0 {
+                button {
+                    "data-testid": "moderation-log-more",
+                    class: "px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-hover text-text text-sm",
+                    onclick: move |_| shown += LOG_PAGE,
+                    "Show {more.min(LOG_PAGE)} more of {more}"
+                }
+            }
         }
     }
 }
+
+/// Rows the moderation log shows at first, and adds per "Show more".
+const LOG_PAGE: usize = 100;
 
 /// Hidden and trashed posts, with Restore for whoever may.
 #[component]
@@ -441,9 +515,12 @@ mod tests {
         ]
         .into();
         let rows = log_rows(&ix, &b, &names);
-        assert_eq!(rows.len(), ex.state.len());
+        // Leftovers: runs collapse, but every record is counted.
+        assert_eq!(rows.iter().map(|r| r.count).sum::<usize>(), ex.state.len());
         let moderation: Vec<&LogRow> = rows.iter().filter(|r| r.moderation).collect();
-        assert!(moderation.iter().all(|r| r.reason.is_some()));
+        assert!(moderation
+            .iter()
+            .all(|r| r.reason.is_some() || r.count > 1));
         let close = moderation
             .iter()
             .find(|r| r.what.starts_with("Close \u{201C}Release schedule"))
@@ -452,8 +529,32 @@ mod tests {
         assert_eq!(close.reason.as_deref(), Some("Resolved: Answered"));
         let ignored: Vec<&&LogRow> = moderation.iter().filter(|r| r.ignored.is_some()).collect();
         // Phase 2's four; phase 3's approval, warning, suspension and
-        // resolution by signers without the authority.
-        assert_eq!(ignored.len(), 8);
+        // resolution by signers without the authority; the leftovers'
+        // burst row (six of it past the signer's bound).
+        assert_eq!(ignored.len(), 9);
+        let burst: Vec<&&LogRow> = moderation
+            .iter()
+            .filter(|r| r.count > 1 && r.what.starts_with("Unpin"))
+            .collect();
+        assert_eq!(
+            burst.iter().map(|r| r.count).sum::<usize>(),
+            freetalk_index_core::state::MAX_SIGNER_RECORDS + 6
+        );
+        assert!(burst.iter().any(|r| r
+            .ignored
+            .as_deref()
+            .is_some_and(|i| i.starts_with("6 of these") && i.contains("signer's bound"))));
+        let big = moderation
+            .iter()
+            .find(|r| r.what.starts_with("Close \u{201C}Megathread"))
+            .expect("the paged close");
+        assert_eq!(
+            big.frontier.as_deref(),
+            Some("1112 replies counted, on 2 records (the close and its pages)")
+        );
+        assert!(rows
+            .iter()
+            .any(|r| r.what.starts_with("Fold") && r.count >= 3));
         let scope = ignored
             .iter()
             .find(|r| r.who == "Carol")
