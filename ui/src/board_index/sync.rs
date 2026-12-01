@@ -898,7 +898,7 @@ mod tests {
         RoomFacts {
             owner: owner.verifying_key(),
             deputies: [Key(sk(2).verifying_key())].into(),
-            categories: vec![writer::RoomCategory {
+            categories: vec![freetalk_client::writer::RoomCategory {
                 id: MessageId(freenet_scaffold::util::FastHash(10)),
                 original: c.clone(),
                 current: c,

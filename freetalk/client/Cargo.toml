@@ -22,6 +22,8 @@ river-core = { path = "../../common", default-features = false, features = ["eci
 freetalk-index-core = { path = "../index-core", features = ["seal"] }
 freetalk-archive-core = { path = "../archive-core", features = ["client"] }
 freenet-stdlib.workspace = true
+# The moderators' key epochs' fresh seeds (writer.rs).
+rand.workspace = true
 
 [features]
 default = []

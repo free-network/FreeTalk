@@ -10,6 +10,9 @@
 //!   tests, with grants, a revoked archivist and a pending invite.
 //! - [`job`]: one archivist run over a board ([`job::build_job`],
 //!   [`job::plan`]) and the owner's archivist grants.
+//! - [`writer`]: what the owner or an admin writes to the board index
+//!   (admins following River's deputies, mirrored categories, the
+//!   moderators' key epoch).
 //! - [`protocol`]: the board index's and archives' contract keys and their
 //!   legacy generations.
 
@@ -20,3 +23,4 @@ pub mod protocol;
 pub mod reader;
 pub mod reconcile;
 pub mod records;
+pub mod writer;

@@ -2591,6 +2591,7 @@ dependencies = [
  "freetalk-archive-core",
  "freetalk-client",
  "freetalk-index-core",
+ "rand 0.8.6",
  "river-core",
  "serde",
 ]

@@ -26,17 +26,16 @@ pub mod protocol;
 pub mod sync;
 pub mod writer;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use dioxus::prelude::*;
 use ed25519_dalek::VerifyingKey;
 use freetalk_index_core::{AuthorityView, IndexState, Key};
-use river_core::room_state::content::DecodedContent;
 use river_core::room_state::member::MemberId;
 
 use crate::room_data::RoomData;
-use writer::{RoomCategory, RoomFacts};
+use writer::RoomFacts;
 
 /// Where a board's index came from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -253,61 +252,7 @@ pub fn index_for(owner: &VerifyingKey) -> Option<Arc<BoardIndex>> {
 /// the categories the owner or a deputy posted, with River edits applied.
 #[cfg_attr(feature = "no-sync", allow(dead_code))]
 pub fn room_facts(room: &RoomData) -> RoomFacts {
-    let state = &room.room_state;
-    let owner_id = MemberId::from(&room.owner_vk);
-    let deputy_ids = state.member_info.deputies_of(owner_id).to_vec();
-    let deputies: BTreeSet<Key> = deputy_ids
-        .iter()
-        .filter_map(|id| {
-            state
-                .members
-                .members
-                .iter()
-                .find(|m| m.member.id() == *id)
-                .map(|m| Key(m.member.member_vk))
-        })
-        .collect();
-    let private = room.is_private();
-    let msgs = &state.recent_messages;
-    let categories = if private {
-        Vec::new()
-    } else {
-        msgs.messages
-            .iter()
-            .filter_map(|m| {
-                let author = m.message.author;
-                if author != owner_id && !deputy_ids.contains(&author) {
-                    return None;
-                }
-                let DecodedContent::Category(original) = m.message.content.decode_content()? else {
-                    return None;
-                };
-                let id = m.id();
-                let current = match msgs.edited_category(&id, &deputy_ids) {
-                    Some(e) => river_core::room_state::content::CategoryContentV1 {
-                        name: e.new_name.clone(),
-                        description: e.new_description.clone(),
-                        icon: e.new_icon.clone(),
-                        color: e.new_color.clone(),
-                        parent_category_id: original.parent_category_id.clone(),
-                    },
-                    None => original.clone(),
-                };
-                Some(RoomCategory {
-                    deleted: msgs.is_deleted(&id),
-                    id,
-                    original,
-                    current,
-                })
-            })
-            .collect()
-    };
-    RoomFacts {
-        owner: room.owner_vk,
-        deputies,
-        categories,
-        private,
-    }
+    freetalk_client::writer::room_facts(&room.owner_vk, &room.room_state, room.is_private())
 }
 
 /// Whether `vk` is one of River's deputies of the board owner (an admin).
