@@ -468,6 +468,9 @@ fn may_queue(
         }
         | IndexBody::Resolve { .. } => view.is_moderator(me),
         IndexBody::Member { .. } | IndexBody::KeyEpoch { .. } => privileged,
+        // Phase 7: the owner's switch; denials by a board-wide RetireImages.
+        IndexBody::FilePolicy { .. } => *me == view.owner,
+        IndexBody::FileDeny { .. } => view.has_power(me, Power::RetireImages, None),
         _ => false,
     }
 }

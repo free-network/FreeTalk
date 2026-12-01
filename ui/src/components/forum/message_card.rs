@@ -294,10 +294,20 @@ pub fn MessageCard(
     } else {
         "text-xs text-text-muted"
     };
+    // Phase 7: file references come out of the text and show as images
+    // (crate::files), as the board index allows.
+    let (body_text, file_refs) = crate::files::refs_of(&msg.text);
+    let images = (!file_refs.is_empty()).then(|| {
+        (
+            crate::files::view::ref_views(&board.images, file_refs),
+            board.images.allowed.contains(&id),
+            board.room_for(Some(&id)),
+        )
+    });
     let (shown, cut) = if style == CardStyle::Summary {
-        truncate(&msg.text, 8, 512)
+        truncate(&body_text, 8, 512)
     } else {
-        (msg.text.clone(), false)
+        (body_text.clone(), false)
     };
     let html = super::render::post_to_html(&shown);
     let title = if style == CardStyle::Summary {
@@ -566,6 +576,16 @@ pub fn MessageCard(
                 "data-forum-body": "true",
                 "data-quote-source": "{msg.id_string()}",
                 dangerous_inner_html: "{html}",
+            }
+            if let Some((refs, allowed, room)) = images {
+                crate::files::view::PostImages {
+                    post: id.clone(),
+                    room,
+                    refs,
+                    allowed,
+                    author: msg.author_name.clone(),
+                    compact: style == CardStyle::Summary,
+                }
             }
             if cut {
                 span { class: "text-accent text-sm", "Read more →" }

@@ -26,6 +26,19 @@ pub const MODERATION_POWERS: [Power; 6] = [
     Power::EditPosts,
 ];
 
+/// The powers the role editor grants: moderation, and phase 7's images
+/// (attach, and retire, which denies files on the whole board).
+pub const ROLE_POWERS: [Power; 8] = [
+    Power::PinPosts,
+    Power::ClosePosts,
+    Power::MovePosts,
+    Power::HidePosts,
+    Power::ManageTrash,
+    Power::EditPosts,
+    Power::AttachImages,
+    Power::RetireImages,
+];
+
 fn power_slug(p: &Power) -> String {
     format!("{p:?}").to_lowercase()
 }
@@ -276,7 +289,7 @@ pub fn RolesEditor() -> Element {
                                 }
                             }
                             div { class: "flex flex-wrap items-center gap-2 text-sm",
-                                for p in MODERATION_POWERS {
+                                for p in ROLE_POWERS {
                                     label { key: "{power_slug(&p)}", class: "flex items-center gap-1 text-text",
                                         input {
                                             r#type: "checkbox",

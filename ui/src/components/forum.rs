@@ -210,6 +210,10 @@ pub struct BoardView {
     /// Phase 6: posts and replies read from the board's archives (the room
     /// pruned them); `current_board` fills it (`crate::archive::augment`).
     pub archived: std::collections::HashSet<MessageId>,
+    /// Phase 7: what the board index says about the posts' images: the
+    /// public-uploads switch, denied files, and which posts may show theirs
+    /// (`crate::files::board_images`).
+    pub images: crate::files::BoardImages,
 }
 
 /// A home-page group: a heading over the top-level categories that name it
@@ -834,6 +838,23 @@ pub fn board_view_merged(
         .flat_map(|m| m.reactions.values().flatten())
         .map(|id| (*id, name_of(*id)))
         .collect();
+    // Phase 7: images, judged by the index (crate::files).
+    let images = {
+        let member_key = |id: MemberId| {
+            crate::components::conversation::avatar::member_vk_bytes(state, &room.owner_vk, id)
+                .and_then(|b| ed25519_dalek::VerifyingKey::from_bytes(&b).ok())
+                .map(freetalk_index_core::Key)
+        };
+        crate::files::board_images(
+            &messages,
+            crate::files::ImageInputs {
+                owner: room.owner_vk,
+                admins: &admins,
+                index: index.map(|ix| &ix.view),
+                member_key: &member_key,
+            },
+        )
+    };
     BoardView {
         owner_vk: room.owner_vk,
         self_id,
@@ -861,6 +882,7 @@ pub fn board_view_merged(
         origin,
         reposts,
         archived: Default::default(),
+        images,
     }
 }
 
@@ -1652,6 +1674,7 @@ pub(crate) mod tests {
             origin: HashMap::new(),
             reposts: HashMap::new(),
             archived: Default::default(),
+            images: Default::default(),
         }
     }
 

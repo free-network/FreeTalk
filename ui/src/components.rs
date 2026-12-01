@@ -169,6 +169,12 @@ mod volatile_value_binding_audit {
         // to restrict; each `oninput` sets its own signal.
         r#"components/forum/restricted_admin.rs <select> "{add}""#,
         r#"components/forum/restricted_admin.rs <select> "{choose}""#,
+        // Phase 7: the upload queue's crop sliders and alt text, and the
+        // admin view's deny-by-id field; each `oninput` writes its local
+        // signal (the queue follows through `defer`).
+        r#"files/view.rs <input> "{(crop.read()[k] * 100.0).round()}""#,
+        r#"files/view.rs <input> "{alt}""#,
+        r#"files/view.rs <input> "{deny_input}""#,
         r#"components/forum/roles.rs <input> "{new_name}""#,
         r#"components/forum/roles.rs <select> "{add_member}""#,
         r#"components/forum/roles.rs <select> "{grant_category}""#,

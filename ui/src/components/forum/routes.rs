@@ -108,6 +108,8 @@ fn ForumLayout() -> Element {
     use_hook(crate::category_rooms::runner::start);
     // Phase 6: the archives and the archivist.
     use_hook(crate::archive::sync::start);
+    // Phase 7: files (crate::files).
+    use_hook(crate::files::sync::start);
     use_hook(super::permalink::install_permalink_click_interceptor);
     let route = use_route::<Route>();
     let nav = navigator();
@@ -280,6 +282,7 @@ fn ForumLayout() -> Element {
             }
         }
         ComposeModal {}
+        crate::files::view::Lightbox {}
         CreateCategoryModal {}
         super::quote::MultiQuoteBar {}
         super::feedback::FeedbackHost {}

@@ -142,6 +142,16 @@ impl Sealer {
                 links,
                 reason: self.reason(reason, false)?,
             },
+            // Phase 7: a denial's reason, to the moderators.
+            IndexBody::FileDeny {
+                file,
+                denied,
+                reason,
+            } => IndexBody::FileDeny {
+                file,
+                denied,
+                reason: self.reason(reason, false)?,
+            },
             // The parent stays readable (authority reads it); the rest is
             // sealed whole.
             IndexBody::Category {

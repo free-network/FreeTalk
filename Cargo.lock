@@ -5014,6 +5014,7 @@ dependencies = [
  "freenet-stdlib 0.12.2",
  "freetalk-archive-core",
  "freetalk-client",
+ "freetalk-file-core",
  "freetalk-index-core",
  "futures",
  "futures-timer",
