@@ -867,7 +867,6 @@ pub struct ExampleEpochs {
     pub bad_epoch: RecordId,
 }
 
-#[cfg(feature = "seal")]
 fn example_write(ex: &mut ExampleIndex, signer: &SigningKey, body: IndexBody) -> RecordId {
     let ov = ex.owner.verifying_key();
     let r = IndexRecord::sign(&ov, ex.state.heads(), body, signer).expect("example record");
@@ -1459,5 +1458,68 @@ pub fn example_big_thread(present: usize, pruned: usize) -> ExampleBigThread {
             .map(|i| m(3001 + i))
             .chain((0..pruned).map(|i| m(40_001 + i)))
             .collect(),
+    }
+}
+
+/// Phase 7: the example's image records.
+#[derive(Clone, Debug)]
+pub struct ExampleFiles {
+    /// `attacher`'s board-wide `AttachImages` grant.
+    pub attach_grant: RecordId,
+    /// The moderator's board-wide `RetireImages` grant.
+    pub retire_grant: RecordId,
+    /// The moderator's denial of `denied`.
+    pub denial: RecordId,
+    /// The admin's public-uploads switch: ignored (owner only).
+    pub ignored_policy: RecordId,
+}
+
+/// Appends the example image records to `ex`: `attacher` may attach images
+/// on the whole board, the example's moderator may retire them and denies
+/// `denied`, a public-uploads switch by the admin is ignored, and public uploads stay off (so a member without the
+/// power has a post whose image does not show).
+pub fn add_example_files(ex: &mut ExampleIndex, attacher: &Key, denied: RecordId) -> ExampleFiles {
+    let owner = ex.owner.clone();
+    let moderator = ex.moderator.clone();
+    let admin = ex.admin.clone();
+    let attach_grant = example_write(
+        ex,
+        &owner,
+        IndexBody::Grant {
+            principal: crate::Principal::Key(*attacher),
+            powers: [crate::Power::AttachImages].into(),
+            categories: BTreeSet::new(),
+        },
+    );
+    let retire_grant = example_write(
+        ex,
+        &owner,
+        IndexBody::Grant {
+            principal: crate::Principal::Key(Key(moderator.verifying_key())),
+            powers: [crate::Power::RetireImages, crate::Power::AttachImages].into(),
+            categories: BTreeSet::new(),
+        },
+    );
+    let denial = example_write(
+        ex,
+        &moderator,
+        IndexBody::FileDeny {
+            file: denied,
+            denied: true,
+            reason: crate::ModReason::new(crate::ReasonCode::Abuse, "Not suitable for this board"),
+        },
+    );
+    let ignored_policy = example_write(
+        ex,
+        &admin,
+        IndexBody::FilePolicy {
+            public_uploads: true,
+        },
+    );
+    ExampleFiles {
+        attach_grant,
+        retire_grant,
+        denial,
+        ignored_policy,
     }
 }

@@ -214,3 +214,20 @@ proptest! {
         prop_assert_eq!(s.encode(), p.state.encode());
     }
 }
+
+#[test]
+fn the_example_files_records() {
+    let mut ex = freetalk_index_core::fixtures::example_index();
+    let attacher = key(&sk(0x77));
+    let f =
+        freetalk_index_core::fixtures::add_example_files(&mut ex, &attacher, RecordId([0xD1; 32]));
+    let v = ex.state.materialize(&ex.owner.verifying_key());
+    assert!(v.has_power(&attacher, Power::AttachImages, Some(&cat(123))));
+    assert!(v.denied_files.contains_key(&RecordId([0xD1; 32])));
+    assert!(!v.public_uploads);
+    assert_eq!(
+        v.ignored.get(&f.ignored_policy),
+        Some(&Reason::NotAuthorized)
+    );
+    assert!(!v.ignored.contains_key(&f.denial));
+}
