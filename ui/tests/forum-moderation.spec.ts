@@ -141,9 +141,9 @@ test.describe("Forum moderation", () => {
     const log = page.getByTestId("moderation-log");
     await expect(log).toBeVisible();
     const items = log.locator('[data-testid^="moderation-log-item-"]');
-    // Phase 2's 18 and phase 3's 10 (approvals, warnings, suspensions,
-    // resolutions).
-    await expect(items).toHaveCount(28);
+    // Phase 2's 18, phase 3's 10 (approvals, warnings, suspensions,
+    // resolutions) and phase 5's hide of the post moved into the Staff room.
+    await expect(items).toHaveCount(29);
     const ignored = log.locator('[data-ignored="true"]');
     await expect(ignored).toHaveCount(8);
     await expect(
