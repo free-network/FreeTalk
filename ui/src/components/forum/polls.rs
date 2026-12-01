@@ -49,9 +49,9 @@ use super::room_records::RoomRecord;
 // The poll records and their wire format live in `freetalk-client`, shared
 // with riverctl's archivist.
 pub use freetalk_client::records::{
-    decode_poll, PollChange, PollChangeContentV1, PollContentV1, PollSpec, VoteContentV1,
-    CONTENT_TYPE_POLL, CONTENT_TYPE_POLL_CHANGE, CONTENT_TYPE_VOTE, MAX_FRONTIER, MAX_OPTION_BYTES,
-    MAX_POLL_OPTIONS, MIN_POLL_OPTIONS,
+    close_changes, decode_poll, ClosePages, PollChange, PollChangeContentV1, PollContentV1,
+    PollSpec, VoteContentV1, CONTENT_TYPE_POLL, CONTENT_TYPE_POLL_CHANGE, CONTENT_TYPE_VOTE,
+    MAX_CLOSE_PAGE_VOTES, MAX_FRONTIER, MAX_OPTION_BYTES, MAX_POLL_OPTIONS, MIN_POLL_OPTIONS,
 };
 
 /// A poll as the board shows it now.
@@ -133,12 +133,33 @@ pub fn tally(
         .collect();
     own.sort_by_key(|c| stamp(c));
 
-    // The earliest close with a frontier within bounds.
+    // The earliest close with a frontier within bounds. A paged close
+    // (leftovers) also counts the votes on the author's pages of its set
+    // that the room holds, the lowest ids first, at most `count` of them;
+    // a pruned page's votes stop counting, as a pruned vote does.
     let close = own.iter().find_map(|c| match &c.content.change {
-        PollChange::Close { counted } if counted.len() <= MAX_FRONTIER => Some((
-            stamp(c),
-            counted.iter().cloned().collect::<BTreeSet<MessageId>>(),
-        )),
+        PollChange::Close { counted, pages } if counted.len() <= MAX_FRONTIER => {
+            let mut frontier: BTreeSet<MessageId> = counted.iter().cloned().collect();
+            if let Some(p) = pages {
+                let mut held: Vec<&&RoomRecord<PollChangeContentV1>> = own
+                    .iter()
+                    .filter(|r| {
+                        matches!(&r.content.change, PollChange::ClosePage { set, counted }
+                            if *set == p.set && counted.len() <= MAX_CLOSE_PAGE_VOTES)
+                    })
+                    .collect();
+                held.sort_by_key(|r| r.id.0 .0);
+                for r in held.into_iter().take(p.count as usize) {
+                    if let PollChange::ClosePage { counted, .. } = &r.content.change {
+                        frontier.extend(counted.iter().cloned());
+                    }
+                }
+                if frontier.len() > MAX_FRONTIER {
+                    return None;
+                }
+            }
+            Some((stamp(c), frontier))
+        }
         _ => None,
     });
     let eligible: Vec<&RoomRecord<VoteContentV1>> = votes
@@ -378,12 +399,41 @@ mod tests {
             poll: m(1),
             change: PollChange::Close {
                 counted: vec![m(5)],
+                pages: Default::default(),
             },
         };
         assert_eq!(
             hex(&close.encode()),
             "a264706f6c6c01666368616e6765a165436c6f7365a167636f756e7465648105"
         );
+        // Leftovers: a paged close and a page.
+        let paged = PollChangeContentV1 {
+            poll: m(1),
+            change: PollChange::Close {
+                counted: vec![m(5)],
+                pages: Some(ClosePages { set: 7, count: 1 }),
+            },
+        };
+        assert_eq!(
+            hex(&paged.encode()),
+            "a264706f6c6c01666368616e6765a165436c6f7365a267636f756e7465648105657061676573a2637365740765636f756e7401"
+        );
+        let page = PollChangeContentV1 {
+            poll: m(1),
+            change: PollChange::ClosePage {
+                set: 7,
+                counted: vec![m(6)],
+            },
+        };
+        assert_eq!(
+            hex(&page.encode()),
+            "a264706f6c6c01666368616e6765a169436c6f736550616765a2637365740767636f756e7465648106"
+        );
+        for c in [paged, page] {
+            let back: PollChangeContentV1 =
+                ciborium::de::from_reader(c.encode().as_slice()).unwrap();
+            assert_eq!(back, c);
+        }
         let edit = PollChangeContentV1 {
             poll: m(1),
             change: PollChange::Edit {
@@ -465,6 +515,98 @@ mod tests {
     }
 
     #[test]
+    fn a_paged_close_counts_its_authors_pages_of_its_set() {
+        let s = spec(&["a", "b"], false);
+        let votes = vec![
+            vote(1, 2, 10, 100, &[0]),
+            vote(2, 3, 20, 100, &[1]),
+            vote(3, 4, 30, 100, &[1]),
+            vote(4, 5, 40, 100, &[0]),
+        ];
+        let page = |id, by, set, counted: &[i64]| {
+            change(
+                id,
+                by,
+                5,
+                PollChange::ClosePage {
+                    set,
+                    counted: counted.iter().map(|c| m(*c)).collect(),
+                },
+            )
+        };
+        let close = change(
+            10,
+            1,
+            50,
+            PollChange::Close {
+                counted: vec![m(1)],
+                pages: Some(ClosePages { set: 7, count: 1 }),
+            },
+        );
+        // The author's page of set 7 counts; another set's, and someone
+        // else's page of set 7, do not.
+        let changes = [
+            close.clone(),
+            page(11, 1, 7, &[2]),
+            page(12, 1, 8, &[3]),
+            page(13, 9, 7, &[4]),
+        ];
+        let p = count(&s, &votes, &changes);
+        assert!(p.closed);
+        assert_eq!((p.counts.clone(), p.late), (vec![1, 1], 2));
+        // More pages than the close names: the lowest ids, `count` of them.
+        let p = count(
+            &s,
+            &votes,
+            &[close.clone(), page(15, 1, 7, &[3]), page(14, 1, 7, &[2])],
+        );
+        assert_eq!(p.counts, vec![1, 1], "page 14 (vote 2) counts, 15 does not");
+        // A pruned page: its votes stop counting; the close still closes.
+        let p = count(&s, &votes, std::slice::from_ref(&close));
+        assert!(p.closed);
+        assert_eq!(p.counts, vec![1, 0]);
+    }
+
+    #[test]
+    fn close_changes_page_a_frontier_past_one_message() {
+        let small: Vec<MessageId> = (0..10).map(m).collect();
+        assert_eq!(close_changes(small.clone(), 1).len(), 1);
+        let big: Vec<MessageId> = (0..(2 * MAX_CLOSE_PAGE_VOTES + 1) as i64).map(m).collect();
+        let changes = close_changes(big.clone(), 3);
+        assert_eq!(changes.len(), 3);
+        let Some(PollChange::Close {
+            counted,
+            pages: Some(ClosePages { set: 3, count: 2 }),
+        }) = changes.last()
+        else {
+            panic!("the close is last and names two pages");
+        };
+        assert_eq!(counted.len(), MAX_CLOSE_PAGE_VOTES);
+        // Every message fits River's forum message size.
+        for c in &changes {
+            let bytes = PollChangeContentV1 {
+                poll: m(i64::MIN),
+                change: c.clone(),
+            }
+            .encode();
+            assert!(bytes.len() < 10_000, "{} bytes", bytes.len());
+        }
+        // The close and its pages count every vote.
+        let records: Vec<RoomRecord<PollChangeContentV1>> = changes
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| change(1_000_000 + i as i64, 1, 50, c))
+            .collect();
+        let votes: Vec<RoomRecord<VoteContentV1>> = big
+            .iter()
+            .enumerate()
+            .map(|(i, id)| vote(id.0 .0, 1_000 + i as i64, 10, 100, &[0]))
+            .collect();
+        let p = count(&spec(&["a", "b"], false), &votes, &records);
+        assert_eq!((p.counts[0], p.late), (big.len(), 0));
+    }
+
+    #[test]
     fn a_close_counts_its_frontier_only() {
         let s = spec(&["a", "b"], false);
         let votes = vec![
@@ -481,6 +623,7 @@ mod tests {
                 t,
                 PollChange::Close {
                     counted: counted.iter().map(|c| m(*c)).collect(),
+                    pages: Default::default(),
                 },
             )
         };
@@ -546,7 +689,15 @@ mod tests {
         );
         // After the close: ignored.
         let closed = vec![
-            change(9, 1, 4, PollChange::Close { counted: vec![] }),
+            change(
+                9,
+                1,
+                4,
+                PollChange::Close {
+                    counted: vec![],
+                    pages: Default::default(),
+                },
+            ),
             edit(10, 1, 5, &["x", "y"], &[]),
         ];
         assert_eq!(count(&s, &[], &closed).ignored_edits, 1);
@@ -564,7 +715,15 @@ mod tests {
         let p = count(
             &s,
             &[],
-            &[change(9, 1, 4, PollChange::Close { counted: vec![] })],
+            &[change(
+                9,
+                1,
+                4,
+                PollChange::Close {
+                    counted: vec![],
+                    pages: Default::default(),
+                },
+            )],
         );
         assert!(p.results_visible(None));
     }

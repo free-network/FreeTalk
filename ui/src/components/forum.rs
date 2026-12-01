@@ -1332,6 +1332,7 @@ pub fn send_poll_change(poll: MessageId, change: polls::PollChange) -> Result<()
     let label = match change {
         polls::PollChange::Edit { .. } => "poll edit",
         polls::PollChange::Close { .. } => "poll close",
+        polls::PollChange::ClosePage { .. } => "poll close page",
     };
     let content = polls::PollChangeContentV1 {
         poll: poll.clone(),

@@ -333,11 +333,14 @@ pub fn PollBlock(board: BoardView, id: MessageId, #[props(default)] summary: boo
                                 let (poll_id, counted) = (poll_id.clone(), poll.vote_ids.clone());
                                 move |_| {
                                     confirm_close.set(false);
-                                    let change = PollChange::Close {
-                                        counted: counted.clone(),
-                                    };
-                                    if let Err(e) = super::send_poll_change(poll_id.clone(), change) {
-                                        error.set(Some(format!("Failed to close: {e}")));
+                                    // Pages first when the votes do not fit
+                                    // one message (leftovers).
+                                    let changes = super::polls::close_changes(counted.clone(), rand::random());
+                                    for change in changes {
+                                        if let Err(e) = super::send_poll_change(poll_id.clone(), change) {
+                                            error.set(Some(format!("Failed to close: {e}")));
+                                            break;
+                                        }
                                     }
                                 }
                             },

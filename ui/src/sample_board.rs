@@ -1101,9 +1101,14 @@ mod tests {
         let (_, p) = poll(f::POLL_HIDDEN);
         assert!(p.spec.hide_results && !p.results_visible(b.self_id));
         assert_eq!(p.total_voters, 2);
+        // Leftovers: closed on a page; the late vote (named only by
+        // someone else's page) does not count.
+        let (_, p) = poll(f::POLL_PAGED);
+        assert!(p.closed);
+        assert_eq!((p.counts.clone(), p.late), (vec![2, 1], 1));
         // River's views skip every poll record.
         let records = crate::components::forum::room_records::collect(&room);
-        assert!(records.votes.len() >= 15 && records.poll_changes.len() == 3);
+        assert!(records.votes.len() >= 15 && records.poll_changes.len() == 6);
     }
 
     #[test]

@@ -569,6 +569,8 @@ pub const POLL_CLOSED: &str = "Poll: name the next release (closed)";
 pub const POLL_EDITED: &str = "Poll: meetup day (edited before any vote)";
 pub const POLL_IGNORED_EDIT: &str = "Poll: logo colour (edit after a vote ignored)";
 pub const POLL_HIDDEN: &str = "Poll: favourite feature (results after voting)";
+/// Leftovers: closed with more votes than one message names, on a page.
+pub const POLL_PAGED: &str = "Poll: board name vote (closed on pages)";
 /// The ten-option poll is a reply in the single-choice poll's thread.
 pub const POLL_MAX_QUESTION: &str = "Pick a number: a reply poll with ten options.";
 
@@ -593,6 +595,9 @@ pub struct ExamplePolls {
     pub max_options: MessageId,
     /// The vote backdated into the closed poll, outside its frontier
     pub backdated_vote: MessageId,
+    /// Leftovers: closed counting 1,003 votes (most pruned), on a page; a
+    /// page by someone else naming a later vote is ignored.
+    pub paged: MessageId,
 }
 
 /// Every poll state, filed under `under`:
@@ -692,10 +697,49 @@ pub fn add_example_polls(
         &closed,
         PollChange::Close {
             counted: vec![v1, v2, v3],
+            pages: None,
         },
     );
     // Claims a time before the close, but the close did not count it.
     let backdated_vote = add_vote_at(w, k.d, &closed, &[1], early_ms);
+
+    // Leftovers: a close counting more votes than one message holds. Three
+    // votes the room holds and 1,000 it has pruned (fixed ids): the close
+    // and one page. A page by someone else with the same set is ignored, so
+    // the late vote it names does not count.
+    let paged = add_poll(
+        w,
+        k.you,
+        Some(under),
+        spec(
+            POLL_PAGED,
+            "Closed with 1,003 votes counted: more than one message holds, so \
+             the close names a page.",
+            &["FreeTalk", "Plaza"],
+            false,
+            false,
+        ),
+    );
+    let mut counted = vec![
+        add_vote(w, k.a, &paged, &paged, &[0]),
+        add_vote(w, k.b, &paged, &paged, &[0]),
+        add_vote(w, k.c, &paged, &paged, &[1]),
+    ];
+    counted.extend((0..1_000).map(|n| MessageId(freenet_scaffold::util::FastHash(8_800_000 + n))));
+    const SET: u64 = 0x5EED;
+    for change in crate::components::forum::polls::close_changes(counted, SET) {
+        add_poll_change(w, k.you, &paged, change);
+    }
+    let late = add_vote(w, k.d, &paged, &paged, &[1]);
+    add_poll_change(
+        w,
+        k.d,
+        &paged,
+        PollChange::ClosePage {
+            set: SET,
+            counted: vec![late],
+        },
+    );
 
     let edited = add_poll(
         w,
@@ -779,6 +823,7 @@ pub fn add_example_polls(
         hidden,
         max_options,
         backdated_vote,
+        paged,
     }
 }
 

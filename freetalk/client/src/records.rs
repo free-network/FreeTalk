@@ -175,6 +175,10 @@ pub const MAX_POLL_OPTIONS: usize = 10;
 pub const MAX_OPTION_BYTES: usize = 120;
 /// Votes a close or an edit names at most; a longer frontier is ignored.
 pub const MAX_FRONTIER: usize = 4096;
+/// Leftovers: votes one close message (or one close page) names at most,
+/// so it fits River's forum message size (10,000 bytes, a vote id up to 9
+/// bytes of CBOR); a larger close goes on pages ([`close_changes`]).
+pub const MAX_CLOSE_PAGE_VOTES: usize = 900;
 
 /// What a poll asks: everything an edit can change.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
@@ -282,7 +286,51 @@ pub enum PollChange {
         seen: Vec<MessageId>,
     },
     /// No more votes; `counted`: the votes that count (the frontier)
-    Close { counted: Vec<MessageId> },
+    Close {
+        counted: Vec<MessageId>,
+        /// Leftovers: more of the frontier, on [`PollChange::ClosePage`]
+        /// messages by the poll's author with this `set`. Left out when
+        /// `None`, so an unpaged close encodes as before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pages: Option<ClosePages>,
+    },
+    /// Leftovers: one page of a close's frontier (appended last). Counts only
+    /// for a close by the same author naming its `set`.
+    ClosePage { set: u64, counted: Vec<MessageId> },
+}
+
+/// Leftovers: which pages a paged poll close reads: at most `count`
+/// [`PollChange::ClosePage`] messages of `set` by the poll's author.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ClosePages {
+    pub set: u64,
+    pub count: u32,
+}
+
+/// The poll changes that close a poll counting `counted`: pages first
+/// (when it does not fit one message), then the close. `set` ties them
+/// together (a random number).
+pub fn close_changes(counted: Vec<MessageId>, set: u64) -> Vec<PollChange> {
+    if counted.len() <= MAX_CLOSE_PAGE_VOTES {
+        return vec![PollChange::Close {
+            counted,
+            pages: None,
+        }];
+    }
+    let mut chunks = counted.chunks(MAX_CLOSE_PAGE_VOTES);
+    let inline = chunks.next().unwrap_or_default().to_vec();
+    let mut out: Vec<PollChange> = chunks
+        .map(|c| PollChange::ClosePage {
+            set,
+            counted: c.to_vec(),
+        })
+        .collect();
+    let count = out.len() as u32;
+    out.push(PollChange::Close {
+        counted: inline,
+        pages: Some(ClosePages { set, count }),
+    });
+    out
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
