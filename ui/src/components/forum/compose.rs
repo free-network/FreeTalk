@@ -166,6 +166,10 @@ pub fn ComposeModal() -> Element {
         None => "New post".to_string(),
     };
     let (max_title, max_text) = (board.max_title_size, board.max_message_size);
+    // Phase 7: images, where this client may attach them (crate::files).
+    let upload_target =
+        crate::files::upload_target(&board, target.as_ref(), viewed_category.clone());
+    crate::files::upload::set_target(upload_target.clone());
     let board_id = board.board_id();
     let has_draft = !title.read().trim().is_empty() || !text.read().trim().is_empty();
     let mut close = move || {
@@ -419,6 +423,9 @@ pub fn ComposeModal() -> Element {
                     }
                 }
                 div { class: "px-6 pb-4 space-y-2 max-h-[40vh] overflow-y-auto",
+                    if upload_target.is_some() {
+                        crate::files::view::UploadPanel { zone_id: "compose-text-input" }
+                    }
                     button {
                         "data-testid": "compose-poll-toggle",
                         r#type: "button",
