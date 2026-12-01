@@ -199,6 +199,9 @@ impl Powers {
     /// What the menu offers for `post` (`thread`: a thread, else a reply).
     pub fn acts(&self, board: &BoardView, post: &MessageId, thread: bool) -> Vec<Act> {
         let on = |p| self.on(board, post, p);
+        // In a restricted category's room (phase 5): no action whose record
+        // carries the post's words (a title, a notice).
+        let restricted = board.origin.contains_key(post);
         let mut v = Vec::new();
         if thread {
             if on(Power::PinPosts) {
@@ -226,10 +229,12 @@ impl Powers {
                 v.push(Act::Move);
                 v.push(Act::Merge);
             }
-            if on(Power::EditPosts) {
+            // Phase 5: a title written to the (public) index would show a
+            // restricted category's post to everyone.
+            if on(Power::EditPosts) && !restricted {
                 v.push(Act::Retitle);
             }
-        } else if on(Power::MovePosts) {
+        } else if on(Power::MovePosts) && !restricted {
             v.push(Act::Split);
         }
         if on(Power::HidePosts) {
@@ -238,7 +243,7 @@ impl Powers {
         if on(Power::ManageTrash) {
             v.push(Act::Trash);
         }
-        if self.privileged() && on(Power::HidePosts) {
+        if self.privileged() && on(Power::HidePosts) && !restricted {
             v.push(Act::Purge);
         }
         v
@@ -426,6 +431,8 @@ pub fn ModerateDialog(pending: Signal<Option<Pending>>) -> Element {
         .messages
         .iter()
         .filter(|m| !m.is_category() && m.id != p.post)
+        // Phase 5: a merge never crosses into or out of a category's room.
+        .filter(|m| board.room_for(Some(&m.id)) == board.room_for(Some(&p.post)))
         .filter(|m| {
             m.parent
                 .as_ref()
