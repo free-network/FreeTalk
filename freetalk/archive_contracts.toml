@@ -1,0 +1,26 @@
+# FreeTalk archives: legacy contract generations.
+#
+# The analogue of freetalk/index_contracts.toml for the archive contract
+# (freetalk/archive-contract). An archive (a category's index or segment)
+# lives at ContractKey::from_params_and_code(ArchiveParamsV1, archive contract
+# WASM), so every change to the committed WASM (ui/public/contracts/
+# freetalk_archive_contract.wasm) moves every archive of every board to a new
+# key. This file records the BLAKE3 code hash of every PREVIOUS generation;
+# the UI (ui/src/archive/protocol.rs) derives the old keys from it and, when
+# an archive is not found at the current key, GETs them newest first and
+# copies their records forward. Every record is self-authorizing, so any
+# client may do this (.claude/rules/contract-upgrade.md).
+#
+# The CURRENT generation is not listed: it is the bundled WASM.
+#
+# Fields per [[entry]], oldest first:
+#   version     = "A<n>"
+#   protocol    = the ArchiveParamsV1::protocol that WASM served
+#   description = what changed after it
+#   date        = YYYY-MM-DD
+#   code_hash   = BLAKE3 of the WASM bytes, hex (what `b3sum` prints)
+#
+# Add an entry with scripts/freetalk-add-archive-migration.sh BEFORE the
+# rebuild (scripts/freetalk-sync-wasm.sh, run by scripts/sync-wasm.sh) in the
+# generated WASM commit (freetalk-rebase skill). Never remove one.
+#

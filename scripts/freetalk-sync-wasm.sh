@@ -1,6 +1,6 @@
 #!/bin/bash
-# FreeTalk: build the board index contract WASM and copy it to its committed
-# location. Called at the end of scripts/sync-wasm.sh, so the generated WASM
+# FreeTalk: build the board index and archive contract WASMs and copy them to
+# their committed locations. Called at the end of scripts/sync-wasm.sh, so the generated WASM
 # commit (freetalk-rebase skill) rebuilds it with River's WASM.
 #
 # A separate cargo invocation from River's room-contract/chat-delegate
@@ -8,9 +8,10 @@
 # building the index contract beside them could change River's WASM bytes.
 #
 # Before a rebuild that changes the bytes, record the committed generation in
-# freetalk/index_contracts.toml (scripts/freetalk-add-index-migration.sh), as
-# add-room-contract-migration does for the room contract: every board index
-# moves to a new key with the WASM.
+# freetalk/index_contracts.toml (scripts/freetalk-add-index-migration.sh) and
+# freetalk/archive_contracts.toml (scripts/freetalk-add-archive-migration.sh),
+# as add-room-contract-migration does for the room contract: every board index
+# and every archive moves to a new key with its WASM.
 #
 # Usage: scripts/freetalk-sync-wasm.sh
 set -euo pipefail
@@ -18,11 +19,18 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
-echo "Building freetalk-index-contract WASM with rustc $(rustc --version | awk '{print $2}')..."
-cargo build --locked --release --target wasm32-unknown-unknown -p freetalk-index-contract --target-dir target
+build() {
+    local pkg="$1" name="$2"
+    echo "Building $pkg WASM with rustc $(rustc --version | awk '{print $2}')..."
+    cargo build --locked --release --target wasm32-unknown-unknown -p "$pkg" --target-dir target
+    local src="target/wasm32-unknown-unknown/release/$name.wasm"
+    local dst="ui/public/contracts/$name.wasm"
+    [ -f "$src" ] || { echo "ERROR: Build output not found: $src"; exit 1; }
+    cp "$src" "$dst"
+    echo "  Copied $(basename "$src") -> $dst"
+}
 
-SRC="target/wasm32-unknown-unknown/release/freetalk_index_contract.wasm"
-DST="ui/public/contracts/freetalk_index_contract.wasm"
-[ -f "$SRC" ] || { echo "ERROR: Build output not found: $SRC"; exit 1; }
-cp "$SRC" "$DST"
-echo "  Copied $(basename "$SRC") -> $DST"
+# One cargo invocation each, like River's own: the two contracts never share
+# a feature resolution.
+build freetalk-index-contract freetalk_index_contract
+build freetalk-archive-contract freetalk_archive_contract
