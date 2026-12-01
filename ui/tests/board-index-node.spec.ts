@@ -294,4 +294,62 @@ test.describe("Board index on a node @chromium-only", () => {
     }).toPass({ timeout: 150_000 });
     await owner2.context().close();
   });
+  test("a restricted category is its own room: client 2 is invited by the sync and reads it", async ({ browser }) => {
+    test.skip(!board, "the first test did not create a board");
+    test.skip(!APP_2, "set FREETALK_NODE_APP_URL_2 (a second origin) for the restricted category flow");
+    test.setTimeout(720_000);
+    // Phase 5. The owner restricts "Smoke Cat Live": an access group and a
+    // moderator group in the index, a private room with the derived key,
+    // and the CategoryRoom record. Client 2 (Alice, an admin since the
+    // previous test) is added to the access group; the owner's sync invites
+    // her board key; the owner posts in the category's room.
+    const owner = await freshPage(browser, APP!);
+    const of = app(owner);
+    await openBoard(owner, board, boardName, "/admin");
+    const section = byId(of, "restricted-categories");
+    await expect(section).toBeVisible({ timeout: 90_000 });
+    await expect(async () => {
+      await section.getByTestId("restricted-make-category").selectOption({ label: "Smoke Cat Live" }, { timeout: 3_000 });
+      await section.getByTestId("restricted-make-button").click({ timeout: 3_000 });
+      await expect(section.locator('[data-testid^="restricted-item-"]')).toHaveCount(1, { timeout: 3_000 });
+    }).toPass({ timeout: 120_000 });
+    const item = section.locator('[data-testid^="restricted-item-"]').first();
+    await item.getByTestId("restricted-access-add").selectOption({ label: "Alice Admin" }, { timeout: 60_000 });
+    await item.getByTestId("restricted-access-add-button").click();
+    await expect(item.getByTestId("restricted-access-item")).toHaveCount(1, { timeout: 30_000 });
+    await expect(async () => {
+      await item.getByTestId("restricted-sync-now").click({ timeout: 3_000 });
+      await expect(item.getByTestId("restricted-sync-clean")).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 120_000 });
+    await goTo(owner, `#/board/${board}`);
+    await category(of, "Smoke Cat Live").click({ timeout: 30_000 });
+    await expect(byId(of, "restricted-notice")).toHaveAttribute("data-state", "readable", { timeout: 60_000 });
+    const title = `Restricted thread ${stamp}`;
+    await byId(of, "compose-post-button").click();
+    await byId(of, "compose-title-input").fill(title);
+    await byId(of, "compose-text-input").fill("Only the access group reads this");
+    await byId(of, "compose-send-button").click();
+    await expect(byId(of, "post-list").locator('[data-testid^="forum-post-item-"]', { hasText: title })).toHaveCount(1, {
+      timeout: 60_000,
+    });
+    // Let the room's PUT and updates reach the node.
+    await owner.waitForTimeout(20_000);
+    await owner.context().close();
+
+    // Client 2 adds the category's room with its board key (the sync job's
+    // timer, every 15 s) and reads the post. This node gives rooms no live
+    // updates, so a reload reads the room again.
+    const member = await freshPage(browser, APP_2!);
+    const mf = app(member);
+    await expect(async () => {
+      await member.reload();
+      await openBoard(member, board, boardName);
+      await category(mf, "Smoke Cat Live").click({ timeout: 10_000 });
+      await expect(byId(mf, "restricted-notice")).toHaveAttribute("data-state", "readable", { timeout: 45_000 });
+      await expect(
+        byId(mf, "post-list").locator('[data-testid^="forum-post-item-"]', { hasText: title }),
+      ).toHaveCount(1, { timeout: 15_000 });
+    }).toPass({ timeout: 300_000 });
+    await member.context().close();
+  });
 });
