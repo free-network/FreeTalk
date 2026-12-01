@@ -999,7 +999,8 @@ byte-identical (checked by co-building with the WASM commit's toolchain).
   whose access group you are not in, and an empty Archive vault.
 
 Still open after phase 5: the headless reconciler (with `riverctl
-archive`); reports and other FreeTalk records inside category rooms;
+archive`; done since as `riverctl freetalk sync`, "Headless archivist
+decisions"); reports and other FreeTalk records inside category rooms;
 unread and notifications for category rooms (River counts them per room,
 the forum does not merge them into the board); an unban in River, so a
 removed key can come back; board handover (every derived key comes from
@@ -1128,9 +1129,9 @@ byte-identical (checked by co-building with the WASM commit's toolchain).
 - **River files touched:** `ui/src/main.rs` (`mod archive;`) and
   `ui/src/example_data.rs` (one call); nothing else.
 
-Still open after phase 6: the headless archivist. The planner and the
-archive types are in `archive-core` (`riverctl` could depend on its
-`client` feature), but `riverctl archive <board>` also needs the reader for
+Still open after phase 6 (done since: "Headless archivist decisions"): the
+headless archivist. The planner and the archive types are in `archive-core`
+(`riverctl` could depend on its `client` feature), but `riverctl archive <board>` also needs the reader for
 FreeTalk's content types (in `ui/src/archive/reader.rs` and the forum's
 decoders), per-archive GET/PUT/UPDATE with the legacy walk, the index read
 for grants, and the category room sync job of phase 5, none of which the
@@ -1140,6 +1141,89 @@ CLI has; not done. Also open: Freenet's retention of rarely read segments
 archivists may archive the same message twice, which costs segment space);
 the `?room=` read-only view; FreeTalk's other room records inside category
 rooms (as in phase 5).
+
+## Headless archivist decisions
+
+`riverctl freetalk sync <board>` runs a board's background jobs without a UI
+(`FREETALK.md`, "Running the archivist headless"): the phase 6 archivist and
+the phase 5 category room sync, for a board whose owner key, or an admin's,
+riverctl holds. Nothing under `common/`, `contracts/` or `delegates/` changed,
+and no contract WASM changed (River's room contract and chat delegate, the
+index and the archive WASM are byte-identical: the moved code is client-only
+and no contract builds it).
+
+- **One CLI shape: `riverctl freetalk sync`.** Not `riverctl archive`: the
+  command runs two jobs, and more of a board's background work (the owner's
+  index writer, below) belongs under the same name. `--no-archive` and
+  `--no-category-rooms` run one; `--archive-now` is the admin view's Archive
+  now. A `freetalk` subcommand group keeps riverctl's River commands as they
+  are (`main.rs` gains one enum arm).
+- **Shared code moved, not copied: `freetalk/client` (`freetalk-client`).**
+  FreeTalk's room record codecs (reports, thread authors' moderation, polls,
+  votes, poll changes, reposts), the archivist's `RoomReader`, the index's
+  and archives' contract keys with the legacy-list walk, the archivist's job
+  (`build_job`, `plan`, `grant_records`, `chain_heads`) over a plain
+  `RoomInput`, and the phase 5 plan. The UI's modules re-export them and
+  keep only what reads signals or `RoomData`. The crate embeds the
+  committed index and archive WASMs (the UI did before), so it is built
+  only on top of the generated WASM commit, like `river-ui`.
+- **The category room sync's apply is a pure function** (`reconcile::deltas`)
+  returning River deltas in order: bans; the owner's rotation after a removal
+  from a private room (River's own construction: `derive_room_secret` and
+  `build_rotation_encrypted_secrets`, so it converges with the app's and the
+  chat delegate's rotations); invites with the room secret wrapped for every
+  held version; the owner's member info with the deputies. Each delta is
+  checked against a local copy before it is sent. The UI keeps its
+  `RoomData` apply (it also updates the in-memory secrets and the cached
+  member info); a test checks both end in the same room.
+- **Keys.** The board key is riverctl's stored identity for the board (the
+  `--signing-key-file` override applies). On the owner's key, each category
+  room's owner key is derived as the app derives it and checked against the
+  index's `CategoryRoom`; it is used in memory only and never written to
+  `rooms.json`, so riverctl's other commands see no new rooms. On an admin's
+  key, a category room the admin is not yet a member of is skipped (the
+  owner's pass invites the admin first).
+- **Transport.** Rooms go through `ApiClient` (River's generation anchor,
+  migration and heals); the index and the archives through a WebSocket of
+  their own (`cli/src/freetalk/node.rs`), one request at a time, GETs
+  without subscribing: a pass re-reads what it needs, so there is nothing to
+  keep subscribed. A GET miss (`NotFound`, or `freenet local`'s
+  `missing contract` error) walks the legacy lists newest first and merges
+  what it finds; the pass then PUTs the merged copy to the current key.
+- **Re-PUT on a miss (retention).** Freenet evicts contracts only when a
+  node's storage is full. In loop mode a `Syncer` keeps every archive it
+  read; an archive it saw on the network and now misses is PUT again from
+  its copy (reported as `re_put`). `--once` holds nothing between runs, so
+  only loop mode repairs evictions; the board index is re-PUT the same way.
+- **Safe beside the app.** A pass reads every archive the archivist may
+  write (category indexes, the segments their headers list, the chain of
+  seals from segment 1) before planning, as the app waits for every tracked
+  archive to answer. Writes are signed records the contracts merge, so the
+  app and riverctl running the same jobs converge; a pass with nothing to
+  do writes nothing (tested). Two archivists may still list the same message
+  twice (the open per-signer bound of phase 6).
+- **riverctl publishing.** riverctl now depends on FreeTalk's path-only
+  crates, so `cargo publish -p riverctl` would fail in this tree. FreeTalk
+  never publishes riverctl (it already builds on FreeTalk's own river-core);
+  River's release workflow is unchanged and its version untouched.
+- **Fixtures.** `freetalk-client`'s `fixtures` feature builds a board at a
+  10-message cap with a standing archivist grant (the admin), a revoked one
+  (Rita), and a restricted category whose private room has a pending invite
+  (Alice) and a member removed from its access group (Dave). The crate's
+  tests and riverctl's (`cli/src/freetalk/tests.rs`, against an in-memory
+  node that merges like the contracts) run passes over it.
+- **River files touched:** `cli/Cargo.toml` (dependencies), `cli/src/lib.rs`
+  (`pub mod freetalk;`), `cli/src/main.rs` (the `Freetalk` arm); the root
+  `Cargo.toml` (a workspace member) and `Cargo.lock` (the new crate's
+  entries). The UI's FreeTalk modules re-export the moved code.
+
+Still open after this: the owner's index writer (mirroring River's deputies
+into the index's admins, and the room's categories into the index,
+`ui/src/board_index/writer.rs`) is not run headless, so a deputy added while
+only riverctl runs gets no archivist grant until the owner's app mirrors it;
+riverctl cannot create a restricted category's room (the app's
+`make_restricted` does); a cached copy across `--once` runs (so a timer
+could repair evictions too).
 
 ## Open questions
 

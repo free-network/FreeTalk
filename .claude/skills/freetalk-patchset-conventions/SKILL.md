@@ -22,6 +22,7 @@ authorized state, deterministic summaries, signal safety).
 | Forum caps | `Configuration::forum()` (raises `max_recent_messages`/`max_members`; pruning is load-bearing for River's retention horizon, never remove it) | `configuration.rs` |
 | Title limit | `Configuration::max_title_size: Option<usize>` (appended last, byte-neutral); contract drops over-long/multi-line titles; readers check edited titles | `configuration.rs`, `message.rs`, `forum.rs` |
 | Archives (phase 6) | FreeTalk archive contracts per (board owner, category, segment), key from the committed `freetalk_archive_contract.wasm`; batches by the owner or index-granted archivists | `freetalk/archive-core`, `ui/src/archive/` |
+| Headless jobs | `riverctl freetalk sync <board>`: the archivist and the category room sync without a UI, owner's or admin's key | `cli/src/freetalk/`, shared logic in `freetalk/client` |
 | Web app | contract `Dr6q4B1…` (`published-contract/contract-id.txt`) | links, grants |
 | Pointer records | FreeTalk's own author key `river:v1:vk:3Ah7Cwj…` | `pointer-records.toml`, `cli/src/pointer.rs` |
 | Identity tokens | export `FREETALK IDENTITY` armour, import any `-----` armour | `common/src/room_state/identity.rs` |
@@ -94,6 +95,14 @@ Old pre-port FreeTalk boards cannot migrate (different signed schema); don't try
   `example`), read by `forum::board_view_merged`, routed by
   `BoardView::room_for`; admin view `forum/restricted_admin.rs`; moves are
   reposts (`forum/repost.rs`, content type 1006).
+- Client logic shared by the UI and riverctl: `freetalk/client`
+  (`freetalk-client`: FreeTalk's room record codecs, the archivist's
+  `RoomReader` and job, the phase 5 sync plan and its pure `deltas`, the
+  index/archive keys and legacy walk, a `fixtures` board). Put code there,
+  not in `ui/`, when riverctl needs it too; the UI re-exports it.
+- Headless jobs: `cli/src/freetalk/` (`riverctl freetalk sync`; `node.rs`
+  its own WebSocket for FreeTalk's contracts, `sync.rs` one pass over
+  `Net`/`Rooms` traits, tested in-memory in `tests.rs`).
 - Archives (phase 6): `freetalk/archive-core` (state rules, the archivist's
   planner under the `client` feature), `ui/src/archive/` (protocol, sync,
   `runner` archivist, `augment` reading into copies of the rooms, `example`);

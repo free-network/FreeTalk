@@ -50,6 +50,59 @@ flake's deploy-tool, not an older `~/.cargo/bin/deploy-tool`. The `dx build`
 works from the repo root in this tree (dx finds `ui/Dioxus.toml` through
 `--package`); it fails without `ui/assets/styles.css`.
 
+## Running the archivist headless
+
+A board's background jobs normally run in the owner's or an admin's open app:
+the archivist (copies threads into the board's archive contracts before River
+prunes them) and the restricted categories' room sync (invites, removals,
+copied bans, deputies). For a board whose owner is rarely online, `riverctl`
+runs the same jobs without a UI:
+
+```sh
+riverctl freetalk sync <BOARD> --once        # one pass, then exit
+riverctl freetalk sync <BOARD>               # a pass every --interval seconds (120)
+riverctl freetalk sync <BOARD> --format json # one JSON report per pass
+```
+
+`<BOARD>` is the board id (the base58 owner key). riverctl needs the owner's
+or an admin's identity for the board: export it in the app (FREETALK
+IDENTITY token) and `riverctl identity import --file token.txt`.
+
+- **Owner's key:** archives under the owner's key, keeps the index's archivist
+  grants in step with the admins, and does the whole category room sync,
+  including invites, the secret rotation after a removal, and deputies.
+- **Admin's key:** archives under its grant and only bans in category rooms
+  (as the room's deputy); invites and deputies wait for the owner, and the
+  report says how many.
+- `--no-archive`, `--no-category-rooms` run one job only; `--archive-now`
+  archives every thread, not only those River is about to prune.
+
+It is safe beside the app and beside another riverctl: every write is a
+signed record the contracts merge, and a pass that finds nothing to do writes
+nothing. In loop mode it keeps what it read, so an archive the network lost
+(Freenet evicts contracts only when a node's storage is full) is PUT again
+from its copy. Use your own node (`--node-url`).
+
+As a systemd user service (`~/.config/systemd/user/freetalk-sync.service`):
+
+```ini
+[Unit]
+Description=FreeTalk headless archivist for one board
+After=network-online.target
+
+[Service]
+ExecStart=%h/.cargo/bin/riverctl --no-version-check freetalk sync <BOARD> --interval 300
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target
+```
+
+`systemctl --user enable --now freetalk-sync` (and `loginctl enable-linger`
+to keep it running while you are logged out). For a timer instead, use
+`--once` with `Type=oneshot` and a `.timer` unit.
+
 ## How it maps onto River
 
 | FreeTalk | River |

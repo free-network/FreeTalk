@@ -169,8 +169,8 @@ A revoked archivist's earlier batches therefore never need re-signing.
 ## Who archives, and when
 
 The **archivist** is the client of the owner or of any deputy: a background
-task in the UI, like River's secret-rotation catch-up. Later, a headless
-`riverctl archive` command can do the same.
+task in the UI, like River's secret-rotation catch-up, or headless:
+`riverctl freetalk sync <board>` (`FREETALK.md`).
 
 - **Trigger:** the room holds more than 80% of `max_recent_messages`, or a
   thread has been idle for more than N days. Whole threads are archived,

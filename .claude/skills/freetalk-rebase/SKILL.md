@@ -58,10 +58,10 @@ After each conflict: `RUSTC_WRAPPER= cargo check -p river-core -p river-ui`.
 
 ## 3. Test the rebased hand-written commits
 
-The UI embeds the board index and archive WASMs (`include_bytes!` in
-`ui/src/board_index/protocol.rs` and `ui/src/archive/protocol.rs`), which only the WASM
-commit adds. Put the old ones in the working tree (uncommitted) first, or `river-ui` does
-not compile:
+The board index and archive WASMs are embedded by `freetalk/client/src/protocol.rs`
+(`include_bytes!`; the UI and riverctl both depend on `freetalk-client`), and only the WASM
+commit adds them. Put the old ones in the working tree (uncommitted) first, or `river-ui`
+and `riverctl` do not compile:
 
 ```bash
 git show $WASM:ui/public/contracts/freetalk_index_contract.wasm > ui/public/contracts/freetalk_index_contract.wasm
@@ -164,6 +164,8 @@ git commit -F <(git show -s --format=%B $WASM)
 git diff $TIP                             # must be empty (or rustfmt-only from the script)
 ```
 
+`freetalk/client` is client-only (no contract builds it), so moving commits that touch
+it is fine; they still change the root `Cargo.lock`, so prove the copy as below.
 Only valid when the moved commits do not touch `common/`, `contracts/`, `delegates/`,
 `freetalk/index-core`, `freetalk/index-contract`, `freetalk/archive-core`,
 `freetalk/archive-contract`, or the root `Cargo.toml`/`Cargo.lock`;
