@@ -32,6 +32,7 @@ use crate::board_index::sync::{push_backoff_ms, REFETCH_MS, REQUEST_RETRY_MS};
 #[cfg_attr(feature = "no-sync", allow(dead_code))]
 pub const TICK_MS: u64 = 3_000;
 
+#[cfg_attr(feature = "no-sync", allow(dead_code))]
 pub trait Net {
     fn get(&mut self, id: ContractInstanceId, subscribe: bool);
     fn put(&mut self, owner: VerifyingKey, slot: Slot, state: Vec<u8>);
@@ -48,6 +49,7 @@ pub enum Answer<'a> {
 }
 
 /// One archive and its sync state.
+#[cfg_attr(feature = "no-sync", allow(dead_code))]
 pub struct SlotTrack {
     pub owner: VerifyingKey,
     pub slot: Slot,
@@ -67,6 +69,7 @@ pub struct SlotTrack {
     legacy_asked: bool,
 }
 
+#[cfg_attr(feature = "no-sync", allow(dead_code))]
 impl SlotTrack {
     pub fn new(owner: VerifyingKey, slot: Slot) -> Self {
         SlotTrack {

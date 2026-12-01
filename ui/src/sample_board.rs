@@ -95,6 +95,7 @@ pub fn build_sample_board_and_index() -> (RoomData, freetalk_index_core::fixture
     (room, index)
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 /// [`build_sample_board_and_index`] and the rooms of its restricted
 /// categories (phase 5, `crate::category_rooms::example`), as the owner's
 /// device holds them.
