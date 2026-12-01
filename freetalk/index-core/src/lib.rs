@@ -25,8 +25,8 @@ use river_core::room_state::message::MessageId;
 use serde::{Deserialize, Serialize};
 
 pub use materialize::{
-    ArchivistView, AuthorityView, CategoryRoomView, CategoryView, EpochView, GrantView, GroupView,
-    MemberNote, Reason, ResolutionView,
+    ArchivistView, AuthorityView, CategoryRoomView, CategoryView, EpochView, FileDenyView,
+    GrantView, GroupView, MemberNote, Reason, ResolutionView,
 };
 pub use moderation::{BoardPosts, ModerationView, Place};
 pub use record::{

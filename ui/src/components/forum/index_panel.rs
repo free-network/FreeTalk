@@ -325,6 +325,19 @@ pub fn describe_record_named(
         }
         IndexBody::FrontierPage { .. } => "Frontier page".to_string(),
         IndexBody::Fold => "Fold (joins the index's heads)".to_string(),
+        // Phase 7: images.
+        IndexBody::FilePolicy { public_uploads } => {
+            if *public_uploads {
+                "Allow every member's images".to_string()
+            } else {
+                "Show images only from members with the attach images power".to_string()
+            }
+        }
+        IndexBody::FileDeny { file, denied, .. } => format!(
+            "{} image {}",
+            if *denied { "Deny" } else { "Allow again" },
+            short(file)
+        ),
         IndexBody::ReplyPage { entries } => format!(
             "Close frontier page ({} {})",
             entries.len(),

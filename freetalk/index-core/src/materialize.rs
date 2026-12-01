@@ -119,6 +119,14 @@ pub struct ResolutionView {
     pub reason: ModReason,
 }
 
+/// Phase 7: a denied file (the winning `FileDeny` record on it).
+#[derive(Clone, PartialEq, Debug)]
+pub struct FileDenyView {
+    pub record: RecordId,
+    pub signer: Key,
+    pub reason: ModReason,
+}
+
 /// Phase 5: where a restricted category's room is, and who belongs to it
 /// (the winning owner record for the category).
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -164,6 +172,10 @@ pub struct AuthorityView {
     pub category_rooms: BTreeMap<MessageId, CategoryRoomView>,
     /// Phase 6: archivist grants by record id.
     pub archivists: BTreeMap<RecordId, ArchivistView>,
+    /// Phase 7: the owner's public-uploads switch (off without a record).
+    pub public_uploads: bool,
+    /// Phase 7: denied files by id (the winning record says denied).
+    pub denied_files: BTreeMap<RecordId, FileDenyView>,
 }
 
 impl AuthorityView {
@@ -376,6 +388,9 @@ pub(crate) struct Eval<'a> {
     /// Phase 6: archivist grants, and revocations by the grant they end.
     archivist_grants: Vec<usize>,
     archivist_revokes: BTreeMap<RecordId, Vec<usize>>,
+    /// Phase 7: the owner's file policy records, and denials by file.
+    file_policy: Vec<usize>,
+    file_denies: BTreeMap<RecordId, Vec<usize>>,
     /// Records whose frontier and target are well formed.
     shape: Vec<Result<(), Reason>>,
     closures: RefCell<BTreeMap<usize, Bits>>,
@@ -403,6 +418,8 @@ impl<'a> Eval<'a> {
             category_room_records: BTreeMap::new(),
             archivist_grants: Vec::new(),
             archivist_revokes: BTreeMap::new(),
+            file_policy: Vec::new(),
+            file_denies: BTreeMap::new(),
             shape: Vec::new(),
             closures: RefCell::new(BTreeMap::new()),
             over_signer_cap: Bits::new(0),
@@ -473,6 +490,8 @@ impl<'a> Eval<'a> {
                 IndexBody::ArchivistRevoke { grant, .. } => {
                     e.archivist_revokes.entry(*grant).or_default().push(i)
                 }
+                IndexBody::FilePolicy { .. } => e.file_policy.push(i),
+                IndexBody::FileDeny { file, .. } => e.file_denies.entry(*file).or_default().push(i),
                 IndexBody::FrontierPage { .. }
                 | IndexBody::Moderate { .. }
                 | IndexBody::KeyEpoch { .. }
@@ -801,6 +820,17 @@ impl<'a> Eval<'a> {
             IndexBody::CategoryRoom { .. } => false,
             // Phase 6: archivists are the owner's to name and to end.
             IndexBody::ArchivistGrant { .. } | IndexBody::ArchivistRevoke { .. } => false,
+            // Phase 7: the switch is the owner's.
+            IndexBody::FilePolicy { .. } => false,
+            IndexBody::FileDeny { .. } => {
+                if self.has_power(k, Power::RetireImages, &[], i, ctx) {
+                    true
+                } else if ctx != Ctx::Unrevoked && self.valid(i, Ctx::Unrevoked).is_ok() {
+                    return Err(Reason::Revoked);
+                } else {
+                    return Err(Reason::MissingPower(Power::RetireImages));
+                }
+            }
             IndexBody::KeyEpoch { scope, .. } => {
                 self.is_admin(k, i, ctx)
                     || matches!(scope, EpochScope::Group(g)
@@ -878,6 +908,8 @@ impl<'a> Eval<'a> {
             resolutions: BTreeMap::new(),
             category_rooms: BTreeMap::new(),
             archivists: BTreeMap::new(),
+            public_uploads: false,
+            denied_files: BTreeMap::new(),
         };
         let mut effective = Bits::new(n);
         for &i in &self.dag.order {
@@ -1014,6 +1046,31 @@ impl<'a> Eval<'a> {
                 .collect();
             v.archivists
                 .insert(id, ArchivistView { key: *key, revoked });
+        }
+        if let Some(w) = self.winner(&self.file_policy, &effective) {
+            if let IndexBody::FilePolicy { public_uploads } = &self.dag.recs[w].body {
+                v.public_uploads = *public_uploads;
+            }
+        }
+        for (file, recs) in &self.file_denies {
+            if let Some(w) = self.winner(recs, &effective) {
+                let r = self.dag.recs[w];
+                if let IndexBody::FileDeny {
+                    denied: true,
+                    reason,
+                    ..
+                } = &r.body
+                {
+                    v.denied_files.insert(
+                        *file,
+                        FileDenyView {
+                            record: self.dag.ids[w],
+                            signer: r.signer,
+                            reason: reason.clone(),
+                        },
+                    );
+                }
+            }
         }
         v
     }

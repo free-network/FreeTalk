@@ -472,6 +472,25 @@ pub enum IndexBody {
     /// signed by the same key. Carries no authority of its own. Appended
     /// last.
     ReplyPage { entries: BTreeSet<MessageId> },
+    /// Phase 7: the owner's switch for images. With `public_uploads`, every
+    /// member's posts show their images (`freetalk-file-core` files);
+    /// without it only posts by keys holding [`Power::AttachImages`] for
+    /// the post's category do. Owner only; anyone else's is held and
+    /// ignored. Records supersede those in their causal past; of the
+    /// concurrent ones left, the highest id wins. Appended last.
+    FilePolicy { public_uploads: bool },
+    /// Phase 7: the denylist. `file` (a file contract's id, the BLAKE3 hash
+    /// of its genesis; on a private board a keyed hash, so it names no
+    /// plaintext) is taken down, or with `denied: false` allowed again.
+    /// Readers never fetch a denied file. Needs
+    /// [`Power::RetireImages`] for the whole board. Records on one file
+    /// supersede those in their causal past; of the concurrent ones left,
+    /// the highest id wins. Appended last.
+    FileDeny {
+        file: RecordId,
+        denied: bool,
+        reason: ModReason,
+    },
 }
 
 /// Phase 6: the head of an archivist's batch chain in one archive segment
@@ -797,6 +816,7 @@ impl IndexBody {
             IndexBody::Fold => Kind::Fold,
             // Shares the frontier pages' cap: both are pages of a frontier.
             IndexBody::ReplyPage { .. } => Kind::FrontierPage,
+            IndexBody::FilePolicy { .. } | IndexBody::FileDeny { .. } => Kind::Files,
         }
     }
 
@@ -858,7 +878,9 @@ impl IndexBody {
             | IndexBody::GroupAdd { .. }
             | IndexBody::CategoryRoom { .. }
             | IndexBody::ArchivistGrant { .. }
+            | IndexBody::FilePolicy { .. }
             | IndexBody::Fold => Ok(()),
+            IndexBody::FileDeny { reason, .. } => reason.check(MAX_REASON_BYTES),
             IndexBody::ReplyPage { entries } => {
                 if entries.is_empty() || entries.len() > MAX_FRONTIER_ENTRIES {
                     Err("reply page empty or too large".into())
@@ -985,10 +1007,12 @@ pub enum Kind {
     Archivist,
     /// Leftovers: folds.
     Fold,
+    /// Phase 7: the public-uploads switch and the denylist.
+    Files,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 11] = [
+    pub const ALL: [Kind; 12] = [
         Kind::Admin,
         Kind::Group,
         Kind::GroupMembership,
@@ -1000,6 +1024,7 @@ impl Kind {
         Kind::CategoryRoom,
         Kind::Archivist,
         Kind::Fold,
+        Kind::Files,
     ];
 
     /// A record not signed by the owner is dropped when its causal past
@@ -1027,6 +1052,9 @@ impl Kind {
             // Leftovers: a fold joins up to 64 heads into one, so this many
             // fold a width far past what the index can hold.
             Kind::Fold => 256,
+            // Phase 7: denials and the owner's switch (the owner is not
+            // capped).
+            Kind::Files => 1024,
         }
     }
 }
