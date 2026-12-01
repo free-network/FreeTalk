@@ -4971,6 +4971,7 @@ dependencies = [
  "freenet-migrate-build",
  "freenet-scaffold",
  "freenet-stdlib 0.12.2",
+ "freetalk-archive-core",
  "freetalk-index-core",
  "futures",
  "futures-timer",

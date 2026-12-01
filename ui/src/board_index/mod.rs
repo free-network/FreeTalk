@@ -320,55 +320,69 @@ pub fn room_facts_deputy(room: &RoomData, vk: &VerifyingKey) -> bool {
         .contains(&MemberId::from(vk))
 }
 
-/// Whether `id` is a board index (current or legacy key) this client syncs.
+/// Whether `id` is a board index (current or legacy key) or, from phase 6,
+/// an archive this client syncs (`crate::archive`).
 pub fn claims(id: &freenet_stdlib::prelude::ContractInstanceId) -> bool {
-    sync::claims(id)
+    sync::claims(id) || crate::archive::sync::claims(id)
 }
 
-/// Route a GET response. `true` if it was a board index's.
+/// Route a GET response. `true` if it was a board index's or an archive's.
 pub fn deliver_state(id: &freenet_stdlib::prelude::ContractInstanceId, bytes: &[u8]) -> bool {
     sync::deliver(id, sync::Answer::State(bytes))
+        || crate::archive::sync::deliver(id, crate::archive::sync::Answer::State(bytes))
 }
 
-/// Route a `NotFound`. `true` if it was a board index's.
+/// Route a `NotFound`. `true` if it was a board index's or an archive's.
 pub fn deliver_not_found(id: &freenet_stdlib::prelude::ContractInstanceId) -> bool {
     sync::deliver(id, sync::Answer::NotFound)
+        || crate::archive::sync::deliver(id, crate::archive::sync::Answer::NotFound)
 }
 
-/// Route an error the node sent. `true` if it named a board index's
-/// contract as missing, which counts as its `NotFound`.
+/// Route an error the node sent. `true` if it named a board index's or an
+/// archive's contract as missing, which counts as its `NotFound`.
 pub fn deliver_error(error_text: &str) -> bool {
-    sync::deliver_error(error_text)
+    sync::deliver_error(error_text) || crate::archive::sync::deliver_error(error_text)
 }
 
-/// Route an update notification. `true` if it was a board index's.
+/// Route an update notification. `true` if it was a board index's or an
+/// archive's.
 pub fn deliver_update(
     id: &freenet_stdlib::prelude::ContractInstanceId,
     update: &freenet_stdlib::prelude::UpdateData,
 ) -> bool {
+    use crate::archive::sync::Answer as A;
     use freenet_stdlib::prelude::UpdateData;
     match update {
-        UpdateData::State(s) => sync::deliver(id, sync::Answer::State(s.as_ref())),
-        UpdateData::Delta(d) => sync::deliver(id, sync::Answer::Delta(d.as_ref())),
+        UpdateData::State(s) => {
+            sync::deliver(id, sync::Answer::State(s.as_ref()))
+                || crate::archive::sync::deliver(id, A::State(s.as_ref()))
+        }
+        UpdateData::Delta(d) => {
+            sync::deliver(id, sync::Answer::Delta(d.as_ref()))
+                || crate::archive::sync::deliver(id, A::Delta(d.as_ref()))
+        }
         UpdateData::StateAndDelta { state, .. } => {
             sync::deliver(id, sync::Answer::State(state.as_ref()))
+                || crate::archive::sync::deliver(id, A::State(state.as_ref()))
         }
         _ => claims(id),
     }
 }
 
-/// Route a `PutResponse`. `true` if it was a board index's.
+/// Route a `PutResponse`. `true` if it was a board index's or an archive's.
 pub fn deliver_put(id: &freenet_stdlib::prelude::ContractInstanceId) -> bool {
     sync::deliver(id, sync::Answer::Put)
+        || crate::archive::sync::deliver(id, crate::archive::sync::Answer::Put)
 }
 
-/// Route a `SubscribeResponse`. `true` if it was a board index's (River then
-/// neither re-PUTs nor GETs it as a room).
+/// Route a `SubscribeResponse`. `true` if it was a board index's or an
+/// archive's (River then neither re-PUTs nor GETs it as a room).
 pub fn deliver_subscribed(
     id: &freenet_stdlib::prelude::ContractInstanceId,
     subscribed: bool,
 ) -> bool {
     sync::deliver(id, sync::Answer::Subscribed(subscribed))
+        || crate::archive::sync::deliver(id, crate::archive::sync::Answer::Subscribed(subscribed))
 }
 
 #[cfg(all(test, debug_assertions))]

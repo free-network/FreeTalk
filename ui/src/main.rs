@@ -2,6 +2,7 @@
 
 use dioxus::prelude::*;
 
+mod archive;
 mod avatar_salt;
 // FreeTalk: the board index (control plane of a board).
 mod board_index;

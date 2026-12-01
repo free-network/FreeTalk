@@ -505,6 +505,17 @@ fn publish_status(t: &Tracked) {
     });
 }
 
+/// Phase 6: `owner`'s synced index as this client holds it now, read
+/// outside every signal (the archivist's timer).
+#[cfg_attr(feature = "no-sync", allow(dead_code))]
+pub fn snapshot_of(owner: &VerifyingKey) -> Option<BoardIndex> {
+    with_tracked(|m| {
+        m.get(&owner.to_bytes())
+            .filter(|t| t.on_network.is_some())
+            .map(Tracked::snapshot)
+    })
+}
+
 /// Push `owner`'s index again now (the feedback layer's Retry).
 pub fn push_now(owner: &VerifyingKey) {
     with_tracked(|m| {
@@ -535,7 +546,7 @@ pub fn deliver(id: &ContractInstanceId, answer: Answer) -> bool {
 
 /// Whether `error_text` is the node's `missing contract: <id>` for `id`
 /// (and not for a longer id that starts with it).
-fn names_missing_contract(error_text: &str, id: &ContractInstanceId) -> bool {
+pub(crate) fn names_missing_contract(error_text: &str, id: &ContractInstanceId) -> bool {
     let needle = format!("missing contract: {id}");
     error_text.match_indices(&needle).any(|(at, _)| {
         !error_text[at + needle.len()..]

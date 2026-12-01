@@ -106,6 +106,8 @@ fn ForumLayout() -> Element {
     use_hook(crate::board_index::sync::start);
     // FreeTalk phase 5: the category room sync job (crate::category_rooms).
     use_hook(crate::category_rooms::runner::start);
+    // Phase 6: the archives and the archivist.
+    use_hook(crate::archive::sync::start);
     use_hook(super::permalink::install_permalink_click_interceptor);
     let route = use_route::<Route>();
     let nav = navigator();

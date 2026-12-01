@@ -103,6 +103,22 @@ pub fn build_sample_board_full() -> (
     freetalk_index_core::fixtures::ExampleIndex,
     Vec<RoomData>,
 ) {
+    let (room, index, rooms, _) = build_sample_board_archived();
+    (room, index, rooms)
+}
+
+/// Phase 6: [`build_sample_board_full`] and the board's archives
+/// (`crate::archive::example`), whose archivist grant and revocation are in
+/// the index it returns.
+pub fn build_sample_board_archived() -> (
+    RoomData,
+    freetalk_index_core::fixtures::ExampleIndex,
+    Vec<RoomData>,
+    std::collections::BTreeMap<
+        freetalk_archive_core::archivist::Slot,
+        std::sync::Arc<crate::archive::SlotView>,
+    >,
+) {
     let mut csprng = OsRng;
     let owner_sk = SigningKey::generate(&mut csprng);
     let owner_vk = owner_sk.verifying_key();
@@ -591,7 +607,13 @@ pub fn build_sample_board_full() -> (
         },
         "Carol Writer",
     );
-    (room, index, category_rooms)
+    let archives = crate::archive::example::sample_archives(
+        &room,
+        &mut index,
+        category_rooms.first().map(|r| (&phase5.staff, r)),
+        Some(&phase5.vault),
+    );
+    (room, index, category_rooms, archives)
 }
 
 /// Who writes the sample board's phase 3 room records.
@@ -716,8 +738,10 @@ pub fn inject_and_open(nav: dioxus::router::Navigator) {
             warn!("Not injecting the sample board: connected to Freenet");
             return;
         }
-        let (room, index, category_rooms) = build_sample_board_full();
+        let (room, index, category_rooms, archives) = build_sample_board_archived();
         let owner_vk = room.owner_vk;
+        // Phase 6: its archives are local too.
+        crate::archive::set_local(owner_vk, archives);
         seed_local_examples(&room, index.general.clone());
         // Registered before ROOMS sees it, so no sync pass meets it unmarked.
         crate::local_only::mark_local_only(owner_vk);

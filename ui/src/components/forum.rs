@@ -202,6 +202,9 @@ pub struct BoardView {
     pub origin: HashMap<MessageId, ed25519_dalek::VerifyingKey>,
     /// Phase 5: reposts (a moderator's copy of a moved post), by message id.
     pub reposts: HashMap<MessageId, repost::RepostContentV1>,
+    /// Phase 6: posts and replies read from the board's archives (the room
+    /// pruned them); `current_board` fills it (`crate::archive::augment`).
+    pub archived: std::collections::HashSet<MessageId>,
 }
 
 /// A home-page group: a heading over the top-level categories that name it
@@ -436,21 +439,57 @@ pub fn current_board() -> Option<BoardView> {
         }
     };
     let index = crate::board_index::index_for(&key);
+    // Phase 6: the board's archives, read into copies of the rooms.
+    let archives = crate::archive::archives_for(&key);
+    let restricted: std::collections::BTreeSet<MessageId> = index
+        .as_ref()
+        .map(|ix| ix.view.category_rooms.keys().cloned().collect())
+        .unwrap_or_default();
+    let augment = |room: &RoomData, category: Option<&MessageId>| {
+        archives.as_ref().and_then(|a| {
+            crate::archive::augment(
+                room,
+                &crate::archive::slots_for_room(a, &restricted, category),
+            )
+        })
+    };
     // Phase 5: the category rooms this client holds for the board.
-    let extra: Vec<&RoomData> = index
+    let extra: Vec<(
+        &RoomData,
+        Option<std::sync::Arc<(RoomData, std::collections::HashSet<MessageId>)>>,
+    )> = index
         .as_ref()
         .map(|ix| {
             ix.view
                 .category_rooms
-                .values()
-                .filter_map(|c| rooms.map.get(&c.room_owner.0))
+                .iter()
+                .filter_map(|(cat, c)| {
+                    rooms
+                        .map
+                        .get(&c.room_owner.0)
+                        .map(|r| (r, augment(r, Some(cat))))
+                })
                 .collect()
         })
         .unwrap_or_default();
-    rooms
-        .map
-        .get(&key)
-        .map(|room| board_view_merged(room, index.as_deref(), &extra))
+    let extra_refs: Vec<&RoomData> = extra
+        .iter()
+        .map(|(r, a)| a.as_ref().map_or(*r, |a| &a.0))
+        .collect();
+    let room = rooms.map.get(&key)?;
+    let board_aug = augment(room, None);
+    let mut b = board_view_merged(
+        board_aug.as_ref().map_or(room, |a| &a.0),
+        index.as_deref(),
+        &extra_refs,
+    );
+    for a in board_aug
+        .iter()
+        .chain(extra.iter().filter_map(|(_, a)| a.as_ref()))
+    {
+        b.archived.extend(a.1.iter().cloned());
+    }
+    Some(b)
 }
 
 /// The board as the forum shows it: a pure function of the room and its
@@ -755,6 +794,7 @@ pub fn board_view_merged(
         category_room_of,
         origin,
         reposts,
+        archived: Default::default(),
     }
 }
 
@@ -1524,6 +1564,7 @@ pub(crate) mod tests {
             category_room_of: HashMap::new(),
             origin: HashMap::new(),
             reposts: HashMap::new(),
+            archived: Default::default(),
         }
     }
 
