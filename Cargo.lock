@@ -2587,6 +2587,8 @@ dependencies = [
  "ciborium",
  "ed25519-dalek",
  "freenet-scaffold",
+ "freenet-stdlib 0.12.2",
+ "freetalk-archive-core",
  "freetalk-index-core",
  "river-core",
  "serde",

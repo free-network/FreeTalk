@@ -20,3 +20,5 @@ chrono.workspace = true
 freenet-scaffold.workspace = true
 river-core = { path = "../../common", default-features = false, features = ["ecies", "ecies-randomized"] }
 freetalk-index-core = { path = "../index-core", features = ["seal"] }
+freetalk-archive-core = { path = "../archive-core", features = ["client"] }
+freenet-stdlib.workspace = true
