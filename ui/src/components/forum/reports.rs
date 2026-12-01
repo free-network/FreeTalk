@@ -37,8 +37,7 @@ fn now_secs() -> u64 {
 
 /// Whether this client offers "report" on `post`.
 pub fn may_report(board: &BoardView, post: &ForumMessage) -> bool {
-    board.is_public
-        && board.can_act()
+    board.can_act()
         && !post.is_self
         && !post.is_category()
         && board.queue.report_epoch.is_some()

@@ -256,6 +256,21 @@ pub fn describe_record(
         }
         IndexBody::Grant { principal: p, .. } => format!("Grant to {}", principal(p)),
         IndexBody::GrantRevoke { grant, .. } => format!("Revoke grant {}", short(grant)),
+        // Leftovers: a private board's category, its words sealed.
+        IndexBody::Category {
+            category,
+            content: Some(_),
+            sealed: Some(_),
+            layout,
+        } => format!(
+            "{} {} (its name sealed to the board's members)",
+            if layout.as_ref().is_some_and(|l| l.is_group) {
+                "Group"
+            } else {
+                "Category"
+            },
+            crate::components::forum::id_string(category)
+        ),
         IndexBody::Category {
             content: Some(c),
             layout: Some(l),

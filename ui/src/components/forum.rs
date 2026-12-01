@@ -47,6 +47,7 @@ pub mod restricted_admin;
 pub mod roles;
 pub mod room_records;
 pub mod routes;
+pub mod sealed;
 pub mod search;
 pub mod store;
 pub mod top_bar;
@@ -758,19 +759,33 @@ pub fn board_view_merged(
     // In the (time, id) order `room_records::collect` gives, across rooms.
     records.sort();
     let (groups, layouts) = match index {
-        Some(index) => apply_index(&mut messages, index, self_id, &name_of, salt.as_ref()),
+        Some(index) => apply_index(
+            &mut messages,
+            index,
+            self_id,
+            &name_of,
+            salt.as_ref(),
+            &room.secrets,
+        ),
         None => (Vec::new(), HashMap::new()),
     };
     break_category_cycles(&mut messages);
+    let is_public = config.privacy_mode == river_core::room_state::privacy::PrivacyMode::Public;
     let moderation = match index {
         Some(index) => {
             let posts = moderation::board_posts(&messages);
             let view = crate::board_index::moderation_for(index, &posts);
+            // Leftovers: a private board's titles and notices are sealed to
+            // the room; open them with its secrets.
+            let view = if is_public {
+                view
+            } else {
+                std::sync::Arc::new(sealed::open_view(&view, index, &room.secrets))
+            };
             moderation::apply(&mut messages, view)
         }
         None => moderation::BoardModeration::default(),
     };
-    let is_public = config.privacy_mode == river_core::room_state::privacy::PrivacyMode::Public;
     let queue = {
         let member_key = |id: MemberId| {
             crate::components::conversation::avatar::member_vk_bytes(state, &room.owner_vk, id)
@@ -791,6 +806,7 @@ pub fn board_view_merged(
                 self_id,
                 self_sk: room.signing_key(),
                 public: is_public,
+                secrets: &room.secrets,
                 member_key: &member_key,
                 name_of: &name_of,
                 banned: state.bans.0.iter().map(|b| b.ban.banned_user).collect(),
@@ -904,8 +920,12 @@ fn apply_index(
     self_id: Option<MemberId>,
     name_of: &dyn Fn(MemberId) -> String,
     salt: Option<&[u8; 32]>,
+    secrets: &HashMap<u32, [u8; 32]>,
 ) -> (Vec<BoardGroup>, HashMap<MessageId, CategoryLayout>) {
-    let categories = &index.view.categories;
+    // Leftovers: a private board's index categories carry their content
+    // sealed to the room (`forum::sealed`); open them first.
+    let opened = sealed::open_categories(index, secrets);
+    let categories = opened.as_ref().unwrap_or(&index.view.categories);
     let is_group = |v: &freetalk_index_core::CategoryView| {
         v.content.is_some() && v.layout.as_ref().is_some_and(|l| l.is_group)
     };
@@ -1476,18 +1496,36 @@ pub fn edit_category(target: MessageId, edit: CategoryEditPayload) -> Result<(),
     // client may: owner, admin or a ManageCategories grant).
     if let Some(board) = current_board() {
         if let Some(c) = board.find(&target).and_then(|m| m.category.clone()) {
-            crate::board_index::sync::queue_category_edit(
-                board.owner_vk,
-                target.clone(),
-                CategoryContentV1 {
-                    name: edit.new_name.clone(),
-                    description: edit.new_description.clone(),
-                    icon: edit.new_icon.clone(),
-                    color: edit.new_color.clone(),
-                    parent_category_id: c.parent_category_id,
-                },
-            );
-            feedback::track_index_write(board.owner_vk);
+            let content = CategoryContentV1 {
+                name: edit.new_name.clone(),
+                description: edit.new_description.clone(),
+                icon: edit.new_icon.clone(),
+                color: edit.new_color.clone(),
+                parent_category_id: c.parent_category_id,
+            };
+            if board.is_public {
+                crate::board_index::sync::queue_category_edit(
+                    board.owner_vk,
+                    target.clone(),
+                    content,
+                );
+                feedback::track_index_write(board.owner_vk);
+            } else if let Some(v) = crate::board_index::index_for(&board.owner_vk)
+                .and_then(|ix| ix.view.categories.get(&target).cloned())
+                .filter(|v| v.content.is_some())
+            {
+                // Leftovers: a private board's index holds a category only
+                // where the layout editor put it, sealed; keep it current,
+                // sealed too (the room's edit alone would lose to it).
+                let _ = category_admin::write(
+                    &board,
+                    freetalk_index_core::IndexBody::category_with_layout(
+                        target.clone(),
+                        Some(content),
+                        v.layout,
+                    ),
+                );
+            }
         }
     }
     perform(

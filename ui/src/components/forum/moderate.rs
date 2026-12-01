@@ -6,8 +6,9 @@
 //! the index says you hold now. Destructive actions (hide, trash, merge,
 //! split, purge) ask you to type their name.
 //!
-//! Not on private boards: the board index is a public contract, and a
-//! reason or title written there would leak what the room seals.
+//! On private boards (leftovers) the board index, a public contract, gets
+//! no readable words: reasons are sealed to the moderators' key epoch,
+//! titles and notices to the board's room (`forum::sealed`).
 //!
 //! Purge is River's ban plus an index record: the dialog writes the
 //! replacement notice, then opens the author in River's member modal, whose
@@ -115,8 +116,6 @@ impl Pending {
 pub struct Powers {
     key: Option<Key>,
     index: Option<Arc<BoardIndex>>,
-    /// The board is public (moderation writes allowed).
-    public: bool,
 }
 
 /// The category a post is in, following its parents (a reply's thread's).
@@ -146,7 +145,6 @@ impl Powers {
         Powers {
             key: board.self_vk.map(Key),
             index: crate::board_index::index_for(&board.owner_vk),
-            public: board.is_public,
         }
     }
 
@@ -154,7 +152,7 @@ impl Powers {
     /// whole board).
     pub fn has(&self, power: Power, category: Option<&MessageId>) -> bool {
         match (&self.key, &self.index) {
-            (Some(k), Some(ix)) if self.public => ix.view.has_power(k, power, category),
+            (Some(k), Some(ix)) => ix.view.has_power(k, power, category),
             _ => false,
         }
     }
@@ -175,7 +173,7 @@ impl Powers {
     /// The owner or an admin of the index (role editing, purge).
     pub fn privileged(&self) -> bool {
         match (&self.key, &self.index) {
-            (Some(k), Some(ix)) if self.public => *k == ix.view.owner || ix.view.admins.contains(k),
+            (Some(k), Some(ix)) => *k == ix.view.owner || ix.view.admins.contains(k),
             _ => false,
         }
     }
@@ -186,14 +184,13 @@ impl Powers {
         let (Some(k), Some(ix)) = (&self.key, &self.index) else {
             return false;
         };
-        self.public
-            && (self.privileged()
-                || ix.view.grants.values().any(|g| {
-                    g.powers
-                        .iter()
-                        .any(|p| super::roles::MODERATION_POWERS.contains(p))
-                        && ix.view.contains(&g.principal, k, &mut Default::default())
-                }))
+        self.privileged()
+            || ix.view.grants.values().any(|g| {
+                g.powers
+                    .iter()
+                    .any(|p| super::roles::MODERATION_POWERS.contains(p))
+                    && ix.view.contains(&g.principal, k, &mut Default::default())
+            })
     }
 
     /// What the menu offers for `post` (`thread`: a thread, else a reply).
@@ -606,7 +603,7 @@ pub fn ModerateDialog(pending: Signal<Option<Pending>>) -> Element {
                 input {
                     "data-testid": "moderate-reason-text",
                     class: "block w-full p-2 rounded bg-surface text-text",
-                    placeholder: "Details (optional, public)",
+                    placeholder: if board.is_public { "Details (optional, public)" } else { "Details (optional, sealed to the moderators)" },
                     value: "{f.reason}",
                     oninput: move |e| form.with_mut(|f| f.reason = e.value()),
                 }

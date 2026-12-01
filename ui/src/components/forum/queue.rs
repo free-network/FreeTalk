@@ -123,6 +123,22 @@ impl BoardQueue {
     }
 }
 
+/// `r` as this client reads it (leftovers: private boards): a sealed text
+/// opened, or [`super::sealed::SEALED_REASON`] in its place. The code and
+/// the sealed box stay.
+pub fn shown_reason(
+    r: &ModReason,
+    ring: Option<&Keyring>,
+    secrets: &HashMap<u32, [u8; 32]>,
+) -> ModReason {
+    let mut out = r.clone();
+    if r.sealed.is_some() {
+        out.text = super::sealed::reason_text(r, ring, secrets)
+            .unwrap_or_else(|| super::sealed::SEALED_REASON.to_string());
+    }
+    out
+}
+
 /// What [`apply`] reads from the room besides the messages.
 pub struct QueueInputs<'a> {
     pub index: Option<&'a BoardIndex>,
@@ -133,6 +149,8 @@ pub struct QueueInputs<'a> {
     pub self_id: Option<MemberId>,
     pub self_sk: Option<&'a SigningKey>,
     pub public: bool,
+    /// The room's secrets, to open what a private board seals to it.
+    pub secrets: &'a HashMap<u32, [u8; 32]>,
     pub member_key: &'a dyn Fn(MemberId) -> Option<Key>,
     pub name_of: &'a dyn Fn(MemberId) -> String,
     pub banned: BTreeSet<MemberId>,
@@ -144,7 +162,7 @@ thread_local! {
         Default::default();
 }
 
-fn keyring(ix: &BoardIndex, sk: &SigningKey) -> Arc<Keyring> {
+pub(crate) fn keyring(ix: &BoardIndex, sk: &SigningKey) -> Arc<Keyring> {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     sk.verifying_key().as_bytes().hash(&mut h);
@@ -207,7 +225,7 @@ pub fn apply(messages: &mut Vec<ForumMessage>, input: QueueInputs<'_>) -> BoardQ
     let view = input.index.map(|ix| &ix.view);
     let self_key = input.self_sk.map(|sk| Key(sk.verifying_key()));
     q.is_moderator =
-        input.public && matches!((view, &self_key), (Some(v), Some(k)) if v.is_moderator(k));
+        matches!((view, &self_key), (Some(v), Some(k)) if v.is_moderator(k));
 
     // Approval in moderated categories.
     let categories: BTreeSet<MessageId> = messages
@@ -292,7 +310,8 @@ pub fn apply(messages: &mut Vec<ForumMessage>, input: QueueInputs<'_>) -> BoardQ
         return q;
     };
     // Reports: the epoch to seal to, and the queue for moderators.
-    if input.public {
+    // Leftovers: private boards report too (River seals the message again).
+    {
         q.report_epoch = v.sealable_epoch(&EpochScope::Moderators).and_then(|id| {
             v.epochs
                 .get(&EpochScope::Moderators)
@@ -317,7 +336,10 @@ pub fn apply(messages: &mut Vec<ForumMessage>, input: QueueInputs<'_>) -> BoardQ
                 time: DateTime::from_timestamp_millis(r.time_ms).unwrap_or_default(),
                 epoch: r.content.epoch,
                 body,
-                resolution: v.resolutions.get(&r.id).cloned(),
+                resolution: v.resolutions.get(&r.id).cloned().map(|mut res| {
+                    res.reason = shown_reason(&res.reason, ring.as_deref(), input.secrets);
+                    res
+                }),
             });
         }
     }
@@ -332,6 +354,10 @@ pub fn apply(messages: &mut Vec<ForumMessage>, input: QueueInputs<'_>) -> BoardQ
             n
         }
     };
+    let note_ring = match (input.index, input.self_sk) {
+        (Some(ix), Some(sk)) => Some(keyring(ix, sk)),
+        _ => None,
+    };
     let note = |n: &freetalk_index_core::MemberNote| {
         let member = *n.action.member();
         let member_id = MemberId::from(&member.0);
@@ -341,7 +367,7 @@ pub fn apply(messages: &mut Vec<ForumMessage>, input: QueueInputs<'_>) -> BoardQ
             member_id,
             member_name: named(&member, member_id),
             by_name: (input.name_of)(MemberId::from(&n.signer.0)),
-            reason: n.reason.clone(),
+            reason: shown_reason(&n.reason, note_ring.as_deref(), input.secrets),
             until: match n.action {
                 MemberAction::Suspend { until, .. } => Some(until),
                 _ => None,

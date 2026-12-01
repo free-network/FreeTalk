@@ -112,11 +112,25 @@ fn parse_order(s: &str) -> Result<Option<i32>, String> {
 /// key for the board. A synced board's write joins the feedback layer like
 /// a category edit's.
 pub(super) fn write(board: &BoardView, body: IndexBody) -> Result<(), String> {
-    let sk = ROOMS.try_read().ok().and_then(|r| {
-        r.map
-            .get(&board.owner_vk)
-            .and_then(|room| room.self_sk.clone())
-    });
+    let (sk, sealer) = ROOMS
+        .try_read()
+        .ok()
+        .and_then(|r| {
+            r.map.get(&board.owner_vk).map(|room| {
+                (
+                    room.self_sk.clone(),
+                    (!board.is_public).then(|| sealer_for(room)),
+                )
+            })
+        })
+        .unwrap_or((None, None));
+    // Leftovers: on a private board no readable words reach the public
+    // index (`forum::sealed`).
+    let body = match (board.is_public, sealer) {
+        (true, _) => body,
+        (false, Some(s)) => s.seal_body(body)?,
+        (false, None) => return Err("The board is busy; try again.".to_string()),
+    };
     let local = crate::board_index::local_index(&board.owner_vk).is_some();
     if crate::board_index::sync::queue_category_record(board.owner_vk, body, sk.as_ref()) {
         // A synced board's write reports how it goes (forum::feedback).
@@ -127,6 +141,22 @@ pub(super) fn write(board: &BoardView, body: IndexBody) -> Result<(), String> {
     } else {
         Err("The board index did not take this change.".to_string())
     }
+}
+
+/// What this client seals a private board's index records with: the
+/// moderators' epoch key it holds and the room's current secret.
+pub(super) fn sealer_for(room: &crate::room_data::RoomData) -> super::sealed::Sealer {
+    let ix = crate::board_index::index_for(&room.owner_vk);
+    let keyring = match (&ix, room.signing_key()) {
+        (Some(ix), Some(sk)) => Some(super::queue::keyring(ix, sk)),
+        _ => None,
+    };
+    super::sealed::Sealer::new(
+        keyring.as_deref(),
+        ix.as_ref().and_then(|ix| super::sealed::sealable(&ix.view)),
+        &room.secrets,
+        room.current_secret_version,
+    )
 }
 
 fn id_of(s: &str) -> Option<MessageId> {
@@ -151,16 +181,6 @@ pub fn CategoryLayoutEditor() -> Element {
             "Where each category shows: its parent, its group on the board's home page and its order among its neighbours (lower first; empty keeps it after the ordered ones)."
         }
     };
-    if !board.is_public {
-        return rsx! {
-            section { "data-testid": "category-layout-editor",
-                {section}
-                p { "data-testid": "category-layout-private", class: "bg-surface rounded-lg p-4 text-sm text-text-muted",
-                    "Category layout lives in the public board index, so private boards cannot use it."
-                }
-            }
-        };
-    }
     let tree = category_tree(&board);
     let create = {
         let board = board.clone();
@@ -192,6 +212,12 @@ pub fn CategoryLayoutEditor() -> Element {
     rsx! {
         section { "data-testid": "category-layout-editor",
             {section}
+            // Leftovers: private boards seal the words (forum::sealed).
+            if !board.is_public {
+                p { "data-testid": "category-layout-private", class: "bg-surface rounded-lg p-4 text-sm text-text-muted mb-3",
+                    "On a private board the names and descriptions written here are sealed to the board's members in the public board index; anyone can see that categories exist, their parents, groups and order."
+                }
+            }
             if tree.is_empty() {
                 p { class: "bg-surface rounded-lg p-4 text-text-muted", "No categories yet." }
             }

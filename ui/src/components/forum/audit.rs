@@ -42,6 +42,13 @@ pub fn action_text(
         ModAction::Announce { post: p } => format!("Announce {}", post(p)),
         ModAction::Unannounce { post: p } => format!("End the announcement of {}", post(p)),
         ModAction::Close {
+            post: p, pages, ..
+        } if !pages.is_empty() => format!(
+            "Close {} (its frontier on {} records)",
+            post(p),
+            pages.len() + 1
+        ),
+        ModAction::Close {
             post: p, frontier, ..
         } => format!(
             "Close {} ({} {} counted)",
@@ -57,6 +64,16 @@ pub fn action_text(
         ModAction::Move { post: p, to } => format!("Move {} to {}", post(p), category(to)),
         ModAction::Merge { post: p, into } => format!("Merge {} into {}", post(p), post(into)),
         ModAction::Split {
+            post: p,
+            to,
+            sealed_title: Some(_),
+            ..
+        } => format!(
+            "Split {} off, with a title sealed to the board's members, in {}",
+            post(p),
+            category(to)
+        ),
+        ModAction::Split {
             post: p, to, title, ..
         } => format!(
             "Split {} off as \u{201C}{title}\u{201D} in {}",
@@ -66,10 +83,23 @@ pub fn action_text(
         ModAction::Hide { post: p } => format!("Hide {}", post(p)),
         ModAction::Trash { post: p } => format!("Trash {}", post(p)),
         ModAction::Restore { post: p } => format!("Restore {}", post(p)),
+        ModAction::Retitle {
+            post: p,
+            sealed_title: Some(_),
+            ..
+        } => format!(
+            "Retitle {} (the title is sealed to the board's members)",
+            post(p)
+        ),
         ModAction::Retitle { post: p, title, .. } => {
             format!("Retitle {} as \u{201C}{title}\u{201D}", post(p))
         }
-        ModAction::Notice { post: p, text, .. } if text.is_empty() => {
+        ModAction::Notice {
+            post: p,
+            text,
+            sealed_text: None,
+            ..
+        } if text.is_empty() => {
             format!("Withdraw the notice for {}", post(p))
         }
         ModAction::Notice {
@@ -144,6 +174,7 @@ pub fn log_rows(
     ix: &BoardIndex,
     board: &BoardView,
     names: &HashMap<[u8; 32], String>,
+    open: &dyn Fn(&freetalk_index_core::ModReason) -> freetalk_index_core::ModReason,
 ) -> Vec<LogRow> {
     let who = |k: &Key| {
         names
@@ -162,6 +193,7 @@ pub fn log_rows(
             let pending = ix.view.pending.contains(id);
             let (reason, frontier, ignored, moderation) = match &r.body {
                 IndexBody::Moderate { action, reason } => {
+                    let reason = &open(reason);
                     let text = if reason.text.is_empty() {
                         reason_code_text(&reason.code).to_string()
                     } else {
@@ -203,6 +235,7 @@ pub fn log_rows(
                     (Some(text), frontier, ignored, true)
                 }
                 IndexBody::Member { reason, .. } | IndexBody::Resolve { reason, .. } => {
+                    let reason = &open(reason);
                     let text = if reason.text.is_empty() {
                         reason_code_text(&reason.code).to_string()
                     } else {
@@ -353,7 +386,28 @@ pub fn ModerationLog() -> Element {
         return rsx! {};
     };
     let names = member_names(&key).unwrap_or_default();
-    let mut rows: Vec<LogRow> = log_rows(&ix, &board, &names)
+    // Leftovers: a private board's sealed reasons, opened where this client
+    // may (moderators), else said to be sealed.
+    let (ring, secrets) = match ROOMS.try_read() {
+        Ok(rooms) => rooms
+            .map
+            .get(&key)
+            .map(|room| {
+                (
+                    room.signing_key().map(|sk| super::queue::keyring(&ix, sk)),
+                    room.secrets.clone(),
+                )
+            })
+            .unwrap_or_default(),
+        Err(_) => {
+            crate::util::signal_guard::schedule_nudge();
+            Default::default()
+        }
+    };
+    let open = |r: &freetalk_index_core::ModReason| {
+        super::queue::shown_reason(r, ring.as_deref(), &secrets)
+    };
+    let mut rows: Vec<LogRow> = log_rows(&ix, &board, &names, &open)
         .into_iter()
         .filter(|r| !only_moderation() || r.moderation)
         .collect();
@@ -514,7 +568,7 @@ mod tests {
             (ex.helper.verifying_key().to_bytes(), "Carol".to_string()),
         ]
         .into();
-        let rows = log_rows(&ix, &b, &names);
+        let rows = log_rows(&ix, &b, &names, &|r| r.clone());
         // Leftovers: runs collapse, but every record is counted.
         assert_eq!(rows.iter().map(|r| r.count).sum::<usize>(), ex.state.len());
         let moderation: Vec<&LogRow> = rows.iter().filter(|r| r.moderation).collect();
