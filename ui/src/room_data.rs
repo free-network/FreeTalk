@@ -2365,6 +2365,10 @@ pub fn lower_identity_ranks(
 impl Rooms {
     /// The notification mode of `room` ([`notification_mode_in`]).
     pub fn notification_mode(&self, room: &VerifyingKey) -> NotificationMode {
+        // FreeTalk: a restricted category's room follows its board's mode.
+        if let Some((board, _)) = crate::category_rooms::placement(room) {
+            return notification_mode_in(&self.notification_modes, &board);
+        }
         notification_mode_in(&self.notification_modes, room)
     }
 

@@ -600,6 +600,28 @@ mod tests {
                 .any(|x| x.message.id == r.original),
             "the original is hidden"
         );
+        // Leftovers: the Staff room's own FreeTalk records are read with
+        // the board's: Carol hid Bob's off-topic reply in her thread, and
+        // her report about it opens for the owner, a moderator.
+        let rota = b
+            .messages
+            .iter()
+            .find(|m| m.title == "Moderation rota")
+            .unwrap();
+        assert!(b.replies_to(&rota.id).is_empty(), "hidden by its author");
+        assert_eq!(b.queue.author_hidden.get(&rota.id).map(Vec::len), Some(1));
+        let report = b
+            .queue
+            .reports
+            .iter()
+            .find(|r| {
+                r.body
+                    .as_ref()
+                    .is_some_and(|x| x.text == crate::category_rooms::example::STAFF_REPORT)
+            })
+            .expect("the Staff room's report opens for the owner");
+        assert_eq!(report.author_name, "Carol Writer");
+        assert!(report.is_open());
         // The ignored record by the admin.
         assert!(ix.view.ignored.contains_key(&ex_ignored(&ix)));
         // The sync: Dave waits for removal; the Vault would invite Alice.
@@ -662,6 +684,83 @@ mod tests {
         );
         assert_eq!(b.restricted.get(&vault), Some(&Restricted::NotMember));
         assert!(b.restricted_block(Some(&vault)).is_some());
+    }
+
+    /// Leftovers: the board list's badge counts the board's room and the
+    /// category rooms this client holds, and counts reports only for the
+    /// board's moderators; a restricted category's room follows its
+    /// board's notification mode.
+    #[test]
+    fn the_board_badge_merges_category_rooms_and_skips_reports_for_members() {
+        let dom = VirtualDom::new(|| rsx! {});
+        dom.in_scope(ScopeId::ROOT, || {
+            use crate::components::forum::board_list::board_unread;
+            use crate::components::forum::room_records::{is_freetalk_record, CONTENT_TYPE_REPORT};
+            use crate::room_data::{NotificationMode, Rooms};
+            let (room, ex, crooms) = crate::sample_board::build_sample_board_full();
+            set_local(room.owner_vk, ex.state.clone());
+            let mut rooms = Rooms {
+                map: Default::default(),
+                current_room_key: None,
+                removed_rooms: Default::default(),
+                notification_modes: Default::default(),
+                migrated_rooms: Vec::new(),
+                room_order: Vec::new(),
+            };
+            rooms.map.insert(room.owner_vk, room.clone());
+            for r in &crooms {
+                rooms.map.insert(r.owner_vk, r.clone());
+            }
+            let staff = &crooms[0];
+            let unread = |r: &RoomData, reports: bool| {
+                crate::components::app::document_title::unread_candidate_messages(r)
+                    .filter(|m| {
+                        let ty = m.message.content.content_type();
+                        !is_freetalk_record(&m.message.content)
+                            || ty == crate::components::forum::polls::CONTENT_TYPE_POLL
+                            || ty == crate::components::forum::repost::CONTENT_TYPE_REPOST
+                            || (reports && ty == CONTENT_TYPE_REPORT)
+                    })
+                    .count()
+            };
+            let owner_count = board_unread(&rooms, &room, NotificationMode::All);
+            assert!(unread(staff, true) > 0, "the Staff room has unread posts");
+            assert_eq!(
+                owner_count,
+                unread(&room, true) + unread(staff, true),
+                "the owner (a moderator) counts both rooms and the reports"
+            );
+            // A member who moderates nothing: no reports.
+            let view = ex.state.materialize(&room.owner_vk);
+            let member = room
+                .room_state
+                .members
+                .members
+                .iter()
+                .map(|m| m.member.member_vk)
+                .find(|vk| !view.is_moderator(&freetalk_index_core::Key(*vk)))
+                .expect("a member who moderates nothing");
+            let mut theirs = room.clone();
+            theirs.self_sk = None;
+            theirs.self_vk = Some(member);
+            assert_eq!(
+                board_unread(&rooms, &theirs, NotificationMode::All),
+                unread(&theirs, false) + unread(staff, false)
+            );
+            assert!(
+                unread(&theirs, true) > unread(&theirs, false),
+                "reports exist"
+            );
+            assert_eq!(board_unread(&rooms, &room, NotificationMode::Muted), 0);
+            // The Staff room follows the board's mode.
+            rooms
+                .notification_modes
+                .insert(room.owner_vk, NotificationMode::Muted);
+            assert_eq!(
+                rooms.notification_mode(&staff.owner_vk),
+                NotificationMode::Muted
+            );
+        });
     }
 
     fn ex_ignored(ix: &BoardIndex) -> freetalk_index_core::RecordId {

@@ -493,6 +493,23 @@ pub fn current_board() -> Option<BoardView> {
     Some(b)
 }
 
+/// The category rooms of `index`'s board that `rooms` holds (phase 5), for
+/// [`board_view_merged`].
+pub fn held_category_rooms<'a>(
+    rooms: &'a crate::room_data::Rooms,
+    index: Option<&crate::board_index::BoardIndex>,
+) -> Vec<&'a RoomData> {
+    index
+        .map(|ix| {
+            ix.view
+                .category_rooms
+                .values()
+                .filter_map(|c| rooms.map.get(&c.room_owner.0))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// The board as the forum shows it: a pure function of the room and its
 /// board index (`None`: no index, the room alone). Categories are the room's
 /// ∪ the index's, by category id: where the index names a category, its
@@ -539,7 +556,7 @@ pub fn board_view_merged(
     // shown version does not depend on the order of the message list.
     let mut revisions = edit_history::revisions(room);
     // FreeTalk's room records (phase 3 and 4), and the polls they count.
-    let records = room_records::collect(room);
+    let mut records = room_records::collect(room);
     let mut polls = polls::board_polls(room, &records, self_id, config.effective_max_title_size());
     let mut reposts: HashMap<MessageId, repost::RepostContentV1> = HashMap::new();
     let mut messages: Vec<ForumMessage> = messages_state
@@ -662,6 +679,8 @@ pub fn board_view_merged(
     // Phase 5: restricted categories, and the posts of those this client
     // reads, from their own rooms.
     let mut restricted = HashMap::new();
+    let mut sub_author_hidden = std::collections::BTreeMap::new();
+    let mut sub_author_moderated = std::collections::BTreeSet::new();
     let mut category_room_of = HashMap::new();
     let mut origin = HashMap::new();
     if let Some(ix) = index {
@@ -714,10 +733,30 @@ pub fn board_view_merged(
                 revisions.extend(sub.revisions);
                 polls.extend(sub.polls);
                 reposts.extend(sub.reposts);
+                // Leftovers: the category room's FreeTalk records. Its
+                // thread authors' moderation applied in its own view (the
+                // threads are all its own) and is carried over; its reports
+                // are read with the board's (they need the board index),
+                // their authors as the board knows them.
+                let theirs = room_records::collect(croom);
+                records
+                    .reports
+                    .extend(theirs.reports.into_iter().map(|mut r| {
+                        r.author = crate::category_rooms::board_author(
+                            r.author,
+                            &croom.owner_vk,
+                            &room.owner_vk,
+                        );
+                        r
+                    }));
+                sub_author_hidden.extend(sub.queue.author_hidden);
+                sub_author_moderated.extend(sub.queue.author_moderated);
             }
             restricted.insert(category.clone(), st);
         }
     }
+    // In the (time, id) order `room_records::collect` gives, across rooms.
+    records.sort();
     let (groups, layouts) = match index {
         Some(index) => apply_index(&mut messages, index, self_id, &name_of, salt.as_ref()),
         None => (Vec::new(), HashMap::new()),
@@ -758,6 +797,9 @@ pub fn board_view_merged(
             },
         )
     };
+    let mut queue = queue;
+    queue.author_hidden.extend(sub_author_hidden);
+    queue.author_moderated.extend(sub_author_moderated);
     for m in &mut messages {
         for who in m.reactions.values_mut() {
             who.sort();

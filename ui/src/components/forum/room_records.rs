@@ -50,6 +50,23 @@ pub struct RoomRecords {
     pub poll_changes: Vec<RoomRecord<super::polls::PollChangeContentV1>>,
 }
 
+impl RoomRecords {
+    /// Puts every list in (time, id) order, so records merged from several
+    /// rooms (leftovers: category rooms) read as one room's would.
+    pub fn sort(&mut self) {
+        let order =
+            |a: &i64, ai: &MessageId, b: &i64, bi: &MessageId| (a, ai.0 .0).cmp(&(b, bi.0 .0));
+        self.reports
+            .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
+        self.topic_mods
+            .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
+        self.votes
+            .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
+        self.poll_changes
+            .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
+    }
+}
+
 /// The room's reports, topic moderation, votes and poll changes (deleted
 /// ones excluded), in the
 /// room's (time, id) order.
@@ -109,15 +126,7 @@ pub fn collect(room: &RoomData) -> RoomRecords {
             _ => {}
         }
     }
-    let order = |a: &i64, ai: &MessageId, b: &i64, bi: &MessageId| (a, ai.0 .0).cmp(&(b, bi.0 .0));
-    out.reports
-        .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
-    out.topic_mods
-        .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
-    out.votes
-        .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
-    out.poll_changes
-        .sort_by(|a, b| order(&a.time_ms, &a.id, &b.time_ms, &b.id));
+    out.sort();
     out
 }
 

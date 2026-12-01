@@ -243,7 +243,7 @@ fn count_unread_in_room_data(room_data: &crate::room_data::RoomData) -> usize {
 /// Assumes `recent.messages` is in chronological `(time, id)` order — the
 /// invariant `MessagesV1::apply_delta` maintains — so the slice after the
 /// marker's index is exactly the set of messages newer than the marker.
-fn unread_candidate_messages(
+pub(crate) fn unread_candidate_messages(
     room_data: &crate::room_data::RoomData,
 ) -> impl Iterator<Item = &river_core::room_state::message::AuthorizedMessageV1> {
     // `None` when the stored room carries no locally-known identity.

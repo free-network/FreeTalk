@@ -307,7 +307,10 @@ pub fn all_items() -> Vec<Item> {
             continue;
         }
         let index = crate::board_index::index_for(&key);
-        let board = super::board_view(room, index.as_deref());
+        // Leftovers: with the category rooms this client reads, so their
+        // posts notify as the board's.
+        let extra = super::held_category_rooms(&rooms, index.as_deref());
+        let board = super::board_view_merged(room, index.as_deref(), &extra);
         let Some(marks) = unread::marks_for(&board) else {
             continue;
         };
@@ -400,6 +403,37 @@ pub fn subscribed_post_notifies(
     let Ok(subs) = SUBSCRIPTIONS.try_read() else {
         return false;
     };
+    // Leftovers: a post in a restricted category's room notifies as a post
+    // of its board, under that category.
+    if let Some((board, category)) = crate::category_rooms::placement(room) {
+        // A thread there is a top-level message; a reply is not a post.
+        if crate::components::conversation::extract_reply_target_id(
+            &msg.message.content,
+            room_secrets,
+        )
+        .is_some()
+        {
+            return false;
+        }
+        let Some(set) = subs.boards.get(&bs58::encode(board.as_bytes()).into_string()) else {
+            return false;
+        };
+        if set.contains(&super::id_string(&category)) {
+            return true;
+        }
+        let Ok(rooms) = crate::components::app::ROOMS.try_read() else {
+            return false;
+        };
+        let Some(board_room) = rooms.map.get(&board) else {
+            return false;
+        };
+        let index = crate::board_index::index_for(&board);
+        let view = super::board_view(board_room, index.as_deref());
+        return view
+            .category_path(&category)
+            .iter()
+            .any(|c| set.contains(&c.id_string()));
+    }
     let board = bs58::encode(room.as_bytes()).into_string();
     let Some(set) = subs.boards.get(&board) else {
         return false;

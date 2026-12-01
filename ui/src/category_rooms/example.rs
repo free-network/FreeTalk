@@ -129,6 +129,9 @@ fn write(ix: &mut ExampleIndex, signer: &SigningKey, body: IndexBody) {
         .expect("example record applies");
 }
 
+/// The text of the report inside the Staff room (leftovers).
+pub const STAFF_REPORT: &str = "Off-topic in the staff rota (reported from the Staff room).";
+
 /// The sample board's restricted categories: their index records (on `ix`)
 /// and their rooms, as the owner's device holds them.
 pub fn sample_rooms(
@@ -223,8 +226,57 @@ pub fn sample_rooms(
         );
         let notes = w.add(&rsk, notes_body);
         w.add(p.bob, reply(&snapshot, &notes));
-        w.add(p.carol, rota);
+        let rota = w.add(p.carol, rota);
         w.add(p.alice, repost);
+        // Leftovers: FreeTalk's room records inside a category room. Carol
+        // opts her thread into author moderation and hides Bob's off-topic
+        // reply, and reports it to the moderators (sealed to their epoch,
+        // then by River to the Staff room's secret).
+        let off_topic = w.add(
+            p.bob,
+            sealed_reply(&snapshot, &rota, "", "Unrelated: anyone selling a bike?"),
+        );
+        use crate::components::forum::room_records::{
+            ReportBodyV1, ReportContentV1, TopicModAction, TopicModContentV1,
+            CONTENT_TYPE_REPORT, CONTENT_TYPE_TOPIC_MOD, RECORD_VERSION,
+        };
+        for action in [
+            TopicModAction::OptIn { enabled: true },
+            TopicModAction::Hide {
+                reply: off_topic.clone(),
+            },
+        ] {
+            let content = TopicModContentV1 {
+                topic: rota.clone(),
+                action,
+            };
+            w.add(
+                p.carol,
+                sealed(&snapshot, CONTENT_TYPE_TOPIC_MOD, RECORD_VERSION, content.encode()),
+            );
+        }
+        let ov = ix.owner.verifying_key();
+        let (epoch, _) = ix
+            .state
+            .materialize(&ov)
+            .current_epoch(&freetalk_index_core::EpochScope::Moderators)
+            .map(|(id, e)| (id, e.clone()))
+            .expect("the sample board has a moderators' epoch");
+        let epoch = crate::forum_fixture::epoch_of(ix, epoch);
+        let report = ReportContentV1::seal(
+            epoch.0,
+            &epoch.1,
+            p.carol,
+            &ReportBodyV1 {
+                target: off_topic,
+                code: ReasonCode::OffTopic,
+                text: STAFF_REPORT.to_string(),
+            },
+        );
+        w.add(
+            p.carol,
+            sealed(&snapshot, CONTENT_TYPE_REPORT, RECORD_VERSION, report.encode()),
+        );
         w.finish();
     }
     let params = ChatRoomParametersV1 {

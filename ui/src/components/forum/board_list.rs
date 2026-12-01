@@ -59,6 +59,45 @@ pub(crate) fn initial_sync_error(
     }
 }
 
+/// A board's unread badge (leftovers): River's count over the board's room
+/// and the category rooms this client holds for it (phase 5), under the
+/// board's mode. In All mode FreeTalk's own records are left out (thread
+/// authors' hiding, votes, poll changes, and reports, which only the
+/// board's moderators read and which count for them); polls and reposts
+/// are posts and count.
+pub fn board_unread(
+    rooms: &crate::room_data::Rooms,
+    room: &crate::room_data::RoomData,
+    mode: NotificationMode,
+) -> usize {
+    use crate::components::forum::room_records::{CONTENT_TYPE_REPORT, CONTENT_TYPE_TOPIC_MOD};
+    use crate::components::forum::polls::{CONTENT_TYPE_POLL_CHANGE, CONTENT_TYPE_VOTE};
+    let index = crate::board_index::index_for(&room.owner_vk);
+    let moderator = room.self_verifying_key().is_some_and(|k| {
+        index
+            .as_ref()
+            .is_some_and(|ix| ix.view.is_moderator(&freetalk_index_core::Key(k)))
+    });
+    let held = crate::components::forum::held_category_rooms(rooms, index.as_deref());
+    std::iter::once(room)
+        .chain(held)
+        .map(|r| match mode {
+            NotificationMode::All => {
+                crate::components::app::document_title::unread_candidate_messages(r)
+                    .filter(|m| match m.message.content.content_type() {
+                        CONTENT_TYPE_REPORT => moderator,
+                        CONTENT_TYPE_TOPIC_MOD | CONTENT_TYPE_VOTE | CONTENT_TYPE_POLL_CHANGE => {
+                            false
+                        }
+                        _ => true,
+                    })
+                    .count()
+            }
+            _ => count_unread_in_room_data_with_mode(r, mode),
+        })
+        .sum()
+}
+
 /// The user's boards in their saved order, and the open board's id. Empty
 /// while the signals are busy (a nudge re-renders, per dioxus-signal-safety.md).
 pub fn board_entries() -> (Vec<BoardEntry>, Option<String>) {
@@ -85,7 +124,7 @@ pub fn board_entries() -> (Vec<BoardEntry>, Option<String>) {
                     name: r.display_name(),
                     syncing: r.is_awaiting_initial_sync() && sync_error.is_none(),
                     owner_vk: k,
-                    unread: count_unread_in_room_data_with_mode(r, mode),
+                    unread: board_unread(&rooms, r, mode),
                     unread_is_mentions: mode == NotificationMode::MentionsAndReplies,
                     is_private: r.is_private(),
                     sync_error,
