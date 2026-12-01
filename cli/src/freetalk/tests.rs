@@ -336,6 +336,46 @@ async fn a_new_river_deputy_becomes_an_index_admin_and_archivist() {
     assert_eq!((r.index_written, r.grants_written), (0, 0));
 }
 
+/// Leftovers: an index with more heads than one record lists (an admin's
+/// burst); the owner's headless pass folds them before it writes, and the
+/// held index ends with one head.
+#[tokio::test]
+async fn the_owners_pass_folds_a_wide_index_before_writing() {
+    let mut b = HeadlessBoard::new();
+    b.widen(100);
+    assert!(b.index.heads().len() > 64);
+    let board = b.owner.verifying_key();
+    let (mut net, mut rooms) = setup(&b);
+    let bob = MemberId::from(&b.bob.verifying_key());
+    let info = freetalk_client::reconcile::deputies_update(&b.board_room, &b.owner, &[bob], &[])
+        .expect("Bob becomes a deputy");
+    rooms
+        .send(
+            &board,
+            &ChatRoomStateV1Delta {
+                member_info: Some(vec![info]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let mut s = Syncer::new(board, b.owner.clone(), HashMap::new());
+    let r = s.pass(&mut net, &mut rooms, ALL).await.unwrap();
+    assert!(r.index_written >= 1, "{r:?}");
+    let Some(Held::Index(now)) = net.held.get(index::board_index_key(&board).id()) else {
+        panic!("index held");
+    };
+    assert!(now
+        .records()
+        .values()
+        .any(|r| matches!(r.body, freetalk_index_core::IndexBody::Fold)));
+    assert_eq!(now.heads().len(), 1);
+    assert!(now
+        .materialize(&board)
+        .admins
+        .contains(&freetalk_index_core::Key(b.bob.verifying_key())));
+}
+
 /// An admin's key mirrors categories but never changes the admins.
 #[tokio::test]
 async fn an_admin_mirrors_categories_but_not_admins() {

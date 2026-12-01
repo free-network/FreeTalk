@@ -259,6 +259,33 @@ impl HeadlessBoard {
         }
     }
 
+    /// Leftovers: the admin's client wrote `n` records at once (reply
+    /// pages, which do nothing), all on the same heads, so the index has `n`
+    /// heads, more than one record lists: a writer folds them first.
+    pub fn widen(&mut self, n: usize) {
+        let ov = self.owner.verifying_key();
+        let base = self.index.heads();
+        let records: Vec<IndexRecord> = (0..n)
+            .map(|i| {
+                IndexRecord::sign(
+                    &ov,
+                    base.clone(),
+                    IndexBody::ReplyPage {
+                        entries: [MessageId(freenet_scaffold::util::FastHash(
+                            900_000 + i as i64,
+                        ))]
+                        .into(),
+                    },
+                    &self.admin,
+                )
+                .expect("a fixture record signs")
+            })
+            .collect();
+        self.index
+            .apply_delta(&ov, &IndexDelta { records })
+            .expect("the burst applies");
+    }
+
     pub fn board_input(&self) -> RoomInput {
         RoomInput {
             owner_vk: self.owner.verifying_key(),
