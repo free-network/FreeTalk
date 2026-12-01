@@ -64,12 +64,13 @@ test.describe("Forum reports, approval, warnings and suspensions", () => {
     const board = await injectSampleBoard(page);
     await admin(page, board);
     const queue = page.getByTestId("report-queue");
-    await expect(queue).toContainText("3 open.");
+    await expect(queue).toContainText("4 open.");
     const items = queue.locator('[data-testid^="report-item-"]');
-    await expect(items).toHaveCount(4);
-    // Three open with the owner's keyring (one through the chain to the old
-    // epoch); one sealed to an epoch the board ignores.
-    await expect(queue.getByTestId("report-body")).toHaveCount(3);
+    await expect(items).toHaveCount(5);
+    // Four open with the owner's keyring (one through the chain to the old
+    // epoch, one from inside the Staff room); one sealed to an epoch the
+    // board ignores.
+    await expect(queue.getByTestId("report-body")).toHaveCount(4);
     await expect(queue.getByTestId("report-sealed")).toHaveCount(1);
     await expect(items.filter({ hasText: "Sealed to the old key" })).toHaveCount(1);
     // Resolved, about a banned member's purged post.
@@ -85,10 +86,10 @@ test.describe("Forum reports, approval, warnings and suspensions", () => {
     await ad.getByTestId("report-resolve-note").fill("e2e resolved");
     await ad.getByTestId("report-resolve-button").click();
     await expect(ad.getByTestId("report-status")).toContainText("Resolved: post hidden (e2e resolved)");
-    await expect(queue).toContainText("2 open.");
+    await expect(queue).toContainText("3 open.");
     await ad.getByTestId("report-reopen-button").click();
     await expect(ad.getByTestId("report-status")).toHaveText("Reopened");
-    await expect(queue).toContainText("3 open.");
+    await expect(queue).toContainText("4 open.");
     // Both are in the moderation log.
     const log = page.getByTestId("moderation-log");
     await expect(log.locator('[data-testid^="moderation-log-item-"]', { hasText: "e2e resolved" })).toHaveCount(1);
@@ -118,7 +119,7 @@ test.describe("Forum reports, approval, warnings and suspensions", () => {
     });
     await expect(mine).toHaveCount(1);
     await expect(mine.getByTestId("report-body")).toContainText("Abuse");
-    await expect(page.getByTestId("report-queue")).toContainText("4 open.");
+    await expect(page.getByTestId("report-queue")).toContainText("5 open.");
     expect(panics).toEqual([]);
   });
 

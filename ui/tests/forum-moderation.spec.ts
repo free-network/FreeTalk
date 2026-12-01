@@ -142,10 +142,11 @@ test.describe("Forum moderation", () => {
     await expect(log).toBeVisible();
     const items = log.locator('[data-testid^="moderation-log-item-"]');
     // Phase 2's 18, phase 3's 10 (approvals, warnings, suspensions,
-    // resolutions) and phase 5's hide of the post moved into the Staff room.
-    await expect(items).toHaveCount(29);
+    // resolutions), phase 5's hide of the post moved into the Staff room,
+    // and the leftovers' burst (one collapsed row) and paged close.
+    await expect(items).toHaveCount(31);
     const ignored = log.locator('[data-ignored="true"]');
-    await expect(ignored).toHaveCount(8);
+    await expect(ignored).toHaveCount(9);
     await expect(
       ignored.filter({ hasText: "Rita Revoked" }).filter({ hasText: "Hide" }).getByTestId("moderation-log-ignored"),
     ).toContainText("Revoked");
@@ -199,7 +200,7 @@ test.describe("Forum moderation", () => {
     await go(page, `#/board/${board}/admin`);
     const log = page.getByTestId("moderation-log");
     await expect(log.locator('[data-testid^="moderation-log-item-"]', { hasText: "e2e reopen" })).toHaveCount(1);
-    await expect(log.locator('[data-ignored="true"]')).toHaveCount(8);
+    await expect(log.locator('[data-ignored="true"]')).toHaveCount(9);
     expect(panics).toEqual([]);
   });
 
