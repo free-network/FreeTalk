@@ -27,10 +27,10 @@ pub enum Kind {
 impl Kind {
     pub fn title(&self) -> &'static str {
         match self {
-            Kind::Fresh => "Install River for this user",
-            Kind::Update { .. } => "Update River",
-            Kind::Reinstall => "Reinstall River",
-            Kind::Older { .. } => "Replace River with an older version",
+            Kind::Fresh => "Install FreeTalk for this user",
+            Kind::Update { .. } => "Update FreeTalk",
+            Kind::Reinstall => "Reinstall FreeTalk",
+            Kind::Older { .. } => "Replace FreeTalk with an older version",
         }
     }
 
@@ -47,20 +47,20 @@ impl Kind {
     pub fn body(&self, version: &str) -> String {
         match self {
             Kind::Fresh => format!(
-                "River {version} will be put in your user folder, with a Start menu shortcut \
-                 and an entry in Apps & features. It needs no administrator rights. Your rooms \
+                "FreeTalk {version} will be put in your user folder, with a Start menu shortcut \
+                 and an entry in Apps & features. It needs no administrator rights. Your boards \
                  and settings are not touched."
             ),
             Kind::Update { installed } => format!(
-                "River {installed} is installed. This is River {version}. Updating replaces \
-                 the installed program; your rooms and settings stay as they are."
+                "FreeTalk {installed} is installed. This is FreeTalk {version}. Updating replaces \
+                 the installed program; your boards and settings stay as they are."
             ),
             Kind::Reinstall => format!(
-                "River {version} is already installed. Reinstalling puts this copy in its \
+                "FreeTalk {version} is already installed. Reinstalling puts this copy in its \
                  place and repairs the shortcut and the Apps & features entry."
             ),
             Kind::Older { installed } => format!(
-                "River {installed} is installed, and this is the older River {version}. \
+                "FreeTalk {installed} is installed, and this is the older FreeTalk {version}. \
                  Installing it replaces the newer one."
             ),
         }
@@ -107,8 +107,8 @@ pub struct SelfInstall {
 }
 
 /// What the window says when it installed but left a running River alone.
-pub const STILL_RUNNING: &str = "River was installed. A River is already running, so it was not \
-restarted: quit it from its tray icon (right-click it, then Quit River), then start River from the \
+pub const STILL_RUNNING: &str = "FreeTalk was installed. A FreeTalk is already running, so it was not \
+restarted: quit it from its tray icon (right-click it, then Quit FreeTalk), then start FreeTalk from the \
 Start menu.";
 
 impl SelfInstall {
@@ -174,9 +174,9 @@ mod tests {
     #[test]
     fn each_kind_says_what_it_will_do() {
         let fresh = Kind::Fresh;
-        assert_eq!(fresh.title(), "Install River for this user");
+        assert_eq!(fresh.title(), "Install FreeTalk for this user");
         assert_eq!(fresh.button(), "Install");
-        assert!(fresh.body("0.1.4").contains("River 0.1.4"));
+        assert!(fresh.body("0.1.4").contains("FreeTalk 0.1.4"));
         assert!(fresh.body("0.1.4").contains("administrator"));
         let up = Kind::Update {
             installed: "0.1.3".into(),

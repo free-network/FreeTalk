@@ -43,7 +43,7 @@ pub fn river_test_notification() {
         let options = NotificationOptions::new();
         options.set_body("If you see this, notifications are working!");
 
-        match Notification::new_with_options("River Test Notification", &options) {
+        match Notification::new_with_options("FreeTalk Test Notification", &options) {
             Ok(_notification) => {
                 web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(
                     "[River] Test notification created successfully! You should see it now.",
@@ -256,7 +256,7 @@ pub fn permission_notice(status: Option<NotificationStatus>) -> PermissionNotice
         Some(NotificationStatus::Granted) => ("Desktop notifications are enabled.", false),
         Some(NotificationStatus::Denied) => (
             "Your browser is blocking notifications for this site. Turn them back on in the \
-             browser's site settings — River can't ask again once they're blocked.",
+             browser's site settings — FreeTalk can't ask again once they're blocked.",
             false,
         ),
         // Honest about the delay: `dismissed` also covers "inside the gateway's
@@ -1353,7 +1353,7 @@ pub fn notify_new_messages(
                 )
             })
         })
-        .unwrap_or_else(|| "Room".to_string());
+        .unwrap_or_else(|| "Board".to_string());
 
     let msg = match plan_batch_notification(&external_messages) {
         Some(BatchNotification::Summary(text)) => {
@@ -1522,7 +1522,7 @@ fn get_message_preview(
                 .unwrap_or_else(|_| "[Failed to decode category]".to_string()),
             CONTENT_TYPE_EVENT => EventContentV1::decode(data)
                 .map(|event| match event.event_type {
-                    EVENT_TYPE_JOIN => "joined the room".to_string(),
+                    EVENT_TYPE_JOIN => "joined the board".to_string(),
                     _ => format!("[Event type {}]", event.event_type),
                 })
                 .unwrap_or_else(|_| "[Event]".to_string()),
@@ -1550,7 +1550,7 @@ fn get_message_preview(
                             .unwrap_or_else(|_| "[Category]".to_string()),
                         CONTENT_TYPE_EVENT => EventContentV1::decode(&bytes)
                             .map(|event| match event.event_type {
-                                EVENT_TYPE_JOIN => "joined the room".to_string(),
+                                EVENT_TYPE_JOIN => "joined the board".to_string(),
                                 _ => format!("[Event type {}]", event.event_type),
                             })
                             .unwrap_or_else(|_| "[Event]".to_string()),

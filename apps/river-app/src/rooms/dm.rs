@@ -324,7 +324,7 @@ fn note_of(note: Option<&str>) -> Option<String> {
 /// A room's key shortened to name it when its name is not known.
 fn short_key(vk: &VerifyingKey) -> String {
     let full = bs58::encode(vk.as_bytes()).into_string();
-    format!("Room {}", full.chars().take(8).collect::<String>())
+    format!("Board {}", full.chars().take(8).collect::<String>())
 }
 
 /// What names a peer in a thread: River's full member id, in decimal.

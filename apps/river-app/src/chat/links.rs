@@ -1684,7 +1684,7 @@ mod tests {
         let href = format!("http://127.0.0.1:7509/v1/contract/web/{SAMPLE_ID}/");
         let want = local(&format!("/v1/contract/web/{SAMPLE_ID}/"));
         for label in [
-            "River update".to_string(),
+            "FreeTalk update".to_string(),
             "my freenet: node".to_string(),
             format!("freenet:{SAMPLE_ID} (mirror)"),
             format!("freenet:{}", &SAMPLE_ID[..8]),

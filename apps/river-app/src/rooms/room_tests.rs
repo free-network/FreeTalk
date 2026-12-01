@@ -261,11 +261,11 @@ fn an_invitation_secret_is_used_when_no_blob_is_sealed_to_this_member() {
     state.secrets.encrypted_secrets.clear();
     let mut stored = f.stored(state.clone());
     let room = LiveRoom::new(stored.clone()).view(&minutes);
-    assert_eq!(room.name, "Private room");
+    assert_eq!(room.name, "Private board");
     assert!(
         room.messages[1]
             .text
-            .contains("doesn't have the room's secret")
+            .contains("doesn't have the board's secret")
     );
     // A nickname that cannot be decrypted is not shown as ciphertext.
     assert!(
@@ -520,11 +520,11 @@ fn a_blob_sealed_to_another_member_does_not_decrypt() {
     let stranger = SigningKey::from_bytes(&[9; 32]);
     add_secret(&f, &mut state, 0, &SECRET, &stranger);
     let room = LiveRoom::new(f.stored(state)).view(&minutes);
-    assert_eq!(room.name, "Private room");
+    assert_eq!(room.name, "Private board");
     assert!(
         room.messages[1]
             .text
-            .contains("doesn't have the room's secret")
+            .contains("doesn't have the board's secret")
     );
 }
 

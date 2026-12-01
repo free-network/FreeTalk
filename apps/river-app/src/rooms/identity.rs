@@ -132,13 +132,13 @@ pub fn verify_membership(
             .iter()
             .any(|m| m.member.owner_member_id != owner_id)
     {
-        return Err("a membership record is for a different room owner.".into());
+        return Err("a membership record is for a different board owner.".into());
     }
     if me.member.member_vk != export.signing_key.verifying_key() {
         return Err("the signing key is not the member's.".into());
     }
     if export.invite_chain.len() > 64 {
-        return Err("the invite chain is far longer than a room allows.".into());
+        return Err("the invite chain is far longer than a board allows.".into());
     }
     let mut current = me;
     // The links walked so far, in order: what is stored as the member's invite chain.
@@ -150,7 +150,7 @@ pub fn verify_membership(
             return current
                 .verify_signature(&owner)
                 .map(|_| walked)
-                .map_err(|_| "a membership record is not signed by the room's owner.".to_owned());
+                .map_err(|_| "a membership record is not signed by the board's owner.".to_owned());
         }
         if inviter == current.member.id() {
             return Err("a membership record names the member as its own inviter.".into());
@@ -175,8 +175,8 @@ pub fn verify_membership(
         };
         let params = ChatRoomParametersV1 { owner };
         let unshown = || {
-            "its invite can't be checked against the room: the member who invited this identity \
-             is not in the room's member list here."
+            "its invite can't be checked against the board: the member who invited this identity \
+             is not in the board's member list here."
                 .to_owned()
         };
         let Some(record) = state
@@ -190,13 +190,13 @@ pub fn verify_membership(
         current
             .verify_signature(&record.member.member_vk)
             .map_err(|_| {
-                "an invite is not signed by the member the room lists as its inviter.".to_owned()
+                "an invite is not signed by the member the board lists as its inviter.".to_owned()
             })?;
         let above = state
             .members
             .get_invite_chain(record, &params)
             .map_err(|_| {
-                "the inviter's own invite chain does not lead to the room's owner.".to_owned()
+                "the inviter's own invite chain does not lead to the board's owner.".to_owned()
             })?;
         // What a rejoin needs if the room later prunes the member and the inviter: the inviter
         // and the records above them, verified here against the room as read.
@@ -204,7 +204,7 @@ pub fn verify_membership(
         walked.extend(above);
         return Ok(walked);
     }
-    Err("the invite chain does not lead to the room's owner.".into())
+    Err("the invite chain does not lead to the board's owner.".into())
 }
 
 /// Whether the room's own rule (the contract's `banned_member_ids`, as the composer uses) takes
@@ -227,8 +227,7 @@ pub fn banned_in(state: &ChatRoomStateV1, export: &IdentityExport) -> bool {
 }
 
 /// What the screen says when the room has banned the imported identity.
-pub const BANNED: &str =
-    "This identity has been banned from this room, so importing it would not let you use the room.";
+pub const BANNED: &str = "This identity has been banned from this board, so importing it would not let you use the board.";
 
 /// The nickname to publish again for the imported identity when the room holds none for it: the
 /// one the token carries in plaintext, else the one in its record (when public).
@@ -251,7 +250,7 @@ pub fn export_token(room: &LiveRoom) -> Result<String, String> {
     let stored = &room.stored;
     let Some(sk) = stored.self_sk.clone() else {
         // An export is the private key, so a room that keeps it elsewhere has nothing to export.
-        return Err("Cannot export: the signing key for this room is not stored here.".into());
+        return Err("Cannot export: the signing key for this board is not stored here.".into());
     };
     let vk = sk.verifying_key();
     let owner = stored.owner_vk;
@@ -326,7 +325,7 @@ pub fn new_room(
     let owner_id = MemberId::from(&export.room_owner);
     if state.configuration.configuration.owner_member_id != owner_id {
         return Err(JoinRefusal::final_(
-            "Freenet gave back a room that isn't the one this identity is for.",
+            "Freenet gave back a board that isn't the one this identity is for.",
         ));
     }
     let vk = export.signing_key.verifying_key();
@@ -386,14 +385,14 @@ pub fn add_room(current: Option<&[u8]>, room: &NewRoom, export: &IdentityExport)
                 slot_with_identity(current, export).unwrap_or_else(ImportWrite::Refuse)
             } else {
                 ImportWrite::Refuse(
-                    "You already have this room. Import again and choose to replace your \
+                    "You already have this board. Import again and choose to replace your \
                      identity in it."
                         .into(),
                 )
             }
         }
         Err(e) => ImportWrite::Refuse(format!(
-            "River's storage holds something for this room that this app can't read ({e}), so it \
+            "FreeTalk's storage holds something for this board that this app can't read ({e}), so it \
              was left as it is."
         )),
     }
@@ -420,7 +419,7 @@ pub fn slot_with_identity(
 ) -> Result<ImportWrite, String> {
     let gone = || {
         Ok(ImportWrite::Refuse(
-            "This room is no longer in River's storage on this computer, so there is no \
+            "This board is no longer in FreeTalk's storage on this computer, so there is no \
              identity to replace. Import it again to add it."
                 .into(),
         ))
@@ -433,14 +432,14 @@ pub fn slot_with_identity(
         Ok(StoredRoomSlot::Tombstone) => return gone(),
         Err(e) => {
             return Ok(ImportWrite::Refuse(format!(
-                "River's storage holds something for this room that this app can't read ({e}), \
+                "FreeTalk's storage holds something for this board that this app can't read ({e}), \
                  so it was left as it is."
             )));
         }
     };
     if stored.owner_vk != export.room_owner {
         return Ok(ImportWrite::Refuse(
-            "River's storage holds a different room under this one's name, so it was left as it \
+            "FreeTalk's storage holds a different board under this one's name, so it was left as it \
              is."
             .into(),
         ));

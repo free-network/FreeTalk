@@ -40,28 +40,28 @@ use crate::chat::model::{BanOffer, BanPreview};
 
 /// The web UI's `ISSUER_TOO_DEEP_REASON`.
 pub const ISSUER_TOO_DEEP: &str = "Bans only take effect from members at most four invites below \
-     the room owner (fewer in rooms with a very small member limit). You joined further down, so \
+     the board owner (fewer on boards with a very small member limit). You joined further down, so \
      a ban from you would have no effect. Ask a moderator closer to the owner.";
 
 /// Why a deputy or an ancestor cannot ban in a private room from this app (the web UI can, and
 /// leaves the secret rotation to the owner's chat delegate).
-pub const PRIVATE_OWNER_ONLY: &str = "In a private room a ban also has to change the room's \
+pub const PRIVATE_OWNER_ONLY: &str = "In a private board a ban also has to change the board's \
      secret, and only the owner's computer can do that. Ask the owner to ban this member.";
 
-pub const NOT_A_MEMBER: &str = "That member is no longer in the room.";
-pub const NOT_KEPT: &str = "The room didn't keep the ban. It may already hold as many bans as it \
+pub const NOT_A_MEMBER: &str = "That member is no longer on the board.";
+pub const NOT_KEPT: &str = "The board didn't keep the ban. It may already hold as many bans as it \
      allows, or this ban would not take effect.";
 pub const NO_SECRET_VERSION_LEFT: &str =
-    "The room's secret has been changed as many times as the room can count.";
+    "The board's secret has been changed as many times as the board can count.";
 
 /// The web UI's `self_removing_ban_reason`: the reason a ban of `target` by the banner is
 /// refused when it would remove the banner (`target` is the banner or one they joined through).
 fn self_removing_reason(banner: MemberId, target: MemberId) -> &'static str {
     if banner == target {
         "You can't ban yourself. The ban would remove you, and everyone you invited, from the \
-         room."
+         board."
     } else {
-        "You can't ban a member you joined the room through. A ban also removes everyone the \
+        "You can't ban a member you joined the board through. A ban also removes everyone the \
          banned member invited, so this one would remove you, and everyone you invited, along \
          with them."
     }
@@ -289,7 +289,7 @@ pub fn build(room: &LiveRoom, target: MemberId, time: SystemTime) -> Result<Mode
     let mut after = room.clone();
     after
         .apply_delta(built.delta())
-        .map_err(|e| format!("The room refused it: {e}"))?;
+        .map_err(|e| format!("The board refused it: {e}"))?;
     if !after
         .stored
         .room_state
@@ -393,18 +393,18 @@ pub fn preview(room: &LiveRoom, target: MemberId) -> BanPreview {
 /// What is said when a ban lifted others': the members and why.
 pub fn lifted_sentence(names: &[String], max_bans: usize) -> String {
     format!(
-        "This will lift the ban on {} because the room keeps at most {max_bans} bans.",
+        "This will lift the ban on {} because the board keeps at most {max_bans} bans.",
         names.join(", ")
     )
 }
 
 /// What the confirmation says when the room would not keep the ban itself.
-pub const REFUSED_SENTENCE: &str = "The room already holds as many bans as it keeps, and they outrank this one, so it would not keep this ban.";
+pub const REFUSED_SENTENCE: &str = "The board already holds as many bans as it keeps, and they outrank this one, so it would not keep this ban.";
 
 /// What is said once a ban has lifted others'.
 pub fn lifted_notice(names: &[String], max_bans: usize) -> String {
     format!(
-        "The room keeps at most {max_bans} bans, so the ban on {} was lifted.",
+        "The board keeps at most {max_bans} bans, so the ban on {} was lifted.",
         names.join(", ")
     )
 }
@@ -470,8 +470,8 @@ fn rotation(
     ))
 }
 
-pub const NOT_PRIVATE: &str = "Only a private room has a secret to rotate.";
-pub const NOT_OWNER: &str = "Only the room's owner can rotate its secret.";
+pub const NOT_PRIVATE: &str = "Only a private board has a secret to rotate.";
+pub const NOT_OWNER: &str = "Only the board's owner can rotate its secret.";
 
 /// The owner's "Rotate": the next secret version for everyone the room still holds, in a private
 /// room, with no ban (the web UI's Rotate button).
@@ -500,9 +500,9 @@ pub fn build_rotation(room: &LiveRoom, time: SystemTime) -> Result<Moderation, S
     let mut after = room.clone();
     after
         .apply_delta(built.delta())
-        .map_err(|e| format!("The room refused it: {e}"))?;
+        .map_err(|e| format!("The board refused it: {e}"))?;
     if !built.held_in(&after) {
-        return Err("The room didn't take the new secret.".into());
+        return Err("The board didn't take the new secret.".into());
     }
     Ok(built)
 }

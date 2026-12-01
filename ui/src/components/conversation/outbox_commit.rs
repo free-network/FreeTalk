@@ -190,7 +190,7 @@ pub(crate) fn commit_ready_now(room: VerifyingKey) {
                 "Room identity replaced with {dropped} unsent message(s) from the old one; dropped"
             );
             crate::components::toast::show_toast(
-                format!("{dropped} unsent message(s) or action(s) from your previous identity in this room were discarded"),
+                format!("{dropped} unsent message(s) or action(s) from your previous identity on this board were discarded"),
                 None,
             );
         }
@@ -272,12 +272,12 @@ fn apply_entry(room_data: &mut RoomData, entry: &PendingEntry) -> Result<(), Str
     // member the rotation excluded, and the room itself admits any version
     // it has a record of, so the sender is the only check.
     if entry.is_stale_sealed(room_data.get_secret().map(|(_, version)| version)) {
-        return Err("the room's key changed while this was sending; Retry to send it".to_string());
+        return Err("the board's key changed while this was sending; Retry to send it".to_string());
     }
     // Written as an identity this room no longer uses (an identity import
     // replaced it while this was signing): never publish it under the old one.
     if room_data.self_verifying_key() != Some(entry.author_vk) {
-        return Err("this room's identity changed after the message was written".to_string());
+        return Err("this board's identity changed after the message was written".to_string());
     }
     let parent = room_data.room_state.clone();
     let result = apply_entry_to(room_data, entry, &parent);
@@ -324,7 +324,7 @@ fn apply_entry_to(
         .iter()
         .all(|id| held.iter().any(|m| m.id() == *id))
     {
-        return Err("the room did not admit the message".to_string());
+        return Err("the board did not admit the message".to_string());
     }
     Ok(())
 }
@@ -527,7 +527,7 @@ mod tests {
         let before = room_data.room_state.clone();
         assert_eq!(
             apply_entry(&mut room_data, &entry),
-            Err("the room did not admit the message".to_string())
+            Err("the board did not admit the message".to_string())
         );
         assert!(!room_data.room_state.recent_messages.is_edited(&target));
         assert!(

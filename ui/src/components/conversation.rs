@@ -1603,13 +1603,13 @@ pub fn Conversation() -> Element {
             if let Some(key) = current_room.owner_key {
                 let Ok(rooms) = ROOMS.try_read() else {
                     crate::util::signal_guard::schedule_nudge();
-                    return "No Room Selected".to_string();
+                    return "No Board Selected".to_string();
                 };
                 if let Some(room_data) = rooms.map.get(&key) {
                     return room_data.display_name();
                 }
             }
-            "No Room Selected".to_string()
+            "No Board Selected".to_string()
         }
     });
 
@@ -2590,9 +2590,9 @@ pub fn Conversation() -> Element {
                                     // accessible-name computation, so the unread count must
                                     // live HERE — the badge below is visual-only.
                                     "aria-label": if panel_unread() > 0 {
-                                        format!("Open room list, {} unread", panel_unread())
+                                        format!("Open board list, {} unread", panel_unread())
                                     } else {
-                                        "Open room list".to_string()
+                                        "Open board list".to_string()
                                     },
                                     onclick: {
                                         let reader_position = reader_position.clone();
@@ -2622,7 +2622,7 @@ pub fn Conversation() -> Element {
                                             // the negative margin is dropped so this room-details
                                             // target stays clear of the hamburger (#402).
                                             class: "flex items-center px-3 py-0.5 md:-ml-3 rounded-lg bg-transparent hover:bg-surface transition-colors cursor-pointer min-w-0",
-                                            title: "Room details",
+                                            title: "Board details",
                                             "data-testid": "room-title-button",
                                             onclick: move |_| open_room_details(),
                                             h2 { class: "text-[16px] leading-6 font-semibold text-text truncate",
@@ -2714,8 +2714,8 @@ pub fn Conversation() -> Element {
                                                     // so the header does not grow.
                                                     class: "flex-shrink-0 inline-flex items-center justify-center w-6 h-6 -my-1.5 rounded-lg text-text-muted hover:text-accent hover:bg-surface transition-colors",
                                                     "aria-expanded": if description_expanded { "true" } else { "false" },
-                                                    "aria-label": if description_expanded { "Hide room description" } else { "Show room description" },
-                                                    title: if description_expanded { "Hide room description" } else { "Show room description" },
+                                                    "aria-label": if description_expanded { "Hide board description" } else { "Show board description" },
+                                                    title: if description_expanded { "Hide board description" } else { "Show board description" },
                                                     onclick: {
                                                         let toggle_description = toggle_description.clone();
                                                         move |_| toggle_description()
@@ -2737,8 +2737,8 @@ pub fn Conversation() -> Element {
                                         button {
                                             "data-testid": "room-info-button",
                                             class: "flex-shrink-0 p-1.5 rounded-lg text-text-muted hover:text-text hover:bg-surface transition-colors",
-                                            title: "Room details",
-                                            "aria-label": "Room details",
+                                            title: "Board details",
+                                            "aria-label": "Board details",
                                             onclick: move |_| open_room_details(),
                                             {line_icon(INFO_ICON_PATH, 19)}
                                         }
@@ -3394,7 +3394,7 @@ pub fn Conversation() -> Element {
                         rsx! {
                             div { class: "px-4 py-3 mx-4 mb-4 bg-surface rounded-lg text-sm text-text-muted flex items-center gap-3",
                                 SmallDots { test_id: "room-sync-banner-dots" }
-                                span { "Syncing room state from the network. You'll be able to send messages once sync completes." }
+                                span { "Syncing board state from the network. You'll be able to send messages once sync completes." }
                             }
                         }
                     },
@@ -3407,7 +3407,7 @@ pub fn Conversation() -> Element {
                                 div {
                                     "data-testid": "missing-room-secret-notice",
                                     class: "px-4 py-3 mx-4 mb-4 bg-error-bg text-danger rounded-lg text-sm",
-                                    "This private room's key hasn't reached this device yet, so you can't send messages here until it does."
+                                    "This private board's key hasn't reached this device yet, so you can't send messages here until it does."
                                 }
                             },
                             Ok(()) => {
@@ -3486,7 +3486,7 @@ pub fn Conversation() -> Element {
                             },
                             Err(SendMessageError::UserBanned) => rsx! {
                                 div { class: "px-4 py-3 mx-4 mb-4 bg-error-bg text-danger rounded-lg text-sm",
-                                    "You have been banned from sending messages in this room."
+                                    "You have been banned from sending messages on this board."
                                 }
                             },
                             // Same shape as the banned notice above: the
@@ -3495,7 +3495,7 @@ pub fn Conversation() -> Element {
                             // needs the verifying key, which is what is missing.
                             Err(SendMessageError::IdentityUnavailable) => rsx! {
                                 div { class: "px-4 py-3 mx-4 mb-4 bg-error-bg text-danger rounded-lg text-sm",
-                                    "This device doesn't hold your key for this room, so you can't send messages here."
+                                    "This device doesn't hold your key for this board, so you can't send messages here."
                                 }
                             },
                         }
@@ -3510,9 +3510,9 @@ pub fn Conversation() -> Element {
                                 // Count in the button's own accessible name; the badge
                                 // below is visual-only (see the room-header hamburger).
                                 "aria-label": if panel_unread() > 0 {
-                                    format!("Open room list, {} unread", panel_unread())
+                                    format!("Open board list, {} unread", panel_unread())
                                 } else {
-                                    "Open room list".to_string()
+                                    "Open board list".to_string()
                                 },
                                 onclick: move |_| crate::util::defer(move || *MOBILE_VIEW.write() = MobileView::Rooms),
                                 {line_icon(MENU_ICON_PATH, 20)}
@@ -3554,7 +3554,7 @@ pub fn Conversation() -> Element {
                                     class: "flex-1 flex flex-col items-center justify-center gap-3 text-center p-8",
                                     "data-testid": "conversation-rooms-loading",
                                     WaveDots { test_id: "conversation-rooms-loading-dots" }
-                                    span { class: "text-sm text-text-muted", "Loading your rooms" }
+                                    span { class: "text-sm text-text-muted", "Loading your boards" }
                                     NoRoomFooter {}
                                 }
                             },
@@ -3563,7 +3563,7 @@ pub fn Conversation() -> Element {
                                     class: "flex-1 flex flex-col items-center justify-center gap-3 text-center p-8",
                                     "data-testid": "conversation-rooms-migrating",
                                     WaveDots { test_id: "conversation-rooms-migrating-dots" }
-                                    span { class: "text-sm text-text-muted", "Migrating your rooms" }
+                                    span { class: "text-sm text-text-muted", "Migrating your boards" }
                                     span { class: "text-xs text-text-muted opacity-70", "(one-time step after an update)" }
                                     NoRoomFooter {}
                                 }
@@ -3572,7 +3572,7 @@ pub fn Conversation() -> Element {
                                 div {
                                     class: "flex-1 flex flex-col items-center justify-center gap-3 text-center p-8",
                                     "data-testid": "conversation-rooms-error",
-                                    span { class: "text-sm text-text-muted", "Couldn't load your rooms" }
+                                    span { class: "text-sm text-text-muted", "Couldn't load your boards" }
                                     span { class: "text-xs text-text-muted opacity-70", "Check your connection and try again." }
                                     button {
                                         "data-testid": "conversation-rooms-retry-button",
@@ -3598,14 +3598,14 @@ pub fn Conversation() -> Element {
                                 div { class: "flex-1 flex flex-col items-center justify-center text-center p-8",
                                     img {
                                         class: "w-24 h-24 mb-6 opacity-50",
-                                        src: asset!("/assets/river_logo.svg"),
-                                        alt: "River Logo"
+                                        src: asset!("/assets/freetalk_logo.svg"),
+                                        alt: "FreeTalk Logo"
                                     }
                                     h1 { class: "text-2xl font-semibold text-text mb-2",
-                                        "Welcome to River"
+                                        "Welcome to FreeTalk"
                                     }
                                     p { class: "text-text-muted",
-                                        "Create a new room, or get invited to an existing one."
+                                        "Create a new board, or get invited to an existing one."
                                     }
                                     NoRoomFooter {}
                                 }
@@ -4469,7 +4469,7 @@ fn MessageGroupComponent(
                                             // owner id, the same fact as the member
                                             // list's crown and its tooltip.
                                             if author_is_owner {
-                                                {name_tag("message-author-owner-tag", "Room Owner".to_string(), None, "Owner")}
+                                                {name_tag("message-author-owner-tag", "Board Owner".to_string(), None, "Owner")}
                                             }
                                             // Deputy tag. Same visibility rule and the
                                             // same tooltip as the member-list row and the

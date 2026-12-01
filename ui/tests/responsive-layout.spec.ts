@@ -12,7 +12,7 @@ test.describe("Desktop layout (1280px)", () => {
     await selectRoom(page, "Team Chat Room");
 
     await expect(
-      page.locator("aside").filter({ hasText: "Rooms" })
+      page.locator("aside").filter({ hasText: "Boards" })
     ).toBeVisible();
     await expect(
       page.getByTestId("members-rail")
@@ -42,7 +42,7 @@ test.describe("Tablet layout (768px)", () => {
     await selectRoom(page, "Team Chat Room");
 
     await expect(
-      page.locator("aside").filter({ hasText: "Rooms" })
+      page.locator("aside").filter({ hasText: "Boards" })
     ).toBeVisible();
     await expect(page.getByTestId("members-rail")).toBeHidden();
     await page.getByTestId("members-panel-toggle").click();
@@ -74,7 +74,7 @@ test.describe("Breakpoint boundary (767px)", () => {
 
     // Sidebars should be hidden
     await expect(
-      page.locator("aside").filter({ hasText: "Rooms" })
+      page.locator("aside").filter({ hasText: "Boards" })
     ).not.toBeVisible();
     await expect(
       page.getByTestId("members-rail")
@@ -128,7 +128,7 @@ test.describe("Mobile layout (480px)", () => {
 
     // Room list should be visible
     await expect(
-      page.locator("aside").filter({ hasText: "Rooms" })
+      page.locator("aside").filter({ hasText: "Boards" })
     ).toBeVisible();
 
     // Click a different room
@@ -217,7 +217,7 @@ test.describe("Desktop recovery after mobile", () => {
     // Resize to a tablet width: the rail and the conversation, the member
     // panel hidden (automatic below 1024px), whatever the phone view was.
     await page.setViewportSize({ width: 900, height: 800 });
-    await expect(page.locator("aside").filter({ hasText: "Rooms" })).toBeVisible();
+    await expect(page.locator("aside").filter({ hasText: "Boards" })).toBeVisible();
     await expect(page.getByPlaceholder("Type your message...")).toBeVisible();
     await expect(page.getByTestId("members-rail")).toBeHidden();
 
@@ -226,7 +226,7 @@ test.describe("Desktop recovery after mobile", () => {
 
     // All three panels should be visible
     await expect(
-      page.locator("aside").filter({ hasText: "Rooms" })
+      page.locator("aside").filter({ hasText: "Boards" })
     ).toBeVisible();
     await expect(
       page.getByTestId("members-rail")
@@ -276,7 +276,7 @@ test.describe("Sandboxed iframe embedding", () => {
     const iframe = page.frameLocator("iframe");
     await iframe.locator(".app-root").waitFor({ timeout: 30_000 });
     await expect(
-      iframe.getByRole("heading", { name: "Rooms" })
+      iframe.getByRole("heading", { name: "Boards" })
     ).toBeVisible();
   });
 
@@ -302,7 +302,7 @@ test.describe("Sandboxed iframe embedding", () => {
 
     // Both sidebars and the main area should be visible
     await expect(
-      iframe.locator("aside").filter({ hasText: "Rooms" })
+      iframe.locator("aside").filter({ hasText: "Boards" })
     ).toBeVisible();
 
     // Verify no horizontal overflow inside the iframe

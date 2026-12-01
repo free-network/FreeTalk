@@ -12,7 +12,7 @@ fn banner_text(notice: Notice) -> (String, bool, bool) {
         // retry means the new version has not reached this node yet.
         Notice::Countdown { secs } if secs > 60 => (
             format!(
-                "River has been updated, but the new version hasn't reached your node yet. \
+                "FreeTalk has been updated, but the new version hasn't reached your node yet. \
                  Trying again in {}.",
                 countdown_text(secs)
             ),
@@ -21,20 +21,20 @@ fn banner_text(notice: Notice) -> (String, bool, bool) {
         ),
         Notice::Countdown { secs } => (
             format!(
-                "River has been updated. Reloading in {} so you keep receiving messages.",
+                "FreeTalk has been updated. Reloading in {} so you keep receiving messages.",
                 countdown_text(secs)
             ),
             true,
             true,
         ),
         Notice::WaitingForReader => (
-            "River has been updated and will reload as soon as it's safe to.".to_string(),
+            "FreeTalk has been updated and will reload as soon as it's safe to.".to_string(),
             false,
             true,
         ),
         // A reload against a node that is down would only show an error page.
         Notice::Offline => (
-            "River has been updated. Waiting to reconnect to your node.".to_string(),
+            "FreeTalk has been updated. Waiting to reconnect to your node.".to_string(),
             false,
             false,
         ),
@@ -42,7 +42,7 @@ fn banner_text(notice: Notice) -> (String, bool, bool) {
         // After a POSTED reload the page also no longer reconnects (see
         // `Phase::ReloadFailed`), hence the warning about undelivered messages.
         Notice::RefreshTab { posted: true } => (
-            "River has been updated but could not reload itself. Refresh this tab to keep \
+            "FreeTalk has been updated but could not reload itself. Refresh this tab to keep \
              receiving messages; anything sent before you do may not be delivered."
                 .to_string(),
             false,
@@ -51,18 +51,18 @@ fn banner_text(notice: Notice) -> (String, bool, bool) {
         // Nothing was posted, so this page keeps working; refreshing only
         // brings the update.
         Notice::RefreshTab { posted: false } => (
-            "River has been updated but could not reload itself. Refresh this tab to get the \
+            "FreeTalk has been updated but could not reload itself. Refresh this tab to get the \
              update."
                 .to_string(),
             false,
             false,
         ),
         Notice::Manual => (
-            "River has been updated. Reload to keep receiving messages.".to_string(),
+            "FreeTalk has been updated. Reload to keep receiving messages.".to_string(),
             false,
             true,
         ),
-        Notice::Reloading => ("Reloading River".to_string(), false, false),
+        Notice::Reloading => ("Reloading FreeTalk".to_string(), false, false),
     }
 }
 

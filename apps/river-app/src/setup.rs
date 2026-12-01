@@ -227,7 +227,7 @@ impl Controller {
                 running: Some(v),
                 minimum,
             } => Setup::Failed(format!(
-                "The Freenet node at {authority} is version {v}, and River needs {minimum} or \
+                "The Freenet node at {authority} is version {v}, and FreeTalk needs {minimum} or \
                  newer. Update it on the computer it runs on (`freenet update`), then try again."
             )),
             NodeProbe::Outdated {
@@ -235,8 +235,8 @@ impl Controller {
                 minimum,
             } => Setup::Failed(format!(
                 "Something answers at {authority}, but it doesn't say which version of Freenet \
-                 it is. It may not be Freenet, or it may be a Freenet older than River \
-                 supports (River needs {minimum} or newer). Check the address, or update the \
+                 it is. It may not be Freenet, or it may be a Freenet older than FreeTalk \
+                 supports (FreeTalk needs {minimum} or newer). Check the address, or update the \
                  node (`freenet update`), then try again."
             )),
             NodeProbe::Unreachable
@@ -366,9 +366,9 @@ impl Controller {
                     NodeProbe::NotInstalled => {
                         ctl.set(Setup::Checking);
                         ctl.wait_for_node(
-                            "The installer finished, but River can't find Freenet where it looks \
+                            "The installer finished, but FreeTalk can't find Freenet where it looks \
                          and no Freenet has answered. Choose Try again: if Freenet is still \
-                         starting River will find it, and if the install was cancelled River \
+                         starting FreeTalk will find it, and if the install was cancelled FreeTalk \
                          will offer to install it again."
                                 .into(),
                             true,
@@ -424,7 +424,7 @@ impl Controller {
                     Some(held) => Some(held),
                     None => {
                         return ctl.set(Setup::Failed(
-                            "River is still finishing what it was doing with Freenet on this \
+                            "FreeTalk is still finishing what it was doing with Freenet on this \
                              computer before you chose another node. Wait a moment, then try \
                              again."
                                 .into(),
@@ -504,15 +504,15 @@ impl Controller {
 fn outdated(running: Option<String>, minimum: String) -> Setup {
     Setup::Failed(match running {
         Some(v) => format!(
-            "The Freenet running on this computer is version {v}, and River needs {minimum} \
-             or newer (older versions cannot give River permission to open your rooms). \
+            "The Freenet running on this computer is version {v}, and FreeTalk needs {minimum} \
+             or newer (older versions cannot give FreeTalk permission to open your boards). \
              Freenet normally updates itself in the background. To update it now, run \
              `freenet update` (or install the latest from freenet.org), then try again."
         ),
         None => format!(
             "Something is answering on Freenet's port (7509) but doesn't say which version of \
              Freenet it is. If it's an old Freenet, update it (run `freenet update`, or install \
-             the latest from freenet.org; River needs {minimum} or newer), then try again."
+             the latest from freenet.org; FreeTalk needs {minimum} or newer), then try again."
         ),
     })
 }
@@ -751,9 +751,9 @@ mod tests {
         assert_eq!(
             seen.last(),
             Some(&Setup::Failed(
-                "The installer finished, but River can't find Freenet where it looks and no \
-                 Freenet has answered. Choose Try again: if Freenet is still starting River \
-                 will find it, and if the install was cancelled River will offer to install \
+                "The installer finished, but FreeTalk can't find Freenet where it looks and no \
+                 Freenet has answered. Choose Try again: if Freenet is still starting FreeTalk \
+                 will find it, and if the install was cancelled FreeTalk will offer to install \
                  it again."
                     .into()
             ))
@@ -797,9 +797,9 @@ mod tests {
         assert_eq!(
             seen.last(),
             Some(&Setup::Failed(
-                "The Freenet running on this computer is version 0.2.60, and River needs \
-                 0.2.155 or newer (older versions cannot give River permission to open your \
-                 rooms). Freenet normally updates itself in the background. To update it now, \
+                "The Freenet running on this computer is version 0.2.60, and FreeTalk needs \
+                 0.2.155 or newer (older versions cannot give FreeTalk permission to open your \
+                 boards). Freenet normally updates itself in the background. To update it now, \
                  run `freenet update` (or install the latest from freenet.org), then try again."
                     .into()
             ))

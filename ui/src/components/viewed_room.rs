@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::time::UNIX_EPOCH;
 
 /// What every way of leaving a room you have not joined says.
-const CLOSE_LABEL: &str = "Close this room (you haven't joined)";
+const CLOSE_LABEL: &str = "Close this board (you haven't joined)";
 
 /// Whether a load state is final for the viewer: anything but still loading
 /// or migrating. A failed load is final too, so a visitor can still view a room
@@ -245,30 +245,30 @@ fn Notice(
             };
             (
                 "viewed-room-loading",
-                "Looking for this room".to_string(),
-                hint.unwrap_or("Asking the network for the room. This can take a few seconds.")
+                "Looking for this board".to_string(),
+                hint.unwrap_or("Asking the network for the board. This can take a few seconds.")
                     .to_string(),
             )
         }
         ViewedRoomStatus::NotFound => (
             "viewed-room-not-found",
-            "Room not found".to_string(),
-            "No peer has this room right now, or it could not be read.".to_string(),
+            "Board not found".to_string(),
+            "No peer has this board right now, or it could not be read.".to_string(),
         ),
         ViewedRoomStatus::InviteOnly => (
             "viewed-room-invite-only",
-            "This room is invite-only".to_string(),
+            "This board is invite-only".to_string(),
             "Its messages and members are private. To join, ask a member for an invitation."
                 .to_string(),
         ),
         ViewedRoomStatus::TimedOut => (
             "viewed-room-timed-out",
             "No answer yet".to_string(),
-            "Nothing replied about this room. Check your connection and try again.".to_string(),
+            "Nothing replied about this board. Check your connection and try again.".to_string(),
         ),
         ViewedRoomStatus::Invalid(e) => (
             "viewed-room-invalid",
-            "Invalid room link".to_string(),
+            "Invalid board link".to_string(),
             e.message(),
         ),
         ViewedRoomStatus::Public(_) => ("viewed-room-loading", String::new(), String::new()),
@@ -578,9 +578,9 @@ fn ViewedRoomDescription(text: String) -> Element {
     let is_expanded = *expanded.read();
     let can_toggle = is_expanded || *overflows.read();
     let label = if is_expanded {
-        "Hide room description"
+        "Hide board description"
     } else {
-        "Show room description"
+        "Show board description"
     };
     rsx! {
         div { class: "flex items-start gap-1 min-w-0",
@@ -694,7 +694,7 @@ fn PublicRoomView(
                 button {
                     r#type: "button",
                     class: "md:hidden flex-shrink-0 mr-1 p-2 min-w-11 min-h-11 rounded-lg text-text-muted hover:text-text hover:bg-surface transition-colors",
-                    "aria-label": "Open room list",
+                    "aria-label": "Open board list",
                     onclick: move |_| crate::util::defer(move || *MOBILE_VIEW.write() = MobileView::Rooms),
                     {line_icon(MENU_ICON_PATH, 20)}
                 }
@@ -781,7 +781,7 @@ fn PublicRoomView(
                                 class: "mt-0.5 text-xs text-text-muted",
                                 "data-testid": "viewed-room-sending-notice",
                                 span { "Sending in a moment\u{2026}" }
-                                span { class: "block", "A short delay that helps keep the room free of spam." }
+                                span { class: "block", "A short delay that helps keep the board free of spam." }
                                 if i == last_queued {
                                     if let Some(line) = waiting_line.clone() {
                                         span {
@@ -1120,13 +1120,13 @@ fn solving_line(phase: &JoinPhase, raised: bool, readmit: bool) -> Option<String
     };
     Some(match (readmit, raised) {
         (true, true) => {
-            "Room security was raised; confirming you're human. You can keep writing.".to_string()
+            "Board security was raised; confirming you're human. You can keep writing.".to_string()
         }
         (true, false) => format!(
             "Joining: proving you are not a bot ({pct:\u{a0}>3}%). You can keep writing. Keep this tab open: a phone may pause a hidden tab."
         ),
         (false, true) => format!(
-            "The room asked for a longer wait while you were queued ({pct:\u{a0}>3}%). Keep this tab open: a phone may pause a hidden tab."
+            "The board asked for a longer wait while you were queued ({pct:\u{a0}>3}%). Keep this tab open: a phone may pause a hidden tab."
         ),
         (false, false) => format!(
             "{pct:\u{a0}>3}% done. Keep this tab open: a phone may pause a hidden tab."

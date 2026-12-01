@@ -423,7 +423,7 @@ impl Link {
             }))
             .unwrap_or_else(|_| {
                 Access::Refused(
-                    "Something unexpected went wrong while reading your rooms. Try again.".into(),
+                    "Something unexpected went wrong while reading your boards. Try again.".into(),
                 )
             });
             // Free the link BEFORE reporting where it stopped, so the button that state shows

@@ -27,9 +27,9 @@ impl BackgroundReason {
         match self {
             Self::Connecting => ("connecting", "Connecting to Freenet"),
             Self::Reconnecting => ("reconnecting", "Reconnecting to Freenet"),
-            Self::LoadingRooms => ("loading-rooms", "Loading your rooms"),
-            Self::JoiningRoom => ("joining-room", "Joining the room"),
-            Self::SyncingRooms => ("syncing-rooms", "Syncing rooms with the network"),
+            Self::LoadingRooms => ("loading-rooms", "Loading your boards"),
+            Self::JoiningRoom => ("joining-room", "Joining the board"),
+            Self::SyncingRooms => ("syncing-rooms", "Syncing boards with the network"),
         }
     }
 }

@@ -82,7 +82,7 @@ async function expectCardCopies(page: Page, host: Locator, copied: string) {
 
 /// A room that could not be found, for `showRoomSyncError`.
 const NOT_FOUND = [
-  "Room not found",
+  "Board not found",
   "This room could not be found on the network — it may have been removed.",
   "Initial sync failed 10 times",
 ] as const;
@@ -373,7 +373,7 @@ test.describe("Room sync error details", () => {
   test("the banner shows the label, explains and copies", async ({ page }) => {
     await failCurrentRoom(page);
     const banner = page.getByTestId("room-sync-error");
-    await expect(banner).toContainText("Room not found");
+    await expect(banner).toContainText("Board not found");
     await expect(banner).toHaveJSProperty("tagName", "BUTTON");
     await banner.hover();
     await expectShownAtOnce(tooltipOf(banner));
@@ -382,7 +382,7 @@ test.describe("Room sync error details", () => {
     await expect(page.getByTestId("toast-message")).toHaveText("Error details copied");
     const [copied] = await clipboardWrites(page);
     expect(copied).toMatch(
-      /^River: Room not found\nThis room could not be found on the network — it may have been removed\.\nInitial sync failed 10 times\nTime: /
+      /^River: Board not found\nThis room could not be found on the network — it may have been removed\.\nInitial sync failed 10 times\nTime: /
     );
 
     await expectCardCopies(page, banner, copied);
@@ -416,7 +416,7 @@ test.describe("Room sync error details", () => {
     // With no click, room switch or further status write, a later read finds
     // it: the banner renders only from that read.
     const banner = page.getByTestId("room-sync-error");
-    await expect(banner).toContainText("Room not found");
+    await expect(banner).toContainText("Board not found");
     expect(await callRiverTest(page, "takeBannerReadFailures")).toBe(0);
   });
 
@@ -426,7 +426,7 @@ test.describe("Room sync error details", () => {
     await failCurrentRoom(page);
     const marker = page.getByTestId("room-sync-error-marker");
     await expect(marker).toHaveAttribute("role", "img");
-    await expect(marker).toHaveAttribute("aria-label", "Room sync failed: Room not found");
+    await expect(marker).toHaveAttribute("aria-label", "Board sync failed: Board not found");
     await expect(marker).toHaveJSProperty("tagName", "SPAN");
     // Inside the row's button, never a button of its own.
     expect(await marker.evaluate((el) => el.closest("button") !== null)).toBe(true);
@@ -545,7 +545,7 @@ test.describe("Tooltip fallback without anchor positioning", () => {
   test.skip("the marker's explanation fits the rail", async ({ page }) => {
     await open(page);
     await selectRoom(page, "Team Chat Room");
-    await callRiverTest(page, "showRoomSyncError", "Room is full", `Room is at capacity ${LONG_TOKEN}`, "x", false);
+    await callRiverTest(page, "showRoomSyncError", "Board is full", `Room is at capacity ${LONG_TOKEN}`, "x", false);
     await forceFallback(page);
     const marker = page.getByTestId("room-sync-error-marker");
     await marker.hover();

@@ -418,7 +418,7 @@ impl Default for UpdateUi {
     fn default() -> Self {
         UpdateUi {
             status: UpdateStatus::Idle,
-            support: UpdateSupport::Unavailable("River can't update itself here.".into()),
+            support: UpdateSupport::Unavailable("FreeTalk can't update itself here.".into()),
             version: env!("CARGO_PKG_VERSION").into(),
             auto: true,
             notice: None,
@@ -497,14 +497,14 @@ impl UpdateUi {
         let (version, body) = match &self.status {
             UpdateStatus::Ready { version } => (
                 version.clone(),
-                format!("River {version} is ready. Restart River to use it."),
+                format!("FreeTalk {version} is ready. Restart FreeTalk to use it."),
             ),
             UpdateStatus::Available(i)
                 if !self.auto || self.support != UpdateSupport::Automatic =>
             {
                 (
                     i.version.clone(),
-                    format!("River {} is available.", i.version),
+                    format!("FreeTalk {} is available.", i.version),
                 )
             }
             _ => return None,
@@ -513,7 +513,7 @@ impl UpdateUi {
             return None;
         }
         self.announced = Some(version);
-        Some(("River update".to_string(), body))
+        Some(("FreeTalk update".to_string(), body))
     }
 }
 
@@ -792,7 +792,7 @@ mod tests {
             "failed",
             "a failed download is reported"
         );
-        *host.restart.lock().unwrap() = Err("River went back to 0.1.0".into());
+        *host.restart.lock().unwrap() = Err("FreeTalk went back to 0.1.0".into());
         ctl.restart();
         let seen = settle(&ctl, &rx);
         assert_eq!(kinds(&seen), ["restarting", "failed"]);
@@ -879,7 +879,7 @@ mod tests {
         assert_eq!(rec.0.borrow().len(), 1);
         assert_eq!(
             rec.0.borrow()[0].body,
-            "River 0.3.0 is ready. Restart River to use it."
+            "FreeTalk 0.3.0 is ready. Restart FreeTalk to use it."
         );
         // Available, with automatic on and supported, waits for the download instead.
         s.chat.update.support = UpdateSupport::Automatic;
@@ -896,7 +896,7 @@ mod tests {
             ..info()
         })));
         assert_eq!(rec.0.borrow().len(), 2);
-        assert_eq!(rec.0.borrow()[1].body, "River 0.5.0 is available.");
+        assert_eq!(rec.0.borrow()[1].body, "FreeTalk 0.5.0 is available.");
     }
 
     #[test]
@@ -1016,7 +1016,7 @@ mod tests {
             version: "0.2.0".into(),
         };
         let mut rt = render(s);
-        assert!(shows(&rt, "River 0.2.0 is ready"));
+        assert!(shows(&rt, "FreeTalk 0.2.0 is ready"));
         press(&mut rt, "update-restart");
         let seen = settle(&ctl, &rx);
         assert_eq!(kinds(&seen), ["restarting"]);
@@ -1032,7 +1032,7 @@ mod tests {
         s.chat.update.auto = false;
         s.chat.update.status = UpdateStatus::Available(info());
         let mut rt = render(s);
-        assert!(shows(&rt, "River 0.2.0 is available"));
+        assert!(shows(&rt, "FreeTalk 0.2.0 is available"));
         press(&mut rt, "update-download");
         assert_eq!(kinds(&settle(&ctl, &rx)), ["downloading", "ready"]);
 
@@ -1080,8 +1080,8 @@ mod tests {
         let mut rt = render(s);
         assert!(rt.find("settings-body").is_none());
         press(&mut rt, "settings");
-        assert!(shows(&rt, "River 0.1.0"));
-        assert!(shows(&rt, "River is up to date"));
+        assert!(shows(&rt, "FreeTalk 0.1.0"));
+        assert!(shows(&rt, "FreeTalk is up to date"));
         // Freenet's version is in the Connection section.
         assert!(!shows(&rt, "Freenet updates itself"));
         press(&mut rt, "settings-section-connection");
@@ -1117,7 +1117,7 @@ mod tests {
     fn the_settings_of_a_managed_copy_explain_and_disable_the_toggle() {
         let mut s = connected();
         s.chat.update.support = UpdateSupport::External(
-            "River is installed with Flatpak. Update it with `flatpak update`.".into(),
+            "FreeTalk is installed with Flatpak. Update it with `flatpak update`.".into(),
         );
         s.chat.settings.open();
         let mut rt = render(s);
@@ -1137,7 +1137,7 @@ mod tests {
         s.chat.settings.open();
         s.chat.update.status = UpdateStatus::Failed("the update manifest has expired".into());
         s.chat.update.node_note =
-            Some("Freenet updated itself from 0.2.158 to 0.2.160 while River was open.".into());
+            Some("Freenet updated itself from 0.2.158 to 0.2.160 while FreeTalk was open.".into());
         let mut rt = render(s);
         assert!(shows(
             &rt,
@@ -1188,7 +1188,7 @@ mod tests {
             let _ = s.chat.update.apply(later.clone());
             let rt = render(s);
             assert!(rt.find("update-restart").is_some(), "{later:?}");
-            assert!(shows(&rt, "River 0.2.0 is ready"), "{later:?}");
+            assert!(shows(&rt, "FreeTalk 0.2.0 is ready"), "{later:?}");
         }
     }
 

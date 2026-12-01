@@ -7,7 +7,7 @@ use river_core::room_state::member::{AuthorizedMember, Member};
 pub(crate) async fn create_invitation(room: &RoomData) -> Result<Invitation, String> {
     let Some(inviter) = room.signing_key() else {
         return Err(
-            "The local signing key for this room is unavailable, so an invitation cannot be created."
+            "The local signing key for this board is unavailable, so an invitation cannot be created."
                 .into(),
         );
     };

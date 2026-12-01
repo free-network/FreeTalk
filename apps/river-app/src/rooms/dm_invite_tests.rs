@@ -486,7 +486,7 @@ fn a_forged_room_id_a_wrong_room_and_a_damaged_invitation_are_refused() {
     let forged = invite_body(&other.stored.owner_vk, &invitation, None);
     let token = deliver(&mut carrier, &forged, BASE);
     let why = open(&carrier, them_id(), &token).unwrap_err();
-    assert!(why.contains("different room"), "{why}");
+    assert!(why.contains("different board"), "{why}");
 
     // An invitation whose membership is for a room other than the one it names.
     let mut wrong = invitation.clone();

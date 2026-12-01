@@ -709,7 +709,7 @@ fn invitations_in_direct_messages(alice: &mut App, bob: &mut App, room: &str, ke
         bob.until("B opens A's invitation", |app| card(app).is_some());
         let (token, named, label) = card(bob).unwrap();
         assert_eq!(named, target, "the card names the room it is for");
-        assert!(label.starts_with("Room "), "{label}");
+        assert!(label.starts_with("Board "), "{label}");
         assert!(bob.room(name).is_none(), "B is not in the room yet");
         let token = token.expect("a message is keyed by its purge token");
 

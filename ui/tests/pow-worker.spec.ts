@@ -105,7 +105,7 @@ test("a changed room policy retargets the workers and the message still posts on
   expect(await callRiverTest(page, "retargetPolicy", "open", 10, 2)).toBe(true);
   await expect.poll(() => callRiverTest(page, "powRetargets"), { timeout: 10_000 }).toBe(before + 1);
   // The wait is explained, not shown as an error.
-  await expect(page.getByTestId("viewed-room-join-progress")).toContainText("The room asked for a longer wait");
+  await expect(page.getByTestId("viewed-room-join-progress")).toContainText("The board asked for a longer wait");
   await callRiverTest(page, "holdSolver", false);
   await expect(page.getByTestId("viewed-room")).toHaveCount(0, { timeout: 60_000 });
   expect(await callRiverTest(page, "powSolverMode")).toBe("workers");
@@ -183,7 +183,7 @@ test.skip("a member removed by a raised difficulty is re-admitted by their next 
   // The room drops the entry whose proof is now too weak (the proof stays held here).
   expect(await callRiverTest(page, "pruneJoiner", false)).toBe(true);
   const idle = page.getByTestId("viewed-room-join-idle");
-  await expect(idle).toContainText("Room security was raised");
+  await expect(idle).toContainText("Board security was raised");
   await expect(idle).not.toContainText("quiet");
 
   await callRiverTest(page, "holdSolver", true);
@@ -191,7 +191,7 @@ test.skip("a member removed by a raised difficulty is re-admitted by their next 
   await composer.fill("After the raise");
   await page.getByTestId("viewed-room-send").click();
   const progress = page.getByTestId("viewed-room-join-progress");
-  await expect(progress).toContainText("Room security was raised; confirming you're human");
+  await expect(progress).toContainText("Board security was raised; confirming you're human");
   await expect(page.getByTestId("viewed-room-join-error")).toHaveCount(0);
   await expect(page.getByTestId("readmit-pending-message")).toContainText("After the raise");
   await callRiverTest(page, "holdSolver", false);

@@ -650,7 +650,7 @@ impl NodeSocket {
             if entry.bytes > MAX_RESPONSE_BYTES {
                 self.chunks.remove(&stream_id);
                 return Err(SocketError::Failed(
-                    "Freenet sent a response larger than River accepts".into(),
+                    "Freenet sent a response larger than FreeTalk accepts".into(),
                 ));
             }
         }
@@ -702,7 +702,8 @@ fn finish_handshake(
 }
 
 /// What a write refused by a closed gate fails with.
-pub const STALE_REFUSAL: &str = "a newer River is out, so this build no longer writes to Freenet";
+pub const STALE_REFUSAL: &str =
+    "a newer FreeTalk is out, so this build no longer writes to Freenet";
 
 /// Whether `request` only reads: a GET or a subscription of a contract, or one of the chat
 /// delegate's four read requests (`ListRequest`, `GetRequest`, `GetVersionedRequest`,

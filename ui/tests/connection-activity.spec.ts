@@ -27,7 +27,7 @@ test.describe("Connection activity", () => {
     await expect(pill).toHaveAttribute("data-busy-reason", "loading-rooms");
     const details = pill.getByTestId("connection-status-details");
     await details.focus();
-    await expect(details.getByRole("tooltip")).toHaveText("Loading your rooms");
+    await expect(details.getByRole("tooltip")).toHaveText("Loading your boards");
     await expect(details.getByRole("tooltip")).toHaveCSS("pointer-events", "none");
     await callRiverTest(page, "releaseHeldLoadWorker");
     await expect(pill).toHaveAttribute("aria-busy", "false");
@@ -41,7 +41,7 @@ test.describe("Connection activity", () => {
     await callRiverTest(page, "setWalkRestoringRooms", false);
     await expect(pill).toHaveAttribute("data-busy-reason", "syncing-rooms");
 
-    await callRiverTest(page, "showRoomSyncError", "Room not found", "Room unavailable", "Retry limit", false);
+    await callRiverTest(page, "showRoomSyncError", "Board not found", "Room unavailable", "Retry limit", false);
     await expect(pill).not.toHaveAttribute("data-busy-reason");
   });
 
@@ -50,7 +50,7 @@ test.describe("Connection activity", () => {
     await page.getByTestId("receive-invitation-nickname-input").fill("River tester");
     await page.getByTestId("receive-invitation-accept-button").click();
     await expect(pill).toHaveAttribute("data-busy-reason", "joining-room");
-    await expect(pill.getByRole("tooltip", { includeHidden: true })).toHaveText("Joining the room");
+    await expect(pill.getByRole("tooltip", { includeHidden: true })).toHaveText("Joining the board");
   });
 
   // Below 48rem one panel shows at a time. While that panel's wave says the
@@ -79,7 +79,7 @@ test.describe("Connection activity", () => {
     await expect(pill.getByTestId("connection-status-label")).toHaveText("Connecting");
     await expect(pillDots).toBeHidden();
     await callRiverTest(page, "setRoomsLoadState", "loaded");
-    await expect(page.getByRole("heading", { name: "Welcome to River" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Welcome to FreeTalk" })).toBeVisible();
     await expect(pillDots).toBeVisible();
 
     await callRiverTest(page, "setSyncStatus", "connected");

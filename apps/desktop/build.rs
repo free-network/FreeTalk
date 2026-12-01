@@ -63,8 +63,8 @@ fn windows_resource() {
     }
     let mut res = winresource::WindowsResource::new();
     res.set_icon("packaging/icons/river.ico")
-        .set("ProductName", "River")
-        .set("FileDescription", "River")
+        .set("ProductName", "FreeTalk")
+        .set("FileDescription", "FreeTalk")
         .set("CompanyName", "Freenet Project Inc")
         .set(
             "LegalCopyright",

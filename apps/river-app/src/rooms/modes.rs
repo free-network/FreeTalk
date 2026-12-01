@@ -73,11 +73,11 @@ impl NotificationMode {
     /// The web UI's help text for the mode.
     pub fn help(self) -> &'static str {
         match self {
-            NotificationMode::All => "Notify for every message in this room.",
+            NotificationMode::All => "Notify for every message on this board.",
             NotificationMode::MentionsAndReplies => {
                 "Notify only when someone @mentions you or replies to your message."
             }
-            NotificationMode::Muted => "Never notify for this room.",
+            NotificationMode::Muted => "Never notify for this board.",
         }
     }
 }

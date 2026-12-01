@@ -32,7 +32,7 @@ const QUIT_CHORD: &str = "Ctrl+Q";
 
 fn notice_body() -> String {
     format!(
-        "River is still running. Open it or quit from the tray icon, or press {QUIT_CHORD} in \
+        "FreeTalk is still running. Open it or quit from the tray icon, or press {QUIT_CHORD} in \
          the window. Change this in Settings > Background and startup."
     )
 }
@@ -124,7 +124,7 @@ fn tell_with(
     if !should_tell(Close::Hide, told.load(Ordering::Acquire)) {
         return;
     }
-    if send("River is still running".into(), notice_body()) {
+    if send("FreeTalk is still running".into(), notice_body()) {
         told.store(true, Ordering::Release);
         // The choice as it is now, so an earlier failed save is not reverted by this one.
         if let Some(dir) = dir
@@ -250,7 +250,7 @@ impl BackgroundHost for DesktopBackground {
         match &self.dir {
             Some(d) => save_choice(d, on),
             None => {
-                Err("River has no place to keep settings, so this lasts until it quits.".into())
+                Err("FreeTalk has no place to keep settings, so this lasts until it quits.".into())
             }
         }
     }
@@ -262,7 +262,7 @@ impl BackgroundHost for DesktopBackground {
     fn set_start_at_login(&self, on: bool) -> Result<(), String> {
         match &self.login {
             Some(l) => l.set(on),
-            None => Err("This computer has no place for River's login item.".into()),
+            None => Err("This computer has no place for FreeTalk's login item.".into()),
         }
     }
 
@@ -278,7 +278,7 @@ impl BackgroundHost for DesktopBackground {
     fn set_graphics_choice(&self, choice: GraphicsChoice) -> Result<(), String> {
         match &self.dir {
             Some(d) => crate::cpu_render::save_choice(d, choice),
-            None => Err("River has no place to keep settings.".into()),
+            None => Err("FreeTalk has no place to keep settings.".into()),
         }
     }
 

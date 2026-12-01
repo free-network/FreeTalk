@@ -83,7 +83,7 @@ pub fn handle_subscribe_response(key: ContractKey, subscribed: bool) -> bool {
                         &owner_vk,
                         RoomSyncStatus::Error(ErrorReport::new(
                             LABEL_ROOM_NOT_FOUND,
-                            "This room's contract was not found on the network",
+                            "This board's contract was not found on the network",
                             "Subscription failed - contract not found on network",
                         )),
                     );

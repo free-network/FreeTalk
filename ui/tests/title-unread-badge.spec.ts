@@ -40,7 +40,7 @@ test.describe("Document title unread badge", { tag: "@chromium-only" }, () => {
     await waitForApp(page);
 
     await selectRoom(page, "Public Discussion Room");
-    await expect(page).toHaveTitle("River - Public Discussion Room", {
+    await expect(page).toHaveTitle("FreeTalk - Public Discussion Room", {
       timeout: 5_000,
     });
 
@@ -54,7 +54,7 @@ test.describe("Document title unread badge", { tag: "@chromium-only" }, () => {
 
     await setTabVisibility(page, "hidden");
 
-    await expect(page).toHaveTitle(/^\(\d+\) River - Public Discussion Room$/, {
+    await expect(page).toHaveTitle(/^\(\d+\) FreeTalk - Public Discussion Room$/, {
       timeout: 2_000,
     });
   });
@@ -69,11 +69,11 @@ test.describe("Document title unread badge", { tag: "@chromium-only" }, () => {
     await waitForApp(page);
 
     // No room is auto-selected, so the visible-tab title starts plain.
-    await expect(page).toHaveTitle("River", { timeout: 5_000 });
+    await expect(page).toHaveTitle("FreeTalk", { timeout: 5_000 });
 
     await setTabVisibility(page, "hidden");
 
-    await expect(page).toHaveTitle(/^\(\d+\) River$/, { timeout: 2_000 });
+    await expect(page).toHaveTitle(/^\(\d+\) FreeTalk$/, { timeout: 2_000 });
   });
 
   // Once every unread room has been opened (and so marked read), hiding the
@@ -87,18 +87,18 @@ test.describe("Document title unread badge", { tag: "@chromium-only" }, () => {
 
     await selectRoom(page, "Public Discussion Room");
     await selectRoom(page, "Team Chat Room");
-    await expect(page).toHaveTitle("River - Team Chat Room", {
+    await expect(page).toHaveTitle("FreeTalk - Team Chat Room", {
       timeout: 5_000,
     });
 
     await setTabVisibility(page, "hidden");
-    await expect(page).toHaveTitle("River - Team Chat Room");
+    await expect(page).toHaveTitle("FreeTalk - Team Chat Room");
 
     await setTabVisibility(page, "visible");
-    await expect(page).toHaveTitle("River - Team Chat Room");
+    await expect(page).toHaveTitle("FreeTalk - Team Chat Room");
 
     await setTabVisibility(page, "hidden");
     await expect(page).not.toHaveTitle(/^\(\d+\) /, { timeout: 2_000 });
-    await expect(page).toHaveTitle("River - Team Chat Room");
+    await expect(page).toHaveTitle("FreeTalk - Team Chat Room");
   });
 });

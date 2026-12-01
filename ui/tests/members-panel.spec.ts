@@ -297,7 +297,7 @@ test.describe("Member panel on desktop", () => {
     await expect(self).toHaveAttribute("title", "You");
     // The owner's crown is a line icon in the muted colour, labelled as before.
     const owner = page.getByTestId("member-list-owner");
-    await expect(owner).toHaveAttribute("aria-label", "Room Owner");
+    await expect(owner).toHaveAttribute("aria-label", "Board Owner");
     await expect(owner.locator("svg")).toHaveCount(1);
     const [ownerColour, muted] = await Promise.all([
       owner.locator("span").first().evaluate((el) => getComputedStyle(el).color),

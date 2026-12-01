@@ -82,7 +82,7 @@ impl Member {
             .count();
         let mut parts: Vec<String> = Vec::new();
         if has(Appointer::Owner) {
-            parts.push("the room owner".into());
+            parts.push("the board owner".into());
         }
         if has(Appointer::You) {
             parts.push("you".into());

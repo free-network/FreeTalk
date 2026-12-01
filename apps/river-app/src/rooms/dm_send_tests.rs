@@ -420,7 +420,7 @@ fn a_send_waits_its_turn_behind_the_update_that_is_out_and_keeps_its_order() {
     assert!(outbox.command(
         &room,
         Action::Send {
-            text: "in the room".into(),
+            text: "on the board".into(),
             reply_to: None
         }
     ));
@@ -618,7 +618,7 @@ fn a_newer_river_fails_what_is_queued_and_nothing_goes_out() {
             .failed
             .as_deref()
             .unwrap()
-            .contains("newer version of River")
+            .contains("newer version of FreeTalk")
     );
 }
 

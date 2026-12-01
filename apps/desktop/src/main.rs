@@ -138,7 +138,7 @@ fn main() {
                 }
                 if !asked {
                     tell_user(
-                        "River is already running but did not answer. Look for its icon \
+                        "FreeTalk is already running but did not answer. Look for its icon \
                          in the tray, or quit it and start it again.",
                     );
                 }
@@ -146,7 +146,7 @@ fn main() {
             }
             // Better two Rivers than none.
             Err(e) => {
-                early.push(format!("couldn't check for another River: {e}"));
+                early.push(format!("couldn't check for another FreeTalk: {e}"));
                 None
             }
         }
@@ -228,7 +228,7 @@ fn main() {
             None => show.open(),
         });
         if let Err(e) = served {
-            say(&format!("couldn't listen for a second River: {e}"));
+            say(&format!("couldn't listen for a second FreeTalk: {e}"));
         }
     }
     // After the command line has been accepted and the instance check passed: a start that
@@ -327,7 +327,7 @@ fn tell_user(line: &str) {
     #[cfg(not(target_os = "macos"))]
     {
         let mut note = notify_rust::Notification::new();
-        note.appname("River").summary("River").body(line);
+        note.appname("FreeTalk").summary("FreeTalk").body(line);
         #[cfg(windows)]
         note.app_id("org.freenet.FreeTalk");
         let _ = note.show();

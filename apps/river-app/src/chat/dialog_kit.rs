@@ -663,7 +663,7 @@ mod tests {
         const COMPUTED: &[&str] = &[
             "title",
             "screen.title",
-            "format!(\"Invite {name} to another room\")",
+            "format!(\"Invite {name} to another board\")",
         ];
         let (mut literal, mut computed) = (0, 0);
         for (path, code) in app_sources() {

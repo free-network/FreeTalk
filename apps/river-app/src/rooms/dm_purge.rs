@@ -58,9 +58,9 @@ use super::room::LiveRoom;
 /// What is said when the node took a deletion and the room here does not hold it: another device
 /// of the user may have deleted recently (the room keeps one list per person, and this copy may
 /// lag the node), or the user may no longer be listed as a member.
-pub const NOT_KEPT: &str = "The room didn't keep this deletion. Another device of yours may have \
+pub const NOT_KEPT: &str = "The board didn't keep this deletion. Another device of yours may have \
      deleted messages at the same moment, or you may no longer be listed as a member. If \
-     another device won, River signs this deletion again by itself; Retry tries it now.";
+     another device won, FreeTalk signs this deletion again by itself; Retry tries it now.";
 
 /// Why a deletion was refused before anything was queued. The words never name a message.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,7 +90,7 @@ impl Refusal {
             Refusal::Blocked(b) => b.reason().to_owned(),
             Refusal::Nothing => "There are no messages from them left to delete.".to_owned(),
             Refusal::Cap { held, adding } => format!(
-                "The room records at most {MAX_PURGED_TOMBSTONES_PER_RECIPIENT} deleted \
+                "The board records at most {MAX_PURGED_TOMBSTONES_PER_RECIPIENT} deleted \
                  messages for you, and {held} are recorded already, so {adding} more do not \
                  fit. Nothing was deleted. Older records are not dropped to make room, because \
                  that would bring those messages back."
@@ -98,7 +98,7 @@ impl Refusal {
             Refusal::Compose(why) => format!("The deletion could not be prepared: {why}"),
             Refusal::Refused(why) => why.clone(),
             Refusal::NotKept => NOT_KEPT.to_owned(),
-            Refusal::Stale => "Your deleted messages changed in the room while this waited. \
+            Refusal::Stale => "Your deleted messages changed on the board while this waited. \
                                Try again."
                 .to_owned(),
         }
@@ -294,7 +294,7 @@ pub fn applied(
     }
     let mut next = room.clone();
     next.apply_delta(delta(envelope))
-        .map_err(|e| Refusal::Refused(format!("The room refused it: {e}")))?;
+        .map_err(|e| Refusal::Refused(format!("The board refused it: {e}")))?;
     let gone = {
         let named: HashSet<&PurgeToken> = tokens.iter().collect();
         !next

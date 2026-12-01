@@ -579,8 +579,8 @@ fn description_section(
     if editable && form.editing_description {
         return section.child(
             TextArea::new(&form.description)
-                .label("Room Description".to_owned())
-                .placeholder("Optional room description".to_owned())
+                .label("Board Description".to_owned())
+                .placeholder("Optional board description".to_owned())
                 .width(None)
                 .auto_grow(2, 4)
                 .on_edit(|s: &mut RiverApp| &mut s.chat.details.as_mut().expect("open").description)
@@ -746,7 +746,7 @@ fn bans_full(d: &Details) -> bool {
 fn limit_help(i: usize, d: &Details) -> String {
     match i {
         0 => format!(
-            "People the room can hold, not counting the owner. {} now.",
+            "People the board can hold, not counting the owner. {} now.",
             d.usage.members
         ),
         1 => format!("Recent messages kept. {} held now.", d.usage.messages),
@@ -757,7 +757,7 @@ fn limit_help(i: usize, d: &Details) -> String {
             if bans_full(d) { ", so it is full" } else { "" }
         ),
         4 => "Longest nickname, in bytes.".into(),
-        5 => "Longest room name, in bytes.".into(),
+        5 => "Longest board name, in bytes.".into(),
         _ => "Longest description, in bytes.".into(),
     }
 }
@@ -800,12 +800,12 @@ fn technical(d: &Details, form: &DetailsForm, p: &Palette) -> El {
         vec![
             copy_field(
                 "details-owner-key",
-                "Room ID",
+                "Board ID",
                 Some(
-                    "The room owner's public key. It names the room: give it to anyone who needs to refer to this room.",
+                    "The board owner's public key. It names the board: give it to anyone who needs to refer to this board.",
                 ),
                 &d.owner_key,
-                "Copy room ID",
+                "Copy board ID",
                 KEY_TEXT,
                 p,
             ),
@@ -813,7 +813,7 @@ fn technical(d: &Details, form: &DetailsForm, p: &Palette) -> El {
                 "details-contract-id",
                 "Contract ID",
                 Some(
-                    "The room's address on the Freenet network. Support and developer tools ask for this one.",
+                    "The board's address on the Freenet network. Support and developer tools ask for this one.",
                 ),
                 &d.contract_id,
                 "Copy contract ID",
@@ -882,7 +882,7 @@ fn limit_rows(d: &Details, p: &Palette) -> Vec<El> {
         ),
         label_value(
             "details-limit-row-5",
-            "Room name",
+            "Board name",
             value(5, format!("Up to {} bytes", l.max_room_name)),
             p,
         ),
@@ -920,12 +920,12 @@ fn limit_fields(room: &Room, form: &DetailsForm, narrow: bool, p: &Palette, k: &
         .key("details-limits")
         .w_full()
         .gap(12.0)
-        .child(group_heading("Room size", p))
+        .child(group_heading("Board size", p))
         .child(grid(vec![field(0), field(1), field(3)], cols_a));
     if room_full(d) {
         out = out.child(
             label(
-                "The room is at its member limit. Someone joining may cause the most recently invited member to be removed.",
+                "The board is at its member limit. Someone joining may cause the most recently invited member to be removed.",
                 st::SMALL,
                 p.warning_text,
             )
@@ -1032,7 +1032,7 @@ fn secret_version(d: &Details, form: &DetailsForm, p: &Palette, k: &Kit) -> El {
                 rotate = rotate.disabled(true).opacity(0.45);
             }
             version = version.child(rotate.help(
-                "Rotate room secret now (e.g., after suspecting a leak). Banning a member \
+                "Rotate board secret now (e.g., after suspecting a leak). Banning a member \
                  rotates it too.",
             ));
         }
@@ -1042,7 +1042,7 @@ fn secret_version(d: &Details, form: &DetailsForm, p: &Palette, k: &Kit) -> El {
 
 /// "Leave room": a danger action, set apart from the rest of the dialog.
 fn leave_button(k: &Kit) -> El {
-    dk::danger_outline_button(k, "Leave room", "details-leave", |s: &mut RiverApp| {
+    dk::danger_outline_button(k, "Leave board", "details-leave", |s: &mut RiverApp| {
         s.chat.ask_leave()
     })
 }
@@ -1050,10 +1050,10 @@ fn leave_button(k: &Kit) -> El {
 /// The owner's name field.
 fn name_field(form: &DetailsForm, p: &Palette, k: &Kit) -> El {
     captioned(
-        "Room Name".into(),
+        "Board Name".into(),
         TextInput::new(&form.name)
-            .label("Room Name".to_owned())
-            .placeholder("Room name".to_owned())
+            .label("Board Name".to_owned())
+            .placeholder("Board name".to_owned())
             .width(None)
             .on_edit(|s: &mut RiverApp| &mut s.chat.details.as_mut().expect("open").name)
             .on_submit(|s: &mut RiverApp, _| s.chat.submit_details())
@@ -1066,15 +1066,15 @@ fn name_field(form: &DetailsForm, p: &Palette, k: &Kit) -> El {
 
 /// What the web UI asks before leaving (its owner and member wording), and what this app adds:
 /// the room's saved signing key goes with it.
-pub const LEAVE_OWNER: &str = "Warning: You are the owner of this room. Leaving will \
+pub const LEAVE_OWNER: &str = "Warning: You are the owner of this board. Leaving will \
 permanently delete it for you. Other members might retain access if they have the contract key, \
 but coordination will be lost.";
-pub const LEAVE_MEMBER: &str = "Are you sure you want to leave this room? This action cannot be \
+pub const LEAVE_MEMBER: &str = "Are you sure you want to leave this board? This action cannot be \
 undone.";
-pub const LEAVE_KEY: &str = "Your signing key for this room is removed from River's saved \
-rooms on this computer (River in your browser stops showing the room too). A copy may remain \
+pub const LEAVE_KEY: &str = "Your signing key for this board is removed from FreeTalk's saved \
+boards on this computer (FreeTalk in your browser stops showing the board too). A copy may remain \
 with the Freenet delegate, which this app cannot remove. If you have no other copy of the \
-key, you cannot post as yourself in the room again, and an owner cannot get ownership back.";
+key, you cannot post as yourself on the board again, and an owner cannot get ownership back.";
 
 fn leave_confirm(owner: bool, p: &Palette, k: &Kit) -> El {
     notice(
@@ -1101,7 +1101,7 @@ fn leave_confirm(owner: bool, p: &Palette, k: &Kit) -> El {
                     }),
                     dk::danger_button(
                         k,
-                        "Leave room",
+                        "Leave board",
                         "details-leave-confirm",
                         |s: &mut RiverApp| s.chat.confirm_leave(),
                     ),
@@ -1175,7 +1175,7 @@ pub(super) fn details_modal(
         facts = facts.child(copy_field(
             "details-public-link",
             "Public link",
-            Some("Anyone with this link can read the room. They cannot post until they join."),
+            Some("Anyone with this link can read the board. They cannot post until they join."),
             &link,
             "Copy public link",
             KEY_TEXT,
@@ -1194,7 +1194,7 @@ pub(super) fn details_modal(
         ));
         if room_full(d) {
             members = members.child(
-                label("The room is at its member limit. Someone joining may cause the most recently invited member to be removed.", st::SMALL, p.warning_text)
+                label("The board is at its member limit. Someone joining may cause the most recently invited member to be removed.", st::SMALL, p.warning_text)
                     .wrap()
                     .w_full()
                     .key("details-room-full"),
@@ -1239,7 +1239,7 @@ pub(super) fn details_modal(
     } else {
         body = body.child(disclosure(
             "details-limits-fold",
-            "Room limits",
+            "Board limits",
             form.limits_open,
             |s| s.chat.toggle_details_limits(),
             limit_rows(d, &p),
@@ -1337,7 +1337,7 @@ pub(super) fn details_modal(
             .child(rule(&p).key("details-leave-rule"))
             .child(row().w_full().child(leave_button(k)));
     }
-    DialogSpec::new("room-details", "Room details", |s: &mut RiverApp| {
+    DialogSpec::new("room-details", "Board details", |s: &mut RiverApp| {
         s.chat.close_details()
     })
     .body_key("details-body")

@@ -64,10 +64,10 @@ const GUTTER: f32 = 60.0;
 const COLUMN_MAX_W: f32 = GUTTER + BODY_MAX_W + 24.0;
 
 /// What a thread says when this app's bounds left older messages out.
-pub const TRUNCATED: &str = "Older messages may be missing. River shows only the newest \
+pub const TRUNCATED: &str = "Older messages may be missing. FreeTalk shows only the newest \
      messages of a conversation.";
 /// What a thread says while the user's own sent messages have no text to show yet.
-pub const LOADING_SENT: &str = "Your sent messages are still loading from River's storage, so \
+pub const LOADING_SENT: &str = "Your sent messages are still loading from FreeTalk's storage, so \
      their text is not shown yet.";
 
 /// One rail row: a thread, with what the rail shows of it.
@@ -698,7 +698,7 @@ fn placeholder_short(p: Placeholder, hydrated: bool) -> &'static str {
 pub fn placeholder_text(p: Placeholder, hydrated: bool) -> &'static str {
     match p {
         Placeholder::CiphertextOnly if !hydrated => {
-            "Sent. The text is not available yet: River is still reading your sent messages."
+            "Sent. The text is not available yet: FreeTalk is still reading your sent messages."
         }
         other => other.text(),
     }

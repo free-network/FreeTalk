@@ -453,14 +453,14 @@ fn unusable_message(authority: &str) -> String {
         || crate::address::NodeAddress::parse(authority).is_ok_and(|a| a.is_loopback());
     if on_this_computer {
         format!(
-            "Freenet won't let River use its permission over this connection. River has to \
+            "Freenet won't let FreeTalk use its permission over this connection. FreeTalk has to \
              reach Freenet directly on this computer, at {authority}."
         )
     } else {
         format!(
-            "Freenet won't let River use its permission over a connection to {authority}: it \
+            "Freenet won't let FreeTalk use its permission over a connection to {authority}: it \
              honours it only on a direct connection from the same computer. To use a node on \
-             another machine, reach it through an SSH tunnel and give River the tunnel's \
+             another machine, reach it through an SSH tunnel and give FreeTalk the tunnel's \
              address on this computer, such as localhost:7509."
         )
     }
@@ -613,7 +613,7 @@ fn run_with(
                 }
                 if unconfirmed {
                     return Access::Refused(
-                        "Freenet didn't accept the permission it just gave River. Try again."
+                        "Freenet didn't accept the permission it just gave FreeTalk. Try again."
                             .into(),
                     );
                 }
@@ -648,7 +648,7 @@ fn run_with(
     }
 }
 
-const REFUSED_PREFIX: &str = "River's storage on this computer refused";
+const REFUSED_PREFIX: &str = "FreeTalk's storage on this computer refused";
 
 /// Wait out the backoff (waking early to stop, and to call `idle`), then double it.
 fn pause(backoff: &mut Duration, pace: &Pace, stop: &dyn Fn() -> bool, idle: &mut dyn FnMut()) {
@@ -995,7 +995,7 @@ fn follow_on(
                 rooms.register_first = true;
                 rooms.report(status, report);
                 return SocketError::Failed(
-                    "registering River's storage now that its version is checked".into(),
+                    "registering FreeTalk's storage now that its version is checked".into(),
                 );
             }
         }
@@ -1023,7 +1023,7 @@ fn follow_on(
             return SocketError::Failed(if rooms.outbox.work.expired_dm() {
                 "reconnecting after saving sent messages went unanswered".into()
             } else {
-                "reconnecting to finish creating or joining a room".into()
+                "reconnecting to finish creating or joining a board".into()
             });
         }
         // Moves of rooms to their current contract key: follow a moved room there at once,
@@ -1068,7 +1068,7 @@ fn follow_on(
             && started.elapsed() >= pace.delegate_deadline
         {
             rooms.report(status, report);
-            return SocketError::Failed("reading the stored rooms again took too long".into());
+            return SocketError::Failed("reading the stored boards again took too long".into());
         }
         // The signing key sweep's request went unanswered: its answer must not arrive late and
         // be taken for another request's, so start again on a new connection.
@@ -1421,7 +1421,7 @@ fn follow_on(
                     rooms.register_first = true;
                     rooms.report(status, report);
                     return SocketError::Failed(
-                        "River's storage went missing from Freenet; registering it again".into(),
+                        "FreeTalk's storage went missing from Freenet; registering it again".into(),
                     );
                 }
             }
@@ -1766,7 +1766,7 @@ fn load(socket: &mut NodeSocket, pace: &Pace) -> Result<Loaded, SocketError> {
     loop {
         if Instant::now() >= deadline {
             return Err(SocketError::Failed(
-                "River's storage on this computer didn't answer in time".into(),
+                "FreeTalk's storage on this computer didn't answer in time".into(),
             ));
         }
         let response = match socket.recv() {
@@ -1900,11 +1900,11 @@ fn delegate_error(e: &ClientError) -> Result<(), SocketError> {
     }
     if text.contains(LIST_REFUSED_MARKER) {
         return Err(SocketError::Failed(format!(
-            "{REFUSED_PREFIX} to list your rooms for this app."
+            "{REFUSED_PREFIX} to list your boards for this app."
         )));
     }
     Err(SocketError::Failed(format!(
-        "Freenet couldn't read your rooms: {text}"
+        "Freenet couldn't read your boards: {text}"
     )))
 }
 
@@ -1987,7 +1987,7 @@ struct DmInviteResult {
 }
 
 /// What a deletion says when the room has not been read from the network yet.
-const NOT_LOADED_PURGE: &str = "River hasn't loaded this room's latest messages from Freenet \
+const NOT_LOADED_PURGE: &str = "FreeTalk hasn't loaded this board's latest messages from Freenet \
      yet, so it can't delete safely. Try again in a moment.";
 
 /// The answer to one [`Action::PurgeDm`].
@@ -2581,11 +2581,11 @@ impl Rooms {
                     crate::diag!("River: a command for a room no longer shown was dropped");
                     if command.action == Action::Invite {
                         self.invites
-                            .push((command.room, Err("This room is no longer here.".into())));
+                            .push((command.room, Err("This board is no longer here.".into())));
                         changed = true;
                     } else if command.action == Action::ExportId {
                         self.exports
-                            .push((command.room, Err("This room is no longer here.".into())));
+                            .push((command.room, Err("This board is no longer here.".into())));
                         changed = true;
                     }
                 }
@@ -2638,7 +2638,7 @@ impl Rooms {
                 }
             }),
             None if !self.complete => return None,
-            None => Err("This room is no longer here.".to_owned()),
+            None => Err("This board is no longer here.".to_owned()),
         };
         self.dm_results.push(DmSendResult {
             room: command.room.clone(),
@@ -2672,7 +2672,7 @@ impl Rooms {
                 room: command.room.clone(),
                 peer: super::dm::peer_key(peer),
                 ticket,
-                result: Err("This room is no longer here.".to_owned()),
+                result: Err("This board is no longer here.".to_owned()),
             });
             return Some(());
         };
@@ -2700,7 +2700,7 @@ impl Rooms {
                             }
                         })
                 } else {
-                    Err("That room is no longer here.".to_owned())
+                    Err("That board is no longer here.".to_owned())
                 }
             }
             Action::AcceptInviteDm { token, .. } => {
@@ -2754,7 +2754,7 @@ impl Rooms {
             }
             Some(room) => self.outbox.purge_dm(room, *peer, tokens),
             None if !self.complete => return None,
-            None => Err("This room is no longer here.".to_owned()),
+            None => Err("This board is no longer here.".to_owned()),
         };
         self.dm_purge_results.push(DmPurgeResult {
             room: command.room.clone(),
@@ -3495,7 +3495,7 @@ impl Rooms {
             ErrorKind::RequestError(RequestError::ContractError(
                 ContractError::MissingContract { key },
             )) if owing.contains(key) && !subs.pending.contains_key(key) => {
-                Some((*key, "Freenet doesn't have this room.".into()))
+                Some((*key, "Freenet doesn't have this board.".into()))
             }
             _ if names_nothing(e)
                 && owing.len() == 1
@@ -3948,7 +3948,7 @@ impl Rooms {
                     self.outbox.notice(
                         &self.list[i],
                         "Your nickname",
-                        "Your identity was imported, but the room's nickname for it could not be \
+                        "Your identity was imported, but the board's nickname for it could not be \
                          checked yet, so none was published. Change your nickname to publish one."
                             .to_owned(),
                     );

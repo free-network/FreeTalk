@@ -160,7 +160,7 @@ impl std::fmt::Display for Refusal {
             }
             Refusal::Expired => write!(
                 f,
-                "the update manifest has expired (River's publisher has not signed a new one \
+                "the update manifest has expired (FreeTalk's publisher has not signed a new one \
                  recently)"
             ),
             Refusal::SequenceFromTheFuture => {

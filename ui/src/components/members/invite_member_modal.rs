@@ -49,7 +49,7 @@ pub(crate) fn get_invitation_base_url() -> String {
 
 async fn create_invitation(room_data: Option<RoomData>) -> Result<Invitation, String> {
     let Some(room_data) = room_data else {
-        return Err("No room selected".to_string());
+        return Err("No board selected".to_string());
     };
     crate::components::members::invitation_builder::create_invitation(&room_data).await
 }
@@ -153,14 +153,14 @@ fn InviteMemberBody(is_active: Signal<bool>, room: Memo<Option<RoomData>>) -> El
         Some(Ok((invitation, room_name))) => {
             let room_name = room_name
                 .clone()
-                .unwrap_or_else(|| "this chat room".to_string());
+                .unwrap_or_else(|| "this board".to_string());
 
             let invite_code = invitation.to_encoded_string();
             let base_url = get_invitation_base_url();
             let invite_url = format!("{}?invitation={}", base_url, invite_code);
 
             let default_msg = format!(
-                "You've been invited to join the chat room \"{}\"!\n\n\
+                "You've been invited to join the board \"{}\"!\n\n\
                 To join:\n\
                 1. Install Freenet from https://freenet.org\n\
                 2. Open this link:\n\
@@ -184,9 +184,9 @@ fn InviteMemberBody(is_active: Signal<bool>, room: Memo<Option<RoomData>>) -> El
                     class: "mb-4 p-3 bg-surface border-l-2 border-[var(--color-link)] rounded-r-lg",
                     p { class: "text-[15px] text-text",
                         span { class: "font-medium", "Best way to invite someone: send the invitation in a DM. " }
-                        "Ask whether they'd like to join first. Then, in any room you already share with them, click their name in the member list, choose "
+                        "Ask whether they'd like to join first. Then, on any board you already share with them, click their name in the member list, choose "
                         span { class: "font-medium", "Share invite" }
-                        ", and pick this room. River drops an invitation card into your DM thread that they accept in one click — nothing to copy, paste, or leak."
+                        ", and pick this board. FreeTalk drops an invitation card into your DM thread that they accept in one click — nothing to copy, paste, or leak."
                     }
                 }
 
@@ -322,7 +322,7 @@ fn InvitationContent(
         div { class: "mb-4",
             label { class: "block text-sm font-medium text-text mb-1", "Portable invite code:" }
             p { class: "text-[13px] text-text-muted mb-1",
-                "Works on any host or peer. The recipient pastes this into River's \u{201c}Enter Invite Code\u{201d} box."
+                "Works on any host or peer. The recipient pastes this into FreeTalk's \u{201c}Enter Invite Code\u{201d} box."
             }
             div { class: "flex gap-2",
                 input {
@@ -429,7 +429,7 @@ mod tests {
         assert!(
             refused
                 .as_deref()
-                .is_some_and(|e| e.contains("local signing key for this room is unavailable")),
+                .is_some_and(|e| e.contains("local signing key for this board is unavailable")),
             "got {refused:?}"
         );
     }

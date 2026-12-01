@@ -16,7 +16,7 @@ use river_app::chat::node_status::Connection;
 use river_app::notify::TrayMenu;
 use rune::AppHandle;
 
-const TOOLTIP: &str = "River";
+const TOOLTIP: &str = "FreeTalk";
 const LOGO: &[u8] = include_bytes!("../packaging/icons/river.png");
 /// The icon's side in pixels: trays draw it at 16 to 32.
 const SIDE: usize = 64;
@@ -191,7 +191,7 @@ pub fn menu_model(view: &View) -> Vec<Entry> {
         out.push(item("Mark all as read", Action::MarkAllRead, None));
     }
     out.push(Entry::Separator);
-    out.push(item("Open River", Action::Open, None));
+    out.push(item("Open FreeTalk", Action::Open, None));
     if m.dnd && !m.dnd_switch {
         // Only the daily schedule has it on: there is nothing here to untick.
         out.push(Entry::Status("Do Not Disturb (scheduled)".into()));
@@ -204,7 +204,7 @@ pub fn menu_model(view: &View) -> Vec<Entry> {
     }
     if let Some(on) = m.start_at_login {
         out.push(item(
-            "Start River when I log in",
+            "Start FreeTalk when I log in",
             Action::ToggleLogin,
             Some(on),
         ));
@@ -988,7 +988,7 @@ mod tests {
     fn the_desktop_entry_matches_the_window_app_id() {
         let entry = include_str!("../packaging/linux/org.freenet.FreeTalk.desktop");
         let has = |line: &str| entry.lines().any(|l| l == line);
-        assert!(has("Name=River"));
+        assert!(has("Name=FreeTalk"));
         assert!(has("Icon=river"));
         assert!(has("Exec=river"));
         assert!(has("StartupWMClass=org.freenet.FreeTalk"));
@@ -1079,25 +1079,25 @@ mod tests {
             connection,
             ..Default::default()
         };
-        assert_eq!(tooltip(&v(0, None)), "River");
-        assert_eq!(tooltip(&v(0, Some(Connection::Connected))), "River");
-        assert_eq!(tooltip(&v(0, Some(Connection::Example))), "River");
+        assert_eq!(tooltip(&v(0, None)), "FreeTalk");
+        assert_eq!(tooltip(&v(0, Some(Connection::Connected))), "FreeTalk");
+        assert_eq!(tooltip(&v(0, Some(Connection::Example))), "FreeTalk");
         assert_eq!(
             tooltip(&v(1, Some(Connection::Connected))),
-            "River: 1 unread"
+            "FreeTalk: 1 unread"
         );
         assert_eq!(
             tooltip(&v(3, Some(Connection::Connected))),
-            "River: 3 unread"
+            "FreeTalk: 3 unread"
         );
-        assert_eq!(tooltip(&v(12, None)), "River: 12 unread");
+        assert_eq!(tooltip(&v(12, None)), "FreeTalk: 12 unread");
         assert_eq!(
             tooltip(&v(0, Some(Connection::Connecting))),
-            "River (Connecting)"
+            "FreeTalk (Connecting)"
         );
         assert_eq!(
             tooltip(&v(2, Some(Connection::Unreachable))),
-            "River: 2 unread (Disconnected: nothing answers)"
+            "FreeTalk: 2 unread (Disconnected: nothing answers)"
         );
     }
 
@@ -1255,9 +1255,9 @@ mod tests {
             [
                 "status:Connected",
                 "---",
-                "Open River",
+                "Open FreeTalk",
                 "Do Not Disturb[ ]",
-                "Start River when I log in[ ]",
+                "Start FreeTalk when I log in[ ]",
                 "---",
                 "Quit",
             ]
@@ -1313,9 +1313,9 @@ mod tests {
             [
                 "status:Connected",
                 "---",
-                "Open River",
+                "Open FreeTalk",
                 "Do Not Disturb[x]",
-                "Start River when I log in[x]",
+                "Start FreeTalk when I log in[x]",
                 "Update available - restart",
                 "---",
                 "Quit",
@@ -1323,7 +1323,7 @@ mod tests {
         );
         // Where the shell has no login item, there is no such line.
         v.menu.start_at_login = None;
-        assert!(!labels(&v).iter().any(|l| l.starts_with("Start River")));
+        assert!(!labels(&v).iter().any(|l| l.starts_with("Start FreeTalk")));
     }
 
     #[test]

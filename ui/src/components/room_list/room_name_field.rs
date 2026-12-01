@@ -112,7 +112,7 @@ pub fn RoomNameField(config: Configuration, is_owner: bool) -> Element {
                 description: new_config.display.description.clone(),
             };
 
-            let refusal = sign_and_apply_configuration(owner_key, new_config, "Room name").err();
+            let refusal = sign_and_apply_configuration(owner_key, new_config, "Board name").err();
             let refused = refusal.is_some();
             crate::util::defer(move || config_error.set(refusal));
             refused
@@ -124,7 +124,7 @@ pub fn RoomNameField(config: Configuration, is_owner: bool) -> Element {
 
     rsx! {
         div { class: "mb-4",
-            label { class: "block text-sm font-medium text-text-muted mb-2", "Room Name" }
+            label { class: "block text-sm font-medium text-text-muted mb-2", "Board Name" }
             input {
                 "data-testid": "room-name-input",
                 class: "w-full px-3 py-2 bg-surface border border-border rounded-xl text-text placeholder-text-muted focus:outline-none focus:border-text-muted disabled:opacity-50 disabled:cursor-not-allowed",

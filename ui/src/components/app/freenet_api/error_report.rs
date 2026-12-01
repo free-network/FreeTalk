@@ -23,8 +23,8 @@ pub const LABEL_DISCONNECTED: &str = "Disconnected";
 pub const LABEL_INVALID_OPERATION: &str = "Invalid operation";
 pub const LABEL_UNEXPECTED_MESSAGE: &str = "Unexpected message";
 pub const LABEL_REFRESHING: &str = "Refreshing";
-pub const LABEL_ROOM_NOT_FOUND: &str = "Room not found";
-pub const LABEL_ROOM_FULL: &str = "Room is full";
+pub const LABEL_ROOM_NOT_FOUND: &str = "Board not found";
+pub const LABEL_ROOM_FULL: &str = "Board is full";
 
 /// The most raw text (detail or stack) the copied diagnostics carry, per
 /// field. It bounds size; it is not redaction.
@@ -150,12 +150,12 @@ impl ErrorReport {
                 summary, detail, ..
             } => Self::new(
                 LABEL_DISCONNECTED,
-                format!("Couldn't subscribe to this room: {summary}"),
+                format!("Couldn't subscribe to this board: {summary}"),
                 detail.clone(),
             ),
             E::ApiNotInitialized => Self::new(
                 LABEL_DISCONNECTED,
-                "Couldn't subscribe to this room: not connected to your Freenet node",
+                "Couldn't subscribe to this board: not connected to your Freenet node",
                 error.to_string(),
             ),
             other => Self::from_text(LABEL_DISCONNECTED, &other.to_string()),
@@ -167,7 +167,7 @@ impl ErrorReport {
     pub fn unsupported_operation(detail: impl Into<String>) -> Self {
         Self::new(
             LABEL_INVALID_OPERATION,
-            "Your Freenet node does not support an operation River used. Check that River and the node are compatible.",
+            "Your Freenet node does not support an operation FreeTalk used. Check that FreeTalk and the node are compatible.",
             detail,
         )
     }
@@ -330,7 +330,7 @@ fn classify_connection_payload(payload: &ConnectionPayload) -> (&'static str, St
         ),
         ("host response decoding", _) => (
             LABEL_UNEXPECTED_MESSAGE,
-            "The node sent a message River can't read (not binary)".into(),
+            "The node sent a message FreeTalk can't read (not binary)".into(),
         ),
         ("host response deserialization", _) => (
             LABEL_UNEXPECTED_MESSAGE,
@@ -500,7 +500,7 @@ mod tests {
             (
                 json!({"error": "unexpected non-binary websocket message: JsValue(\"hi\")", "source": "host response decoding"}),
                 LABEL_UNEXPECTED_MESSAGE,
-                "The node sent a message River can't read (not binary)",
+                "The node sent a message FreeTalk can't read (not binary)",
             ),
             (
                 json!({"error": "io error: unexpected end of file", "source": "host response deserialization"}),
@@ -707,7 +707,7 @@ mod tests {
         let mut r = report(LABEL_ROOM_NOT_FOUND, "Gone", "Gone");
         r.time = None;
         r.stack = None;
-        assert_eq!(format_diagnostics(&r, ""), "River: Room not found\nGone");
+        assert_eq!(format_diagnostics(&r, ""), "River: Board not found\nGone");
     }
 
     #[test]
@@ -794,7 +794,7 @@ mod tests {
         assert_eq!(r.label, LABEL_DISCONNECTED);
         assert_eq!(
             r.summary,
-            "Couldn't subscribe to this room: WebSocket state: CLOSED"
+            "Couldn't subscribe to this board: WebSocket state: CLOSED"
         );
         let copied = r.diagnostics();
         assert!(
@@ -805,7 +805,7 @@ mod tests {
 
         assert_eq!(
             ErrorReport::from_synchronizer_error(&SynchronizerError::ApiNotInitialized).summary,
-            "Couldn't subscribe to this room: not connected to your Freenet node"
+            "Couldn't subscribe to this board: not connected to your Freenet node"
         );
     }
 }

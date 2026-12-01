@@ -79,7 +79,7 @@ ditto "$APP" "$STAGE/River.app"
 ln -s /Applications "$STAGE/Applications"
 
 echo ">> Creating $DMG"
-retry hdiutil create -volname "River" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG"
+retry hdiutil create -volname "FreeTalk" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG"
 
 if [[ "$SIGN" == true ]]; then
     echo ">> Signing the DMG"

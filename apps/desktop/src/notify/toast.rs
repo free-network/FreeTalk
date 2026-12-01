@@ -89,7 +89,7 @@ pub fn register_identity() {
             "river: could not register River for notifications (registry error {status})"
         );
     } else {
-        let named = set_string(key, "DisplayName", "River");
+        let named = set_string(key, "DisplayName", "FreeTalk");
         let icon = logo_file()
             .map(|p| set_string(key, "IconUri", &p.to_string_lossy()))
             .unwrap_or(Ok(()));
@@ -131,7 +131,7 @@ impl Backend {
         // registered by an installer (a Start Menu shortcut with this app id and a COM
         // server). Untested.
         let mut note = notify_rust::Notification::new();
-        note.appname("River")
+        note.appname("FreeTalk")
             .app_id(APP_ID)
             .summary(&n.title)
             .body(&n.body);

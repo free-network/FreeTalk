@@ -27,11 +27,11 @@ test.skip("initial room sync keeps the row name and explains the wait above the 
   await expect(rowDots).toBeVisible();
   await expect(rowDots).toHaveAttribute("aria-hidden", "true");
   await expect(rowDots.locator(":scope > span")).toHaveCount(5);
-  await expect(page.getByText(/Syncing room state from the network/)).toBeVisible();
+  await expect(page.getByText(/Syncing board state from the network/)).toBeVisible();
   await expect(page.getByTestId("room-sync-banner-dots")).toBeVisible();
 
   // The same placeholder then exhausts its retry budget.
-  await callRiverTest(page, "showRoomSyncError", "Room not found", "Room not found", "NotFound", false);
+  await callRiverTest(page, "showRoomSyncError", "Board not found", "Room not found", "NotFound", false);
   await expect(page.getByTestId("room-sync-error")).toBeVisible();
   await expect(page.getByTestId("room-sync-error-marker")).toBeVisible();
   await expect(page.getByTestId("room-sync-dots")).toHaveCount(0);

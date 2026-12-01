@@ -168,7 +168,7 @@ test.describe("Per-room notification bell", () => {
 
     await page.getByTestId("room-title-button").click();
     await expect(
-      page.getByRole("heading", { name: /Room Details/i })
+      page.getByRole("heading", { name: /Board Details/i })
     ).toBeVisible({ timeout: 5_000 });
 
     // The notification picker moved to the bell modal; it must not appear here.

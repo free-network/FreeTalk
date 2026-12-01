@@ -91,7 +91,7 @@ pub fn DiscoverPane() -> Element {
             class: "flex-1 flex flex-col min-w-0 bg-bg outline-none",
             "data-testid": "discover",
             role: "region",
-            "aria-label": "Discover rooms",
+            "aria-label": "Discover boards",
             tabindex: "-1",
             // Keyboard and screen reader users land in the view that opened.
             onmounted: move |e| {
@@ -100,7 +100,7 @@ pub fn DiscoverPane() -> Element {
                 });
             },
             div { class: "flex items-center justify-between gap-3 px-4 md:px-6 h-[60px] flex-shrink-0 border-b border-border",
-                h1 { class: "text-lg font-semibold text-text", "Discover rooms" }
+                h1 { class: "text-lg font-semibold text-text", "Discover boards" }
                 button {
                     r#type: "button",
                     "data-testid": "discover-close",
@@ -118,7 +118,7 @@ pub fn DiscoverPane() -> Element {
                         Pane::Loading => rsx! {
                             Notice {
                                 testid: "discover-loading",
-                                title: "Looking for public rooms",
+                                title: "Looking for public boards",
                                 body: "Asking the network. This can take a few seconds.",
                             }
                         },
@@ -136,15 +136,15 @@ pub fn DiscoverPane() -> Element {
                         Pane::Empty => rsx! {
                             Notice {
                                 testid: "discover-empty",
-                                title: "Public rooms will appear here soon.",
-                                body: "Have a link to a room? Open it to read and join.",
+                                title: "Public boards will appear here soon.",
+                                body: "Have a link to a board? Open it to read and join.",
                             }
                         },
                         Pane::Hidden => rsx! {
                             Notice {
                                 testid: "discover-hidden",
-                                title: "All listed rooms are hidden by safe search.",
-                                body: "Have a link to a room? Open it to read and join.",
+                                title: "All listed boards are hidden by safe search.",
+                                body: "Have a link to a board? Open it to read and join.",
                             }
                         },
                         Pane::List(hits) => {
@@ -158,8 +158,8 @@ pub fn DiscoverPane() -> Element {
                                     input {
                                         r#type: "search",
                                         "data-testid": "discover-search",
-                                        "aria-label": "Search rooms",
-                                        placeholder: "Search rooms",
+                                        "aria-label": "Search boards",
+                                        placeholder: "Search boards",
                                         class: "w-full pl-9 pr-3 py-2 rounded-lg bg-surface border border-border text-text text-sm",
                                         value: "{query}",
                                         oninput: move |e| query.set(e.value()),
@@ -199,7 +199,7 @@ pub fn DiscoverPane() -> Element {
                                 }
                                 if shown.is_empty() {
                                     p { class: "text-sm text-text-muted py-6 text-center", "data-testid": "discover-no-match",
-                                        "No rooms match your search."
+                                        "No boards match your search."
                                     }
                                 } else {
                                     ul { class: "space-y-3", "data-testid": "discover-list",

@@ -202,7 +202,7 @@ impl InviteGetBudget {
 /// Shown (after "Failed to retrieve room: ") when the invitation's GETs keep
 /// coming back NotFound.
 pub const INVITE_NOT_FOUND_ERROR: &str =
-    "the room was not found on the network yet. Check the invitation, or try again.";
+    "the board was not found on the network yet. Check the invitation, or try again.";
 
 /// Shown when the invitation's GETs keep going unanswered.
 pub const INVITE_NO_ANSWER_ERROR: &str =

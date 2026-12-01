@@ -57,13 +57,13 @@ test.describe("Room header description links", { tag: "@chromium-only" }, () => 
     await page.waitForTimeout(50);
 
     await expect(
-      page.getByRole("heading", { name: /Room Details/i })
+      page.getByRole("heading", { name: /Board Details/i })
     ).toHaveCount(0);
 
     // The title still opens it, which also proves the heading locator above is live.
     await page.getByTestId("room-title-button").click();
     await expect(
-      page.getByRole("heading", { name: /Room Details/i })
+      page.getByRole("heading", { name: /Board Details/i })
     ).toBeVisible({ timeout: 5_000 });
   });
 });

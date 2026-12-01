@@ -615,7 +615,7 @@ fn compose_dms(mut dms: Vec<Arrival>, previews: bool) -> Vec<(Notification, Vec<
         let summary = Notification {
             room_key: DM_SUMMARY_KEY.to_owned(),
             room_name: String::new(),
-            title: "River".to_owned(),
+            title: "FreeTalk".to_owned(),
             body: format!("{count} new direct messages"),
             mention: false,
             count,
@@ -644,8 +644,8 @@ fn compose_rooms(mut arrivals: Vec<Arrival>, previews: bool) -> Vec<(Notificatio
         let summary = Notification {
             room_key: first.room_key.clone(),
             room_name: tidy(&first.room_name, TITLE_CHARS),
-            title: "River".to_owned(),
-            body: format!("{count} new messages in {} other rooms", rest.len()),
+            title: "FreeTalk".to_owned(),
+            body: format!("{count} new messages in {} other boards", rest.len()),
             mention: rest.iter().any(|a| a.mention),
             count,
             message_key: String::new(),
@@ -665,7 +665,7 @@ fn one_dm(a: Arrival) -> Notification {
     let title = if shown {
         format!("{} · direct message", a.author)
     } else {
-        "River".to_owned()
+        "FreeTalk".to_owned()
     };
     let body = if a.count > 1 {
         format!("{} new direct messages", a.count)
@@ -749,8 +749,8 @@ fn one(a: Arrival, previews: bool) -> Notification {
 /// messages unread.
 pub fn window_title(unread: usize, room: Option<&str>, focused: bool) -> String {
     let base = match room {
-        Some(name) => format!("River - {name}"),
-        None => "River".to_owned(),
+        Some(name) => format!("FreeTalk - {name}"),
+        None => "FreeTalk".to_owned(),
     };
     match unread {
         0 => base,
@@ -1283,12 +1283,12 @@ mod tests {
         assert_eq!(n[0].room_key, "r5");
         assert_eq!(
             n[MAX_PER_UPDATE - 1].body,
-            "8 new messages in 4 other rooms"
+            "8 new messages in 4 other boards"
         );
         // Exactly one over the cap folds two rooms, never "1 other rooms".
         let n = compose((0..4).map(|i| arrival(i, false)).collect(), true);
         assert_eq!(n.len(), MAX_PER_UPDATE);
-        assert_eq!(n[2].body, "4 new messages in 2 other rooms");
+        assert_eq!(n[2].body, "4 new messages in 2 other boards");
         assert_eq!(
             compose((0..3).map(|i| arrival(i, false)).collect(), true).len(),
             3
@@ -1434,12 +1434,12 @@ mod tests {
 
     #[test]
     fn the_title_counts_unread_and_the_notifier_hears_changes() {
-        assert_eq!(window_title(0, None, false), "River");
-        assert_eq!(window_title(7, None, false), "(7) River");
-        assert_eq!(window_title(7, None, true), "River");
-        assert_eq!(window_title(0, Some("Rust"), false), "River - Rust");
-        assert_eq!(window_title(7, Some("Rust"), false), "(7) River - Rust");
-        assert_eq!(window_title(7, Some("Rust"), true), "River - Rust");
+        assert_eq!(window_title(0, None, false), "FreeTalk");
+        assert_eq!(window_title(7, None, false), "(7) FreeTalk");
+        assert_eq!(window_title(7, None, true), "FreeTalk");
+        assert_eq!(window_title(0, Some("Rust"), false), "FreeTalk - Rust");
+        assert_eq!(window_title(7, Some("Rust"), false), "(7) FreeTalk - Rust");
+        assert_eq!(window_title(7, Some("Rust"), true), "FreeTalk - Rust");
         let rec = Recorder::default();
         let mut s = RiverApp::detached().with_notifier(Box::new(rec.clone()));
         s.chat.source = crate::chat::Source::Node(LinkStatus::Live);

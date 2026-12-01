@@ -83,7 +83,7 @@ test("an invalid key is refused with a clear error", async ({ page }) => {
 test("a valid key nobody holds says the room was not found", async ({ page }) => {
   const key = await keyOf(page, "missing");
   await openLink(page, key);
-  await expect(page.getByTestId("viewed-room-not-found")).toContainText("Room not found");
+  await expect(page.getByTestId("viewed-room-not-found")).toContainText("Board not found");
   await expect(page.getByTestId("viewed-room-message")).toHaveCount(0);
 });
 

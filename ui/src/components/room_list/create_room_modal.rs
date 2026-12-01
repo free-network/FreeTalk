@@ -162,18 +162,18 @@ pub fn CreateRoomModal() -> Element {
 
                 // Header
                 div { class: "px-6 py-4 border-b border-border",
-                    h2 { class: "text-[16px] font-semibold text-text", "Create New Room" }
+                    h2 { class: "text-[16px] font-semibold text-text", "Create New Board" }
                 }
 
                 // Body
                 div { class: "px-6 py-4 space-y-4",
                     div {
-                        label { class: "block text-sm font-medium text-text mb-1", "Room Name" }
+                        label { class: "block text-sm font-medium text-text mb-1", "Board Name" }
                         input {
                             "data-testid": "create-room-name-input",
                             class: "w-full px-3 py-2 bg-surface border border-border rounded-xl text-text placeholder-text-muted focus:outline-none focus:border-text-muted",
                             value: "{room_name}",
-                            placeholder: "Enter room name",
+                            placeholder: "Enter board name",
                             // `oninput` tracks the live value so a re-render
                             // cannot re-write this volatile `value` attribute
                             // with stale text (freenet/river#564). Defensive
@@ -241,7 +241,7 @@ pub fn CreateRoomModal() -> Element {
                             onchange: move |evt| is_private.set(evt.value() == "true")
                         }
                         span { class: "text-[15px] text-text",
-                            "Private room (messages will be encrypted)"
+                            "Private board (messages will be encrypted)"
                         }
                     }
                 }
@@ -269,7 +269,7 @@ pub fn CreateRoomModal() -> Element {
                         // accept-invitation modal's nickname gate.
                         disabled: nickname_has_emoji || limit_blocked,
                         onclick: create_room,
-                        "Create Room"
+                        "Create Board"
                     }
                 }
             }

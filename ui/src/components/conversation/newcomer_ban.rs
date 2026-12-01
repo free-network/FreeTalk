@@ -45,7 +45,7 @@ pub(crate) fn request_ban(room: VerifyingKey, target: MemberId, name: String) {
 }
 
 /// Why the menu does not offer "Ban newcomer" (shown when the action runs).
-pub(crate) const NOT_ISSUER: &str = "Only the room owner or an owner deputy can ban a newcomer.";
+pub(crate) const NOT_ISSUER: &str = "Only the board owner or an owner deputy can ban a newcomer.";
 const NOT_A_NEWCOMER: &str = "That author is not a newcomer.";
 const ALREADY_BANNED: &str = "That newcomer is already banned.";
 const NOT_YOU: &str = "You cannot ban yourself or the owner.";
@@ -213,7 +213,7 @@ pub(crate) fn outcome_message(name: &str, outcome: &BanOutcome) -> String {
             )
         }
         BanOutcome::NotKept => format!(
-            "The ban of {name} was not kept. The room holds a limited number of newcomer \
+            "The ban of {name} was not kept. The board holds a limited number of newcomer \
              bans, and this one was not among them."
         ),
     }
@@ -230,14 +230,14 @@ fn execute(pending: PendingNewcomerBan) {
     }
     let PendingNewcomerBan { room, target, name } = pending;
     crate::util::defer(move || {
-        let mut result: Result<BanOutcome, String> = Err("That room is no longer open.".into());
+        let mut result: Result<BanOutcome, String> = Err("That board is no longer open.".into());
         ROOMS.with_mut(|rooms| {
             let Some(room_data) = rooms.map.get_mut(&room) else {
                 return;
             };
             let Some(sk) = room_data.signing_key().cloned() else {
                 warn!("Cannot ban newcomer: no local signing key for this room");
-                result = Err("This device has no signing key for the room.".into());
+                result = Err("This device has no signing key for the board.".into());
                 return;
             };
             // The action boundary, as `BanButton` has: the menu hides the
@@ -273,7 +273,7 @@ fn execute(pending: PendingNewcomerBan) {
                 }
                 Err(e) => {
                     error!("Failed to apply newcomer ban: {:?}", e);
-                    result = Err("The room did not accept the ban.".into());
+                    result = Err("The board did not accept the ban.".into());
                 }
             }
         });
@@ -312,7 +312,7 @@ pub(crate) fn NewcomerBanDialog() -> Element {
                 p { class: "text-text-muted text-[13px] mb-4",
                     "Ban "
                     span { class: "font-semibold", "{name}" }
-                    " from this room? While the ban is held, this key is blocked from the room. The room keeps a limited number of newcomer bans, so an old ban can be dropped later."
+                    " from this board? While the ban is held, this key is blocked from the board. The board keeps a limited number of newcomer bans, so an old ban can be dropped later."
                 }
                 div { class: "flex gap-3 justify-end",
                     button {

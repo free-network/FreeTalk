@@ -529,7 +529,7 @@ fn by_default_a_direct_message_says_nothing_about_who_or_what() {
     w.arrive("m1", WORDS);
     let n = w.shown();
     assert_eq!(n.len(), 1);
-    assert_eq!(n[0].title, "River");
+    assert_eq!(n[0].title, "FreeTalk");
     assert_eq!(n[0].body, "New direct message");
     assert_eq!(n[0].message_key, "m1");
     assert_eq!(n[0].room_key, w.target());

@@ -398,7 +398,7 @@ fn archiving_is_off_with_the_reason_while_river_has_moved_on() {
         action
             .help
             .as_deref()
-            .is_some_and(|h| h.contains("newer version of River"))
+            .is_some_and(|h| h.contains("newer version of FreeTalk"))
     );
 }
 
@@ -551,7 +551,7 @@ fn the_row_button_is_dimmed_with_the_reason_while_river_has_moved_on() {
         button
             .help
             .as_deref()
-            .is_some_and(|h| h.contains("newer version of River"))
+            .is_some_and(|h| h.contains("newer version of FreeTalk"))
     );
 }
 

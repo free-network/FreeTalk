@@ -99,28 +99,28 @@ pub enum JoinFailure {
 impl JoinFailure {
     pub fn message(&self) -> String {
         match self {
-            Self::RoomFull => "This room has no free spot for a new person right now. \
+            Self::RoomFull => "This board has no free spot for a new person right now. \
                 Try again later, or ask a member for an invitation."
                 .to_string(),
-            Self::Banned => "You are banned from this room.".to_string(),
-            Self::Shadowed => "This room already has someone with the same identity as you, \
+            Self::Banned => "You are banned from this board.".to_string(),
+            Self::Shadowed => "This board already has someone with the same identity as you, \
                 so trying again will not help. Ask a member for an invitation."
                 .to_string(),
-            Self::NoKey => "This browser no longer holds your key for this room. \
+            Self::NoKey => "This browser no longer holds your key for this board. \
                 Ask a member for an invitation."
                 .to_string(),
-            Self::NotReady => "Your rooms are still loading. Try again in a moment.".to_string(),
-            Self::AlreadyMember => "You are already in this room.".to_string(),
+            Self::NotReady => "Your boards are still loading. Try again in a moment.".to_string(),
+            Self::AlreadyMember => "You are already on this board.".to_string(),
             Self::RoomsNotLoaded => {
-                "We couldn't load your rooms yet. Reload this page to send a message.".to_string()
+                "We couldn't load your boards yet. Reload this page to send a message.".to_string()
             }
-            Self::NotOpen => "This room no longer admits new members this way. \
+            Self::NotOpen => "This board no longer admits new members this way. \
                 Ask a member for an invitation."
                 .to_string(),
-            Self::PolicyChanged => "The room changed what it asks of newcomers while you waited. \
+            Self::PolicyChanged => "The board changed what it asks of newcomers while you waited. \
                 Try again."
                 .to_string(),
-            Self::TooLong(_) => "The message is longer than the room allows.".to_string(),
+            Self::TooLong(_) => "The message is longer than the board allows.".to_string(),
             // The detail is logged where the failure is made; it is a Debug
             // string, not something to show a visitor.
             Self::Internal(_) => "Something went wrong while joining. Try again.".to_string(),
@@ -973,18 +973,18 @@ pub fn readmit_note(
 ) -> String {
     match check_admission_status(state, owner_vk, member_vk, entry, now) {
         Ok(_) if entry.is_some() => {
-            "The room keeps a limited number of newcomers and their recent messages, \
+            "The board keeps a limited number of newcomers and their recent messages, \
             and newer activity pushed yours out. Your next message rejoins."
                 .to_string()
         }
         // The proof held no longer passes because the room asks for more bits.
         Err(JoinFailure::PolicyChanged) if difficulty_raised(state, held_bits) => {
-            "Room security was raised. \
+            "Board security was raised. \
             Your next message rejoins after a short proof of work."
                 .to_string()
         }
         Ok(_) | Err(JoinFailure::PolicyChanged) => {
-            "The room keeps a limited number of newcomers and their recent messages, \
+            "The board keeps a limited number of newcomers and their recent messages, \
             and newer activity pushed yours out. \
             Your next message rejoins after a short proof of work."
                 .to_string()
@@ -2171,7 +2171,7 @@ mod tests {
         assert!(note.contains("Your next message rejoins."), "{note}");
         assert!(
             note.contains(
-                "The room keeps a limited number of newcomers and their recent messages, \
+                "The board keeps a limited number of newcomers and their recent messages, \
                  and newer activity pushed yours out."
             ),
             "{note}"
@@ -2214,7 +2214,7 @@ mod tests {
         );
         assert!(note.contains("proof of work"), "{note}");
         // The proof was made for 2 bits and the room now asks for 6.
-        assert!(note.contains("Room security was raised"), "{note}");
+        assert!(note.contains("Board security was raised"), "{note}");
         assert!(!note.contains("quiet"), "{note}");
         // A new epoch at the same difficulty is not a raise, and an unknown
         // difficulty (a reload) is not claimed to be one.
@@ -2232,7 +2232,7 @@ mod tests {
             // took the limited newcomer places, not that they were quiet.
             assert!(
                 other.contains(
-                    "The room keeps a limited number of newcomers and their recent messages, \
+                    "The board keeps a limited number of newcomers and their recent messages, \
                      and newer activity pushed yours out."
                 ),
                 "{other}"

@@ -41,7 +41,7 @@ export const DIALOG_CASES: DialogCase[] = [
   {
     name: "create room",
     open: (p) => p.getByTestId("create-room-button").click(),
-    title: (p) => p.getByRole("heading", { name: "Create New Room", exact: true }),
+    title: (p) => p.getByRole("heading", { name: "Create New Board", exact: true }),
     primary: (p) => p.getByTestId("create-room-submit-button"),
   },
   {
@@ -124,7 +124,7 @@ export const DIALOG_CASES: DialogCase[] = [
       await openMemberInfo(p);
       await p.getByTestId("member-info-share-invite-button").click();
     },
-    title: (p) => p.getByRole("heading", { name: /invite .+ to another room/i }),
+    title: (p) => p.getByRole("heading", { name: /invite .+ to another board/i }),
     primary: (p) => p.getByRole("button", { name: "Send invite" }),
   },
   {

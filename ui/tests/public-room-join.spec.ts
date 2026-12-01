@@ -362,7 +362,7 @@ test("while the solve is pending the queued message shows the delay, progress, k
   await sendFirst(page);
   const notice = page.getByTestId("viewed-room-sending-notice");
   await expect(notice).toContainText("Sending in a moment");
-  await expect(notice).toContainText("A short delay that helps keep the room free of spam.");
+  await expect(notice).toContainText("A short delay that helps keep the board free of spam.");
   const progress = page.getByTestId("viewed-room-join-progress");
   await expect(progress).toBeVisible();
   await expect(progress).toContainText(/\d+% done/);

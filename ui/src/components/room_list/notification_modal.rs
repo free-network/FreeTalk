@@ -30,7 +30,7 @@ const MODES: [(NotificationMode, &str, &str); 3] = [
     (
         NotificationMode::All,
         "All messages",
-        "Notify for every message in this room.",
+        "Notify for every message on this board.",
     ),
     (
         NotificationMode::MentionsAndReplies,
@@ -40,7 +40,7 @@ const MODES: [(NotificationMode, &str, &str); 3] = [
     (
         NotificationMode::Muted,
         "Muted",
-        "Never notify for this room.",
+        "Never notify for this board.",
     ),
 ];
 
@@ -159,7 +159,7 @@ pub fn NotificationModal() -> Element {
                         }
                     }
                     p { class: "text-[13px] text-text-muted mt-4",
-                        "Applies to this room and syncs across your devices."
+                        "Applies to this board and syncs across your devices."
                     }
                     // Browser-level permission. The modes above only decide
                     // WHEN River wants to notify; if the browser is blocking

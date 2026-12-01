@@ -88,7 +88,7 @@ test.describe("App toast", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(page);
     await page.getByTestId("create-room-button").click();
-    await expect(page.getByRole("heading", { name: "Create New Room", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Create New Board", exact: true })).toBeVisible();
 
     await show(page, "Above the dialog", "Do it");
     for (const el of [page.getByTestId("toast-message"), page.getByTestId("toast-action"), page.getByTestId("toast-dismiss")]) {

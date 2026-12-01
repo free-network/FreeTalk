@@ -16,12 +16,12 @@ pub const AUTHORITY_TOML: &str = include_str!("../../update-authority.toml");
 const AUTHOR_VK_PREFIX: &str = "river:v1:vk:";
 
 /// What a damaged kept record says.
-pub const DAMAGED: &str = "River's note of its update key is damaged, so River will not update \
+pub const DAMAGED: &str = "FreeTalk's note of its update key is damaged, so FreeTalk will not update \
      itself until it can read the current key record from your Freenet node. If this stays, \
-     delete update-state.json in River's data folder (reinstalling does not remove it)";
+     delete update-state.json in FreeTalk's data folder (reinstalling does not remove it)";
 
 /// What a withdrawn key says.
-pub const WITHDRAWN: &str = "River's update key was withdrawn, so River will not update itself. \
+pub const WITHDRAWN: &str = "FreeTalk's update key was withdrawn, so FreeTalk will not update itself. \
      Download a new build from https://github.com/freenet/river/releases";
 
 /// Who signs the record, and which record it is.

@@ -290,7 +290,7 @@ impl Decision {
         let what = if self.draw == Draw::Cpu {
             "Drawing on the CPU"
         } else {
-            "River is not forcing the CPU"
+            "FreeTalk is not forcing the CPU"
         };
         match self.why_text() {
             Some(why) if self.draw == Draw::Cpu => format!("{what}: {why}"),
@@ -578,7 +578,7 @@ fn status_text(
     };
     let mut text = d.describe();
     if started.is_some() && saved.is_some() && started != saved {
-        text.push_str(". The choice you just made applies the next time River starts.");
+        text.push_str(". The choice you just made applies the next time FreeTalk starts.");
     }
     text
 }
@@ -758,11 +758,11 @@ mod tests {
         );
         assert_eq!(
             d(Draw::Gpu, Why::NotAvailable).describe(),
-            "River is not forcing the CPU"
+            "FreeTalk is not forcing the CPU"
         );
         assert_eq!(
             d(Draw::Gpu, Why::RemoteSession).describe(),
-            "River is not forcing the CPU (remote session, graphics not checked)"
+            "FreeTalk is not forcing the CPU (remote session, graphics not checked)"
         );
         assert_eq!(
             d(Draw::Gpu, Why::UserAdapter).diagnostics_line(),
@@ -770,11 +770,11 @@ mod tests {
         );
         assert_eq!(
             d(Draw::Gpu, Why::NoDx12).describe(),
-            "River is not forcing the CPU (no DX12 adapter was found, so Rune chooses)"
+            "FreeTalk is not forcing the CPU (no DX12 adapter was found, so Rune chooses)"
         );
         assert_eq!(
             d(Draw::Gpu, Why::HasGpu).describe(),
-            "River is not forcing the CPU (a hardware graphics adapter was found)"
+            "FreeTalk is not forcing the CPU (a hardware graphics adapter was found)"
         );
         assert_eq!(
             d(Draw::Cpu, Why::Flag).diagnostics_line(),
@@ -830,11 +830,12 @@ mod tests {
         let plain = status_text(d, Some(AUTO), Some(AUTO));
         assert_eq!(
             plain,
-            "River is not forcing the CPU (a hardware graphics adapter was found)"
+            "FreeTalk is not forcing the CPU (a hardware graphics adapter was found)"
         );
         let changed = status_text(d, Some(AUTO), Some(GraphicsChoice::Cpu));
         assert!(
-            changed.starts_with(&plain) && changed.contains("applies the next time River starts")
+            changed.starts_with(&plain)
+                && changed.contains("applies the next time FreeTalk starts")
         );
         assert_eq!(status_text(None, None, None), "");
     }

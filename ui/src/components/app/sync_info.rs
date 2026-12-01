@@ -50,7 +50,7 @@ pub const MAX_SYNC_ATTEMPTS_BEFORE_ERROR: u32 = 10;
 /// Message shown (and stored in [`RoomSyncStatus::Error`]) when a room's
 /// contract could not be found on the network after the retry bound.
 pub const CONTRACT_NOT_FOUND_ERROR: &str =
-    "This room could not be found on the network — it may have been removed.";
+    "This board could not be found on the network — it may have been removed.";
 
 pub struct SyncInfo {
     map: HashMap<VerifyingKey, RoomSyncInfo>,

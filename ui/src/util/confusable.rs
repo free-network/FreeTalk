@@ -394,12 +394,12 @@ impl ImpersonationWarning {
     pub fn tooltip(&self) -> String {
         if self.flagged_privilege.is_some() {
             return "Name conflict: this member's name is visually the same as \
-                 another member's who also has privileges in this room. Both are \
+                 another member's who also has privileges on this board. Both are \
                  real; check the member ID shown on hover to tell them apart."
                 .to_string();
         }
         match self.impersonated.role {
-            ProtectedRole::Owner => "Impersonation warning: this member is NOT the room owner, \
+            ProtectedRole::Owner => "Impersonation warning: this member is NOT the board owner, \
                  but their name closely resembles the owner's. The real owner has a crown \
                  icon in the member list and an OWNER tag on their messages."
                 .to_string(),
@@ -3150,7 +3150,7 @@ mod tests {
             flagged_privilege: None,
         }
         .tooltip();
-        assert!(owner.contains("is NOT the room owner"), "{owner}");
+        assert!(owner.contains("is NOT the board owner"), "{owner}");
         assert!(
             owner.contains("crown icon") && owner.contains("OWNER tag"),
             "the owner is marked with a crown and an OWNER tag: {owner}"

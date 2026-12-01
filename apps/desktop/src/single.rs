@@ -90,8 +90,8 @@ pub fn reacquire_current() {
         )
     {
         crate::tell_user(
-            "River could not take back its place as the only running River: another River \
-             may be running. Quit River from its tray icon or window and start it again.",
+            "FreeTalk could not take back its place as the only running FreeTalk: another FreeTalk \
+             may be running. Quit FreeTalk from its tray icon or window and start it again.",
         );
     }
 }

@@ -1025,7 +1025,7 @@ mod tests {
             .expect("empty arm");
         let arm = &list[start..];
         let arm = &arm[..arm.find("RoomListDisplay::LoadFailed").unwrap()];
-        assert!(arm.contains("Look for rooms from older versions"));
+        assert!(arm.contains("Look for boards from older versions"));
         assert!(arm.contains("onclick: move |_| retry_rooms_load()"));
         // `retry_rooms_load` asks for a fresh sweep (ignore and remove the
         // marker), clears the session guard, then re-runs the load.

@@ -56,7 +56,7 @@ pub fn spawn_after(delay: std::time::Duration) {
 pub fn run_child(flag: &str, timeout: std::time::Duration) -> Result<Vec<String>, String> {
     use std::io::Read;
     use std::process::{Command, Stdio};
-    let exe = std::env::current_exe().map_err(|e| format!("no path to River: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| format!("no path to FreeTalk: {e}"))?;
     let mut cmd = Command::new(exe);
     // All three handles explicit: a GUI River may have no valid ones to inherit.
     crate::cpu_render::keep_sentinel_out(&mut cmd);

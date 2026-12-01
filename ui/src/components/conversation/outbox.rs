@@ -48,7 +48,7 @@ pub(crate) const MAX_RESEALS: u32 = 3;
 /// Why a sealed message waits: this device does not yet hold the room's
 /// current secret (or holds an older one than the message was sealed under).
 const KEY_NOT_YET_HERE: &str =
-    "this device does not have the room's newest key yet; Retry once it arrives";
+    "this device does not have the board's newest key yet; Retry once it arrives";
 
 /// A message to enqueue: the message, its CBOR bytes, and for a sealed body
 /// what the user wrote (`SealInput`).
@@ -445,7 +445,7 @@ impl Outbox {
             "a reseal only ever moves forward (take_committable checks first)"
         );
         if entry.reseals >= MAX_RESEALS {
-            entry.fail("the room's key kept changing while this was sending");
+            entry.fail("the board's key kept changing while this was sending");
             return None;
         }
         if !entry.seal_again(Some((secret, version)), None) {

@@ -35,10 +35,10 @@ use crate::chat::model::{
 
 /// Why the owner can't change the room's details here (the web UI's `edit-room-no-key-notice`).
 pub const NO_KEY_TO_EDIT: &str =
-    "This device doesn't hold your key for this room, so you can't change its settings here.";
+    "This device doesn't hold your key for this board, so you can't change its settings here.";
 /// Why the owner of a private room can't change its name or description yet (the web UI's
 /// privacy guard, freenet/river#299, which refuses with only a log line).
-pub const NO_SECRET_TO_EDIT: &str = "This private room's key hasn't reached this computer yet, so you can't change its settings here until it does.";
+pub const NO_SECRET_TO_EDIT: &str = "This private board's key hasn't reached this computer yet, so you can't change its settings here until it does.";
 
 /// How many characters of the replied-to message a reply quotes.
 const REPLY_PREVIEW_CHARS: usize = 100;
@@ -519,7 +519,7 @@ impl LiveRoom {
                         // The web UI says "Decrypting messages" here because its delegate
                         // back-fills the secret shortly. This app only gets one if a later
                         // update carries it, so it says what is missing.
-                        "[Encrypted message - this device doesn't have the room's secret yet]"
+                        "[Encrypted message - this device doesn't have the board's secret yet]"
                             .into()
                     }
                     None => format!("[Encrypted message - secret v{secret_version} unavailable]"),
@@ -567,8 +567,8 @@ impl LiveRoom {
         let display = &self.stored.room_state.configuration.configuration.display;
         match self.unseal(&display.name).map(|n| clean(&n)) {
             Some(n) if !n.is_empty() => n,
-            _ if self.is_private() => "Private room".into(),
-            _ => "Unnamed room".into(),
+            _ if self.is_private() => "Private board".into(),
+            _ => "Unnamed board".into(),
         }
     }
 

@@ -36,7 +36,7 @@ use crate::rooms::generation::UPDATE_REQUIRED_SEND;
 use crate::rooms::outbox::Action;
 
 /// What the dialog says when a send has not been answered for the wait.
-pub const NO_ANSWER: &str = "River has not answered yet. The invitation may still go out: look \
+pub const NO_ANSWER: &str = "FreeTalk has not answered yet. The invitation may still go out: look \
      in the conversation before you send it again.";
 
 struct Open {
@@ -169,7 +169,7 @@ impl Chat {
     pub fn invite_picker_block(&self) -> Option<String> {
         let open = self.dm.invite.picker.open.as_ref()?;
         let Some(room) = self.rooms().iter().find(|r| r.key == open.room) else {
-            return Some("This room is no longer here.".to_owned());
+            return Some("This board is no longer here.".to_owned());
         };
         if self.issues.update_required {
             return Some(UPDATE_REQUIRED_SEND.to_owned());
@@ -298,7 +298,7 @@ pub(super) fn dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
     let silent = open.sending.as_ref().is_some_and(|s| s.silent);
     let mut body = DialogSpec::new(
         "dm-invite-picker",
-        format!("Invite {name} to another room"),
+        format!("Invite {name} to another board"),
         |s: &mut RiverApp| s.chat.close_invite_picker(),
     )
     .body_key("dm-invite-picker-body")
@@ -314,7 +314,7 @@ pub(super) fn dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
     if candidates.is_empty() {
         body = body.child(
             label(
-                "You are not in another room you can invite from. Join or create one, then come \
+                "You are not on another board you can invite from. Join or create one, then come \
                  back here.",
                 st::BODY,
                 p.text_secondary,
@@ -338,7 +338,7 @@ pub(super) fn dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
                 .wrap()
                 .w_full(),
             )
-            .child(label("Which room?", st::SMALL_STRONG, p.text_muted));
+            .child(label("Which board?", st::SMALL_STRONG, p.text_muted));
         for r in &candidates {
             list = list.child(room_row(
                 r,
@@ -356,7 +356,7 @@ pub(super) fn dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
         list = list.child(
             TextInput::new(&chat.dm.invite.picker.note)
                 .label("Personal note (optional)")
-                .placeholder("e.g. Thought you would enjoy this room")
+                .placeholder("e.g. Thought you would enjoy this board")
                 .width(None)
                 .on_edit(|s: &mut RiverApp| &mut s.chat.dm.invite.picker.note)
                 .on_submit(|s: &mut RiverApp, _| {
@@ -451,7 +451,7 @@ fn room_row(r: &Room, selected: bool, waiting: bool, p: &Palette) -> El {
     let key = r.key.clone();
     let name = super::dm_view::clean_name(&r.name);
     let name = if name.is_empty() {
-        "Unnamed room".to_owned()
+        "Unnamed board".to_owned()
     } else {
         name
     };

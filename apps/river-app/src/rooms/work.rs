@@ -622,24 +622,24 @@ impl Task {
                 "Joining “{}”",
                 super::room::LiveRoom::new(stored(&p.room)).name()
             ),
-            Kind::Join { .. } => "Joining a room".to_owned(),
-            Kind::Import { replace: true, .. } => "Replacing your ID in a room".to_owned(),
+            Kind::Join { .. } => "Joining a board".to_owned(),
+            Kind::Import { replace: true, .. } => "Replacing your ID on a board".to_owned(),
             Kind::Import { .. } => "Importing your ID".to_owned(),
             Kind::Mode { .. } => "Saving the notification setting".to_owned(),
-            Kind::Order { .. } => "Saving the room order".to_owned(),
+            Kind::Order { .. } => "Saving the board order".to_owned(),
             Kind::Read { .. } => "Saving the read position".to_owned(),
             Kind::DmSave { .. } => "Saving sent messages".to_owned(),
             Kind::Leave { name, .. } => format!("Leaving “{name}”"),
             Kind::Carry(c) => carry_line(c),
             Kind::Seed { name, .. } => {
-                format!("Moving “{name}” to this version of River")
+                format!("Moving “{name}” to this version of FreeTalk")
             }
             Kind::Refused(what) => what.clone(),
         };
         let state = match (&self.failed, self.step, self.owner()) {
             (Some((why, retry)), _, _) => WorkState::Failed {
                 why: if self.is_leave() {
-                    format!("{why} Unsent messages for this room were discarded.")
+                    format!("{why} Unsent messages for this board were discarded.")
                 } else {
                     why.clone()
                 },
@@ -802,15 +802,15 @@ impl Task {
             }
             return write.decide(value).map_err(|e| {
                 format!(
-                    "River's room list in its storage can't be read by this app ({e}), so the \
-                     rooms from an earlier version were not carried over."
+                    "FreeTalk's board list in its storage can't be read by this app ({e}), so the \
+                     boards from an earlier version were not carried over."
                 )
             });
         }
         if let Kind::Mode { room, mode } = &self.kind {
             return meta_with_mode(value, room, *mode).map_err(|e| {
                 format!(
-                    "The notification setting was not saved: River's room list in its storage \
+                    "The notification setting was not saved: FreeTalk's board list in its storage \
                      can't be read by this app ({e}), so it stays as it was."
                 )
             });
@@ -818,7 +818,7 @@ impl Task {
         if let Kind::Order { order } = &self.kind {
             return meta_with_order(value, order).map_err(|e| {
                 format!(
-                    "The room order was not saved: River's room list in its storage can't be \
+                    "The board order was not saved: FreeTalk's board list in its storage can't be \
                      read by this app ({e}), so it stays as it was."
                 )
             });
@@ -829,7 +829,7 @@ impl Task {
         {
             return slot_with_marker(value, mark, known, state.as_deref()).map_err(|e| {
                 format!(
-                    "The read position was not saved: the room in River's storage can't be \
+                    "The read position was not saved: the board in FreeTalk's storage can't be \
                      read by this app ({e}), so it stays as it was."
                 )
             });
@@ -842,7 +842,7 @@ impl Task {
                     && let Ok(StoredRoomSlot::Present(stored)) = decode_room_slot(bytes)
                     && stored.self_verifying_key().is_some_and(|k| k != **mine)
                 {
-                    return Err("You have joined this room again since, so it was not \
+                    return Err("You have joined this board again since, so it was not \
                                 left. Nothing was changed."
                         .into());
                 }
@@ -850,8 +850,8 @@ impl Task {
             } else {
                 meta_without_room(value, room).map_err(|e| {
                     format!(
-                        "You left the room, but River's room list in its storage can't be read \
-                         by this app ({e}), so River in your browser may still list it until it \
+                        "You left the board, but FreeTalk's board list in its storage can't be read \
+                         by this app ({e}), so FreeTalk in your browser may still list it until it \
                          next saves. You can dismiss this."
                     )
                 })
@@ -861,9 +861,9 @@ impl Task {
         if self.step == Step::Meta {
             return meta_with_current_room(value, &owner).map_err(|e| {
                 format!(
-                    "The room is saved and shows here, but River's room list in its storage \
-                     can't be read by this app ({e}), so River in your browser won't open the \
-                     room first. Nothing else is affected; you can dismiss this."
+                    "The board is saved and shows here, but FreeTalk's board list in its storage \
+                     can't be read by this app ({e}), so FreeTalk in your browser won't open the \
+                     board first. Nothing else is affected; you can dismiss this."
                 )
             });
         }
@@ -1086,7 +1086,7 @@ impl Work {
     /// Join the room `pasted` invites to, as `nickname`. `shown` says whether a room is in the
     /// list already.
     pub fn join(&mut self, pasted: &str, nickname: &str, shown: &dyn Fn(&VerifyingKey) -> bool) {
-        const WHAT: &str = "Joining a room";
+        const WHAT: &str = "Joining a board";
         let invitation = match create::decode_invitation(pasted) {
             Ok(i) => i,
             Err(why) => return self.refuse(WHAT, why),
@@ -1117,7 +1117,7 @@ impl Work {
             // invitation that reaches here some other way.
             super::dm_invite::wipe_invitation(invitation);
             return Err(
-                "You are already a member of this room, so this invitation was not used.".into(),
+                "You are already a member of this board, so this invitation was not used.".into(),
             );
         }
         // Another join of this room, working, finished, or failed with Try again: a second one
@@ -1128,12 +1128,12 @@ impl Work {
             .filter(|t| t.owner() == Some(invitation.room) && !t.is_leave())
             .find_map(|t| {
                 if t.step == Step::Done && t.failed.is_none() {
-                    Some("You have just joined this room.")
+                    Some("You have just joined this board.")
                 } else if t.running() {
-                    Some("You're already joining this room.")
+                    Some("You're already joining this board.")
                 } else if matches!(t.failed, Some((_, true))) {
                     Some(
-                        "You're already joining this room: use Try again on it, or dismiss it \
+                        "You're already joining this board: use Try again on it, or dismiss it \
                          first.",
                     )
                 } else {
@@ -1223,7 +1223,7 @@ impl Work {
         if shown(&owner) && !replace {
             return self.refuse(
                 WHAT,
-                "You already have this room. Import again and choose to replace your identity in it."
+                "You already have this board. Import again and choose to replace your identity in it."
                     .into(),
             );
         }
@@ -1237,9 +1237,9 @@ impl Work {
             .filter(|t| t.owner() == Some(owner) && !t.is_leave())
             .find_map(|t| {
             if t.running() {
-                Some("This room is being changed: wait for that to finish first.")
+                Some("This board is being changed: wait for that to finish first.")
             } else if matches!(t.failed, Some((_, true))) {
-                Some("This room has a change that failed: use Try again on it, or dismiss it first.")
+                Some("This board has a change that failed: use Try again on it, or dismiss it first.")
             } else {
                 None
             }
@@ -1858,7 +1858,7 @@ impl Work {
                     Err(e) => {
                         t.fail(
                             format!(
-                                "The room's copy from an earlier version of River can't be moved: {e}"
+                                "The board's copy from an earlier version of FreeTalk can't be moved: {e}"
                             ),
                             false,
                         );
@@ -1993,13 +1993,13 @@ impl Work {
                         }
                         if t.conflicts >= CAS_ATTEMPTS {
                             t.fail(
-                                "River's storage kept changing while the room was being saved.",
+                                "FreeTalk's storage kept changing while the board was being saved.",
                                 true,
                             );
                         }
                     }
                     CasStoreResult::Failed(e) => t.fail(
-                        format!("River's storage on this computer refused: {e}"),
+                        format!("FreeTalk's storage on this computer refused: {e}"),
                         true,
                     ),
                 }
@@ -2061,7 +2061,7 @@ impl Work {
                         }
                     }
                     Err(e) => t.fail(
-                        format!("Freenet gave back a room this app can't read ({e})."),
+                        format!("Freenet gave back a board this app can't read ({e})."),
                         true,
                     ),
                 }
@@ -2252,16 +2252,16 @@ impl Work {
             {
                 ContractError::Put { key, cause } if key.id() == id && t.step == Step::Forward => {
                     format!(
-                        "Freenet didn't take the room's copy from an earlier version of River: {}",
+                        "Freenet didn't take the board's copy from an earlier version of FreeTalk: {}",
                         short(cause)
                     )
                 }
                 ContractError::Get { key, cause } if key.id() == id && t.step == Step::Get => {
-                    format!("Couldn't read the room from Freenet: {}", short(cause))
+                    format!("Couldn't read the board from Freenet: {}", short(cause))
                 }
                 ContractError::Put { key, cause } if key.id() == id && t.step == Step::Put => {
                     format!(
-                        "The room is saved on this computer, but Freenet didn't take it: {}",
+                        "The board is saved on this computer, but Freenet didn't take it: {}",
                         short(cause)
                     )
                 }
@@ -2271,7 +2271,7 @@ impl Work {
                     format!("Freenet didn't take your join: {}", short(cause))
                 }
                 ContractError::MissingContract { key } if key == id && !subscribing(key) => {
-                    "Freenet doesn't have this room.".to_owned()
+                    "Freenet doesn't have this board.".to_owned()
                 }
                 _ => return false,
             },
@@ -2283,16 +2283,19 @@ impl Work {
                 Out::Read(_) | Out::Store(_),
                 ErrorKind::RequestError(RequestError::DelegateError(DelegateError::Missing(key))),
             ) if key == delegate::chat_delegate_key() => {
-                "River's storage went missing from this computer's Freenet, so the room \
-                  wasn't saved. River is setting it up again: try again in a moment."
+                "FreeTalk's storage went missing from this computer's Freenet, so the board \
+                  wasn't saved. FreeTalk is setting it up again: try again in a moment."
                     .to_owned()
             }
             (
                 Out::Read(_) | Out::Store(_),
                 ErrorKind::RequestError(RequestError::DelegateError(d)),
-            ) => format!("River's storage on this computer refused: {d}"),
+            ) => format!("FreeTalk's storage on this computer refused: {d}"),
             (Out::Read(_) | Out::Store(_), ErrorKind::Unhandled { cause }) if alone => {
-                format!("River's storage on this computer refused: {}", short(cause))
+                format!(
+                    "FreeTalk's storage on this computer refused: {}",
+                    short(cause)
+                )
             }
             (
                 _,
@@ -2520,7 +2523,7 @@ impl Work {
 }
 
 /// What a join or import says when no key holds the room.
-const NOT_FOUND: &str = "Freenet couldn't find this room. It may be gone, or Freenet may not reach \
+const NOT_FOUND: &str = "Freenet couldn't find this board. It may be gone, or Freenet may not reach \
      it yet.";
 
 /// A join or an import has read the room (`state`): build what it stores and sends, and go on.
@@ -2543,7 +2546,7 @@ fn take_state(t: &mut Task, state: &ChatRoomStateV1) -> bool {
             };
             let Some(nick) = nick else {
                 t.fail(
-                    "This room's nickname limit is too small for a generated nickname, so the invitation is not used.",
+                    "This board's nickname limit is too small for a generated nickname, so the invitation is not used.",
                     false,
                 );
                 return true;
@@ -2556,7 +2559,7 @@ fn take_state(t: &mut Task, state: &ChatRoomStateV1) -> bool {
                     *plan = Some(Box::new(p));
                     if rejected {
                         t.fail(
-                            "This invitation is for someone who is a member of the room already, so it is not used.",
+                            "This invitation is for someone who is a member of the board already, so it is not used.",
                             false,
                         );
                     } else {
@@ -2633,7 +2636,7 @@ fn settle_probe(t: &mut Task, now: Instant) {
             crate::diag!(
                 "River: a re-keyed room's earlier keys did not all answer; trying again later"
             );
-            t.fail("Not all of the room's earlier keys answered.", true);
+            t.fail("Not all of the board's earlier keys answered.", true);
         }
     }
 }
@@ -2655,9 +2658,9 @@ fn owed_absent(t: &Task) -> Vec<ContractInstanceId> {
 /// What the screen says while rooms are carried over.
 fn carry_line(c: &Carry) -> String {
     match c.rooms_found() {
-        0 => "Looking for your rooms from an earlier version of River".to_owned(),
-        1 => "Carrying 1 room over from an earlier version of River".to_owned(),
-        n => format!("Carrying {n} rooms over from an earlier version of River"),
+        0 => "Looking for your boards from an earlier version of FreeTalk".to_owned(),
+        1 => "Carrying 1 board over from an earlier version of FreeTalk".to_owned(),
+        n => format!("Carrying {n} boards over from an earlier version of FreeTalk"),
     }
 }
 
@@ -2666,24 +2669,26 @@ fn carry_line(c: &Carry) -> String {
 fn carry_failure(c: &Carry) -> String {
     let carried = match c.carried {
         0 => String::new(),
-        1 => "1 room was carried over. ".to_owned(),
-        n => format!("{n} rooms were carried over. "),
+        1 => "1 board was carried over. ".to_owned(),
+        n => format!("{n} boards were carried over. "),
     };
     let stopped = match &c.stopped {
         Some((version, why)) => format!(
-            "River couldn't read its storage from an earlier version ({version}: {why}), so rooms \
+            "FreeTalk couldn't read its storage from an earlier version ({version}: {why}), so boards \
              kept there or in older versions are not shown yet. "
         ),
         None => String::new(),
     };
     let held = match (c.held(), c.held_reasons().next()) {
         (0, _) | (_, None) => String::new(),
-        (1, Some(why)) => format!("1 room from an earlier version can't be read ({why}). "),
-        (n, Some(why)) => format!("{n} rooms from an earlier version can't be read ({why}, ...). "),
+        (1, Some(why)) => format!("1 board from an earlier version can't be read ({why}). "),
+        (n, Some(why)) => {
+            format!("{n} boards from an earlier version can't be read ({why}, ...). ")
+        }
     };
     format!(
-        "{carried}{stopped}{held}What helps: open River in your browser once on this computer's \
-         Freenet (it can carry these rooms over), then Try again here."
+        "{carried}{stopped}{held}What helps: open FreeTalk in your browser once on this computer's \
+         Freenet (it can carry these boards over), then Try again here."
     )
 }
 

@@ -64,9 +64,9 @@ pub enum RoomLinkError {
 impl RoomLinkError {
     pub fn message(&self) -> String {
         match self {
-            Self::Empty => "This room link has no room key in it.".to_string(),
+            Self::Empty => "This board link has no board key in it.".to_string(),
             Self::NotBase58 => {
-                "This room link is not valid: the room key contains characters a key never has."
+                "This board link is not valid: the board key contains characters a key never has."
                     .to_string()
             }
             Self::BadHandle => {
@@ -74,7 +74,7 @@ impl RoomLinkError {
                     .to_string()
             }
             Self::HandleMalformed => {
-                "This short link cannot be opened: what it points to is not a room key."
+                "This short link cannot be opened: what it points to is not a board key."
                     .to_string()
             }
             Self::HandleMismatch => {
@@ -82,13 +82,13 @@ impl RoomLinkError {
                     .to_string()
             }
             Self::OfficialMismatch => {
-                "This short link cannot be trusted: it does not lead to the Official room, so it was not opened."
+                "This short link cannot be trusted: it does not lead to the Official board, so it was not opened."
                     .to_string()
             }
             Self::BadLength(n) => format!(
-                "This room link is not valid: a room key decodes to {OWNER_KEY_BYTES} bytes, this one to {n}."
+                "This board link is not valid: a board key decodes to {OWNER_KEY_BYTES} bytes, this one to {n}."
             ),
-            Self::NotAKey => "This room link is not valid: it is not a room key.".to_string(),
+            Self::NotAKey => "This board link is not valid: it is not a board key.".to_string(),
         }
     }
 }
@@ -392,7 +392,7 @@ pub fn waiting_hint(connected: bool, answer_held: bool) -> Option<&'static str> 
     if !connected {
         Some("Connecting to Freenet\u{2026}")
     } else if answer_held {
-        Some("Loading your rooms\u{2026}")
+        Some("Loading your boards\u{2026}")
     } else {
         None
     }
@@ -1327,7 +1327,7 @@ mod tests {
             .contains("does not match"));
         assert!(RoomLinkError::OfficialMismatch
             .message()
-            .contains("Official room"));
+            .contains("Official board"));
         assert!(RoomLinkError::HandleMalformed
             .message()
             .contains("cannot be opened"));
@@ -1543,7 +1543,10 @@ mod tests {
             waiting_hint(false, true),
             Some("Connecting to Freenet\u{2026}")
         );
-        assert_eq!(waiting_hint(true, true), Some("Loading your rooms\u{2026}"));
+        assert_eq!(
+            waiting_hint(true, true),
+            Some("Loading your boards\u{2026}")
+        );
         assert_eq!(waiting_hint(true, false), None);
     }
 

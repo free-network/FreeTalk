@@ -814,7 +814,7 @@ fn an_answer_the_room_does_not_show_stays_unconfirmed_and_is_never_sent_again() 
     assert!(
         view.notices[0]
             .text
-            .starts_with("Your message: Freenet took it, but the room here doesn't show it.")
+            .starts_with("Your message: Freenet took it, but the board here doesn't show it.")
             && view.notices[0].text.contains("removed or banned"),
         "{:?}",
         view.notices
@@ -1442,7 +1442,7 @@ fn the_cap_and_missing_key_reasons_are_said_in_full() {
             .unwrap()
             .failed,
         Some(format!(
-            "Freenet took it, but the room here doesn't show it. {KEY_NOT_HERE}"
+            "Freenet took it, but the board here doesn't show it. {KEY_NOT_HERE}"
         ))
     );
 }
@@ -2826,7 +2826,7 @@ fn values_the_room_would_refuse_are_refused_before_anything_is_signed() {
                 name: Some("   ".into()),
                 ..Default::default()
             },
-            "Give the room a name.",
+            "Give the board a name.",
         ),
         (
             ConfigEdit {
@@ -2840,14 +2840,14 @@ fn values_the_room_would_refuse_are_refused_before_anything_is_signed() {
                 name: Some(long),
                 ..Default::default()
             },
-            "Max Room Name Size",
+            "Max Board Name Size",
         ),
         (
             ConfigEdit {
                 description: Some("d".repeat(held.limits.max_room_description + 1)),
                 ..Default::default()
             },
-            "Max Room Description Size",
+            "Max Board Description Size",
         ),
         (
             ConfigEdit {
@@ -3474,8 +3474,8 @@ fn lowering_a_limit_below_what_the_room_uses_is_said_in_plain_words() {
     );
     assert_eq!(w.len(), 3);
     assert!(w[0].contains("Lowering Members to 3 removes 4 members, starting with the longest invite chains. This cannot be undone."));
-    assert!(w[1].contains("3 of the room's 4 bans"));
-    assert!(w[2].contains("oldest 40 of the room's 90 messages"));
+    assert!(w[1].contains("3 of the board's 4 bans"));
+    assert!(w[2].contains("oldest 40 of the board's 90 messages"));
     // At or above what is used: nothing to warn about.
     assert!(
         lowering_warnings(

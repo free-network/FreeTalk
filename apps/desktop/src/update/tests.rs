@@ -174,7 +174,7 @@ impl Release {
             released_at: self.released_at,
             expires_at: self.expires_at,
             min_supported: "0.1.0".into(),
-            notes: format!("River {}", self.version),
+            notes: format!("FreeTalk {}", self.version),
             artifacts,
         }
     }
@@ -645,7 +645,7 @@ fn two_applies_cannot_run_at_once() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("apply.lock");
     let first = Lock::take(&path).unwrap();
-    assert!(Lock::take(&path).unwrap_err().contains("another River"));
+    assert!(Lock::take(&path).unwrap_err().contains("another FreeTalk"));
     drop(first);
     assert!(Lock::take(&path).is_ok());
 }
@@ -1093,7 +1093,7 @@ fn the_apply_lock_is_held_until_the_launch_is_over() {
     let u = rig.updater("0.1.0", &server.url("/manifest.json"), 1);
     let applied = stage_and_apply(&u);
     let other = rig.updater("0.1.0", &server.url("/manifest.json"), 1);
-    assert!(other.apply().unwrap_err().contains("another River"));
+    assert!(other.apply().unwrap_err().contains("another FreeTalk"));
     drop(applied);
     assert!(Lock::take(&rig.data.path().join("update/apply.lock")).is_ok());
 }
@@ -1333,7 +1333,7 @@ fn download_waits_for_an_apply_in_progress() {
     assert!(
         u.download(&mut |_, _| {})
             .unwrap_err()
-            .contains("another River")
+            .contains("another FreeTalk")
     );
     drop(held);
     u.download(&mut |_, _| {}).unwrap();

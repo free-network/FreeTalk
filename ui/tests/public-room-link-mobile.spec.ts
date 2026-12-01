@@ -55,7 +55,7 @@ test("on a phone the header x leaves, the members button shows the members, the 
   await expect(page.getByTestId("viewed-room-name")).toBeVisible();
 
   // The rooms panel shows the viewed room's row, and tapping it returns.
-  await page.getByRole("button", { name: "Open room list" }).first().click();
+  await page.getByRole("button", { name: "Open board list" }).first().click();
   await expect(page.getByTestId("viewed-room-rail-row")).toBeVisible();
   await page.getByTestId("viewed-room-rail-name").click();
   await expect(page.getByTestId("viewed-room-name")).toBeVisible();

@@ -70,7 +70,7 @@ impl Chat {
         let Some(room) = self.rooms.iter().find(|r| r.key == room_key) else {
             self.reply_notices.insert(
                 NO_ROOM.to_owned(),
-                "A reply typed into a notification was not sent, and could not be kept: that room is no longer here."
+                "A reply typed into a notification was not sent, and could not be kept: that board is no longer here."
                     .to_owned(),
             );
             return Err(ReplyRefusal::NoRoom);
@@ -100,9 +100,9 @@ impl Chat {
         let kept = self.keep_in_draft(room_key, &text);
         let tail = if kept && self.selected == room_key {
             // The open room's composer is live; the stored draft is read when it is next opened.
-            "It is saved, and will be in the draft when you leave this room and come back."
+            "It is saved, and will be in the draft when you leave this board and come back."
         } else if kept {
-            "It is kept in that room's draft."
+            "It is kept in that board's draft."
         } else {
             "It could not be kept: the draft is full."
         };

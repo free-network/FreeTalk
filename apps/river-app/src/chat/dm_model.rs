@@ -133,7 +133,7 @@ impl Placeholder {
     /// The words shown in the row.
     pub fn text(self) -> &'static str {
         match self {
-            Placeholder::NoKey => "unable to decrypt: no signing key for this room on this device",
+            Placeholder::NoKey => "unable to decrypt: no signing key for this board on this device",
             Placeholder::CannotDecrypt => "unable to decrypt: this message could not be opened",
             Placeholder::CannotDecode => "unable to read: this message is not in a known format",
             Placeholder::CiphertextOnly => "sent - ciphertext only",

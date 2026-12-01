@@ -491,7 +491,7 @@ fn the_status_names_its_state_for_a_screen_reader() {
         (
             "127.0.0.1:7509",
             chat::Source::Example,
-            "Node status: Example rooms, not connected to Freenet",
+            "Node status: Example boards, not connected to Freenet",
         ),
     ] {
         set_node(&mut rt, address, source);
@@ -631,7 +631,10 @@ fn an_unreachable_node_can_be_swapped_for_another() {
         s.chat.node.choice = NodeChoice::saved(NodeAddress::parse("localhost:40302").unwrap());
     });
     rt.frame(0.3);
-    assert!(shows(&rt, "Nothing is answering River at localhost:40302"));
+    assert!(shows(
+        &rt,
+        "Nothing is answering FreeTalk at localhost:40302"
+    ));
     press(&mut rt, "use-node");
     assert!(rt.find("node-input").is_some());
 }

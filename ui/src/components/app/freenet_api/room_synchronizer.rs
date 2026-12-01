@@ -1068,7 +1068,7 @@ impl RoomSynchronizer {
                                         owner_vk,
                                         RoomSyncStatus::Error(
                                             ErrorReport::from_client_error_during(
-                                                "Couldn't fetch this room",
+                                                "Couldn't fetch this board",
                                                 &e,
                                             ),
                                         ),
@@ -1135,7 +1135,7 @@ impl RoomSynchronizer {
                                         owner_vk,
                                         RoomSyncStatus::Error(
                                             ErrorReport::from_client_error_during(
-                                                "Couldn't fetch this room",
+                                                "Couldn't fetch this board",
                                                 &e,
                                             ),
                                         ),
@@ -1161,7 +1161,7 @@ impl RoomSynchronizer {
                                 &owner_vk,
                                 RoomSyncStatus::Error(ErrorReport::new(
                                     super::error_report::LABEL_INVALID_OPERATION,
-                                    "Couldn't publish this room: its state could not be normalized",
+                                    "Couldn't publish this board: its state could not be normalized",
                                     e,
                                 )),
                             );
@@ -1201,7 +1201,7 @@ impl RoomSynchronizer {
                                 sync_info.update_sync_status(
                                     owner_vk,
                                     RoomSyncStatus::Error(ErrorReport::from_client_error_during(
-                                        "Couldn't publish this room",
+                                        "Couldn't publish this board",
                                         &e,
                                     )),
                                 );
@@ -1305,7 +1305,7 @@ impl RoomSynchronizer {
                                 &room_vk,
                                 RoomSyncStatus::Error(ErrorReport::new(
                                     super::error_report::LABEL_INVALID_OPERATION,
-                                    "Couldn't sync this room: its state could not be normalized",
+                                    "Couldn't sync this board: its state could not be normalized",
                                     e,
                                 )),
                             );

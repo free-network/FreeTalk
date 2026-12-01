@@ -818,7 +818,7 @@ export async function withFingers(page: Page, body: (fingers: Fingers) => Promis
 // Leave a room opened from a link without joining it: the x on the room's rail
 // row on a wide screen, the x in the room's header on a narrow one. Whichever
 // of them is on screen, and it must say what it does.
-export const CLOSE_VIEWER_LABEL = "Close this room (you haven't joined)";
+export const CLOSE_VIEWER_LABEL = "Close this board (you haven't joined)";
 
 export async function closeViewer(page: Page) {
   const close = page.locator('[data-testid^="viewed-room-close"]:visible').first();

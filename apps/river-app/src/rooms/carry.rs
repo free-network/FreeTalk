@@ -787,7 +787,7 @@ impl Carry {
             Phase::Rooms(mut rooms) => {
                 let Some(value) = value else {
                     // Listed, with no value: a read fault (River never deletes a stored key).
-                    return self.stop("a room key it lists answered no value".into());
+                    return self.stop("a board key it lists answered no value".into());
                 };
                 self.decide(key, value);
                 rooms.pop_front();
@@ -842,7 +842,7 @@ impl Carry {
                 }
             }
             Ok(StoredRoomSlot::Present(_)) => {
-                return self.hold(key, format!("{version}: a slot names another room"));
+                return self.hold(key, format!("{version}: a slot names another board"));
             }
             Ok(StoredRoomSlot::Tombstone) => Item::Tombstone,
             Err(e) => return self.hold(key, format!("{version}: {e}")),
@@ -1049,7 +1049,7 @@ fn tombstone_bytes() -> Vec<u8> {
 fn carried_slot(room: StoredRoom, raw: &[u8]) -> Result<Vec<u8>, String> {
     let bytes = encode_new_room(&new_room(room))?;
     let Ok(Value::Map(mut outer)) = ciborium::de::from_reader::<Value, _>(bytes.as_slice()) else {
-        return Err("a carried room does not re-encode".into());
+        return Err("a carried board does not re-encode".into());
     };
     let extra = kept_fields(raw);
     if let Some((_, Value::Map(fields))) = outer.first_mut() {

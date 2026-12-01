@@ -236,12 +236,12 @@ fn a_send_the_session_cannot_take_is_answered_with_why_and_leaves_nothing() {
             &mut rooms,
             send_invite(&carrier, &peer, "no-such-room", None, 2)
         ),
-        vec![(2, Err("That room is no longer here.".to_owned()))]
+        vec![(2, Err("That board is no longer here.".to_owned()))]
     );
     // The room it is sent in is gone.
     assert_eq!(
         take(&mut rooms, send_invite("gone", &peer, &target, None, 3)),
-        vec![(3, Err("This room is no longer here.".to_owned()))]
+        vec![(3, Err("This board is no longer here.".to_owned()))]
     );
     // The same room; a note that hides text.
     assert!(matches!(
@@ -275,7 +275,7 @@ fn accepting_reads_the_invitation_and_starts_the_join_once() {
     let work = rooms.outbox.work.views();
     assert_eq!(work.len(), 1);
     assert_eq!(work[0].room.as_deref(), Some(invited.as_str()));
-    assert_eq!(work[0].what, "Joining a room");
+    assert_eq!(work[0].what, "Joining a board");
     assert!(matches!(
         work[0].state,
         crate::rooms::work::WorkState::Working
@@ -284,7 +284,7 @@ fn accepting_reads_the_invitation_and_starts_the_join_once() {
     // A second Accept while the first is under way is refused, and starts nothing.
     assert_eq!(
         take(&mut rooms, accept(&carrier, &peer, token, 2)),
-        vec![(2, Err("You're already joining this room.".to_owned()))]
+        vec![(2, Err("You're already joining this board.".to_owned()))]
     );
     assert_eq!(rooms.outbox.work.views().len(), 1);
 }
@@ -310,7 +310,7 @@ fn accepting_a_room_you_are_in_or_with_river_moved_on_or_a_forgery_starts_nothin
     // The room gone.
     assert_eq!(
         take(&mut rooms, accept("gone", &peer, token, 3)),
-        vec![(3, Err("This room is no longer here.".to_owned()))]
+        vec![(3, Err("This board is no longer here.".to_owned()))]
     );
     assert!(rooms.outbox.work.views().is_empty());
 
@@ -381,7 +381,7 @@ fn accepting_an_invitation_for_a_key_the_room_holds_fails_for_good_and_wipes_it(
         answer_get(&mut rooms, &invited.stored.owner_vk, &state);
         let views = rooms.outbox.work.views();
         let refused = views.iter().any(|v| {
-            matches!(&v.state, crate::rooms::work::WorkState::Failed { retry: false, why } if why.contains("member of the room already"))
+            matches!(&v.state, crate::rooms::work::WorkState::Failed { retry: false, why } if why.contains("member of the board already"))
         });
         assert_eq!(refused, failed, "{views:?}");
         if holds {

@@ -14,7 +14,7 @@ test("a private room without its secret offers no composer and says why", { tag:
 
   await callRiverTest(page, "makeRoomPrivateWithoutSecret");
   await expect(
-    page.getByTestId("room-list").getByRole("button", { name: "Your Private Room" }).getByLabel("Private room"),
+    page.getByTestId("room-list").getByRole("button", { name: "Your Private Room" }).getByLabel("Private board"),
     "premise: the room should now be private",
   ).toBeVisible();
 

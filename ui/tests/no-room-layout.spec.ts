@@ -11,7 +11,7 @@ test.skip(true, "FreeTalk's layout has no no-room chat screen");
 // the next room but takes no space, so the phone's hamburger bar starts at the
 // panel's top and the no-room content fills the rest.
 
-const WELCOME = "Welcome to River";
+const WELCOME = "Welcome to FreeTalk";
 // Fractional layout only; the defect is a band of hundreds of px.
 const EDGE_PX = 1;
 

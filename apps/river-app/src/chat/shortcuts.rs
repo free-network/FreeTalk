@@ -51,8 +51,13 @@ pub const COMPOSER: &str = "Writing a message";
 
 /// Every shortcut, in the order the page lists them.
 pub const SHORTCUTS: &[Shortcut] = &[
-    s(GENERAL, "Mod+K", "Jump to a room or member", &['k']),
-    s(GENERAL, "Mod+F", "Search the messages in this room", &['f']),
+    s(GENERAL, "Mod+K", "Jump to a board or member", &['k']),
+    s(
+        GENERAL,
+        "Mod+F",
+        "Search the messages on this board",
+        &['f'],
+    ),
     s(GENERAL, "Mod+,", "Open the settings", &[',']),
     s(GENERAL, "Mod+/", "Show this list of shortcuts", &['/']),
     s(
@@ -65,7 +70,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     s(
         GENERAL,
         "Mod+Q",
-        "Quit River (when it keeps running in the background)",
+        "Quit FreeTalk (when it keeps running in the background)",
         &['q'],
     ),
     s(

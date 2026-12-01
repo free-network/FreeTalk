@@ -94,11 +94,11 @@ pub fn summary(note: Option<&str>) -> String {
 /// and finds out when the invitee joins.
 pub fn can_invite_to(carrier: &LiveRoom, target: &LiveRoom) -> Result<(), String> {
     if carrier.stored.owner_vk == target.stored.owner_vk {
-        return Err("Pick a different room: the person is in this one already.".to_owned());
+        return Err("Pick a different board: the person is in this one already.".to_owned());
     }
     participation(target).map_err(|b| b.reason().to_owned())?;
     let Some(sk) = &target.stored.self_sk else {
-        return Err("This computer doesn't hold your key for that room.".to_owned());
+        return Err("This computer doesn't hold your key for that board.".to_owned());
     };
     let me = sk.verifying_key();
     let listed = me == target.stored.owner_vk
@@ -111,7 +111,7 @@ pub fn can_invite_to(carrier: &LiveRoom, target: &LiveRoom) -> Result<(), String
             .any(|m| m.member.member_vk == me);
     if !listed {
         return Err(
-            "You are not listed as a member of that room right now, so an invitation from you \
+            "You are not listed as a member of that board right now, so an invitation from you \
              would not be accepted. Send a message there first."
                 .to_owned(),
         );
@@ -196,7 +196,7 @@ pub fn open(room: &LiveRoom, peer: MemberId, token: &PurgeToken) -> Result<Invit
     const DAMAGED: &str = "This invitation is damaged and can't be used.";
     let Some(sk) = &room.stored.self_sk else {
         return Err(
-            "This computer doesn't hold your key for this room, so it can't open the \
+            "This computer doesn't hold your key for this board, so it can't open the \
                     invitation."
                 .to_owned(),
         );
@@ -253,7 +253,7 @@ pub fn open(room: &LiveRoom, peer: MemberId, token: &PurgeToken) -> Result<Invit
     if invitation.room != room_owner_vk {
         wipe_invitation(invitation);
         return Err(
-            "This invitation is damaged: it is for a different room than the message says."
+            "This invitation is damaged: it is for a different board than the message says."
                 .to_owned(),
         );
     }

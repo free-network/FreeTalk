@@ -320,7 +320,7 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
                                 let room_label = target_room_data
                                     .map(|rd| rd.display_name_for_text())
                                     .unwrap_or_else(|| {
-                                        format!("Room {}", short_vk_prefix(&payload.room_owner_vk))
+                                        format!("Board {}", short_vk_prefix(&payload.room_owner_vk))
                                     });
                                 let personal = payload.personal_message.clone();
                                 (
@@ -356,7 +356,7 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
                             // Same placeholder shape (and the same
                             // markdown-skipping `Placeholder` kind) as the
                             // decrypt-failure branch above.
-                            "unable to decrypt: no signing key for this room on this device"
+                            "unable to decrypt: no signing key for this board on this device"
                                 .to_string(),
                             BodyKind::Placeholder,
                         ),
@@ -509,7 +509,7 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
         .set(view_value.as_ref().map_or(0, |v| v.latest_inbound_ts));
     let Some(view_data) = view_value.as_ref() else {
         return rsx! {
-            div { "data-testid": "dm-thread-unavailable", "Room state not available" }
+            div { "data-testid": "dm-thread-unavailable", "Board state not available" }
         };
     };
     // A thread opened empty has no opening to place: its first DM is an
@@ -601,7 +601,7 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
         let Some(self_sk) = room_data.signing_key().cloned() else {
             error!("DM send: no local signing key for this room");
             send_error.set(Some(
-                "This device doesn't hold your key for this room, so you can't send DMs here."
+                "This device doesn't hold your key for this board, so you can't send DMs here."
                     .into(),
             ));
             return;
@@ -611,7 +611,7 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
             Some(vk) => vk,
             None => {
                 send_error.set(Some(
-                    "Recipient is not currently a member of the room.".into(),
+                    "Recipient is not currently a member of the board.".into(),
                 ));
                 return;
             }
@@ -659,8 +659,8 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
                 .any(|m| m.member.id() == self_id);
         if !self_in_members && rejoin_members.is_none() {
             send_error.set(Some(
-                "You're not currently in this room's member list and no \
-                 rejoin credentials are stored locally. Reload the room or \
+                "You're not currently on this board's member list and no \
+                 rejoin credentials are stored locally. Reload the board or \
                  re-accept your invitation before sending a DM."
                     .into(),
             ));
@@ -767,7 +767,7 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
                         draft.set(String::new());
                     }
                     ApplyOutcome::RoomGone => {
-                        send_error.set(Some("This room is no longer loaded.".into()));
+                        send_error.set(Some("This board is no longer loaded.".into()));
                     }
                     ApplyOutcome::DeltaFailed => {
                         // No "please try again" — `apply_delta` failures
@@ -787,9 +787,9 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
                         // empty). Don't clear the composer — the user
                         // can adjust and retry.
                         send_error.set(Some(
-                            "This message couldn't be added to the room \
+                            "This message couldn't be added to the board \
                              (your member entry may be missing). Try \
-                             posting a message in the room first, then \
+                             posting a message on the board first, then \
                              retry the DM."
                                 .into(),
                         ));
@@ -828,7 +828,7 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
             let Some(self_sk) = room_data.signing_key().cloned() else {
                 error!("DM purge: no local signing key for this room");
                 send_error.set(Some(
-                    "This device doesn't hold your key for this room, so their messages \
+                    "This device doesn't hold your key for this board, so their messages \
                      can't be deleted from here."
                         .into(),
                 ));
@@ -977,7 +977,7 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
                                 p {
                                     "data-testid": "dm-thread-identity-unavailable",
                                     class: "text-sm text-text-muted italic",
-                                    "This device doesn't hold your key for this room, so this conversation can't be shown here."
+                                    "This device doesn't hold your key for this board, so this conversation can't be shown here."
                                 }
                             } else if view_data.messages.is_empty() {
                                 p { class: "text-sm text-text-muted italic",
@@ -1077,7 +1077,7 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
                     }
                     if !peer_still_member {
                         div { class: "text-xs text-warning-text",
-                            "This member is not currently in the room — outbound DMs will be rejected by the contract."
+                            "This member is not currently on the board — outbound DMs will be rejected by the contract."
                         }
                     }
                     // Up front, not on Send. Composing a DM signs and seals with
@@ -1090,7 +1090,7 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
                         div {
                             "data-testid": "dm-thread-no-key-notice",
                             class: "text-xs text-warning-text",
-                            "This device doesn't hold your key for this room, so you can't send DMs here."
+                            "This device doesn't hold your key for this board, so you can't send DMs here."
                         }
                     }
                     // One box like the room's composer: the draft and an icon
@@ -1210,7 +1210,7 @@ fn DmThreadModalBody(room: VerifyingKey, peer: MemberId) -> Element {
                             // match `/share an invite/i` and `/^send invite$/i`,
                             // and this is neither.
                             "aria-label": "Share invite with {peer_label}",
-                            title: "Send them an invitation to one of your other rooms",
+                            title: "Send them an invitation to one of your other boards",
                             onclick: move |_| {
                                 // Writes INVITE_VIA_DM_PICKER behind `defer()`
                                 // itself, which is what the signal-safety rule
@@ -1738,7 +1738,7 @@ fn DmInviteCard(card: InviteCardData) -> Element {
 
     let accept_label = match card_state {
         InviteCardState::AlreadyMember => "Already a member",
-        InviteCardState::Banned => "You're banned from this room",
+        InviteCardState::Banned => "You're banned from this board",
         InviteCardState::Joinable => "Accept invitation",
     };
     let button_class = match card_state {
@@ -1861,7 +1861,7 @@ fn decode_invitation_from_payload(
     let invitation: Invitation = ciborium::de::from_reader(bytes)
         .map_err(|e| format!("invitation payload not valid CBOR: {}", e))?;
     if &invitation.room != expected_room {
-        return Err("invitation's room key doesn't match the card's room key".into());
+        return Err("invitation's board key doesn't match the card's board key".into());
     }
     Ok(invitation)
 }

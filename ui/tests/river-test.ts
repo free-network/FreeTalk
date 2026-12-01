@@ -156,8 +156,8 @@ type ReportLabel =
   | "Invalid operation"
   | "Unexpected message"
   | "Refreshing"
-  | "Room not found"
-  | "Room is full";
+  | "Board not found"
+  | "Board is full";
 
 // One hook per round trip.
 export async function callRiverTest<K extends keyof RiverTestHooks>(

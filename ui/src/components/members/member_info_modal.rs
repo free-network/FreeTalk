@@ -113,7 +113,7 @@ pub fn MemberInfoModal() -> Element {
     let room_state = match current_room_data.as_ref() {
         Some(state) => state,
         None => {
-            return rsx! { div { "Room state not available" } };
+            return rsx! { div { "Board state not available" } };
         }
     };
 
@@ -186,7 +186,7 @@ pub fn MemberInfoModal() -> Element {
             return rsx! {
                 div {
                     class: "p-4 bg-error-bg border-l-[3px] border-danger rounded-lg text-text",
-                    "Member not found in room members list"
+                    "Member not found in board members list"
                 }
             };
         }
@@ -264,7 +264,7 @@ pub fn MemberInfoModal() -> Element {
 
         // Get the inviter's nickname and ID
         let (invited_by, inviter_id) = match (member, is_owner) {
-            (_, true) => ("N/A (Room Owner)".to_string(), None),
+            (_, true) => ("N/A (Board Owner)".to_string(), None),
             (Some(m), false) => {
                 let inviter_id = m.member.invited_by;
                 let nickname = member_info_v1
@@ -555,7 +555,7 @@ pub fn MemberInfoModal() -> Element {
                                     "data-testid": "member-info-owner-tag",
                                     class: "{TAG_CHIP_CLASS} text-text",
                                     {chip_icon(CROWN_ICON_PATH)}
-                                    "Room Owner"
+                                    "Board Owner"
                                 }
                             }
                             if member_id == self_member_id {
@@ -771,14 +771,14 @@ pub fn MemberInfoModal() -> Element {
                                             ),
                                             disabled: !share_button_enabled,
                                             "aria-label": if share_button_enabled {
-                                                "Share an invite to one of your other rooms via direct message"
+                                                "Share an invite to one of your other boards via direct message"
                                             } else {
-                                                "Share invite is disabled — you are not a member of any other rooms"
+                                                "Share invite is disabled — you are not a member of any other boards"
                                             },
                                             title: if share_button_enabled {
-                                                "Generate an invite to one of your other rooms and drop it in a DM here"
+                                                "Generate an invite to one of your other boards and drop it in a DM here"
                                             } else {
-                                                "You aren't a member of any other rooms yet"
+                                                "You aren't a member of any other boards yet"
                                             },
                                             onclick: move |_| {
                                                 if share_button_enabled {

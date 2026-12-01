@@ -82,9 +82,9 @@ pub const EXPORT_INTRO: &str = "Copy this token and import it in another River c
 /// The web UI's import explanation.
 pub const IMPORT_INTRO: &str = "Paste a River identity token exported from another client.";
 /// The web UI's first replace warning.
-pub const REPLACE_WARNING: &str = "This room already has an identity. Importing will REPLACE it \u{2014} you'll lose access to your current identity for this room unless you've exported it first.";
+pub const REPLACE_WARNING: &str = "This board already has an identity. Importing will REPLACE it \u{2014} you'll lose access to your current identity for this board unless you've exported it first.";
 /// The web UI's second replace warning.
-pub const REPLACE_SESSIONS_WARNING: &str = "Close any other tabs or devices open to this room first. A session still using the old identity can write it back and undo the switch.";
+pub const REPLACE_SESSIONS_WARNING: &str = "Close any other tabs or devices open to this board first. A session still using the old identity can write it back and undo the switch.";
 
 /// How a room is named where several rooms are listed side by side and one is picked (the
 /// Export rows in Settings and the Export dialog's heading). An empty name reads "Unnamed
@@ -101,7 +101,7 @@ pub fn room_label(rooms: &[super::Room], key: &str) -> String {
         .filter(|r| r.key != key)
         .any(|r| clean(&r.name) == name);
     let shown = if name.is_empty() {
-        "Unnamed room".to_owned()
+        "Unnamed board".to_owned()
     } else {
         name
     };
@@ -249,7 +249,7 @@ pub(super) fn export_dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
     .width(520.0)
     .child(
         label(
-            format!("Room: {}", room_label(chat.rooms(), &dialog.room)),
+            format!("Board: {}", room_label(chat.rooms(), &dialog.room)),
             st::ROOM_STRONG,
             p.text,
         )
@@ -354,7 +354,8 @@ pub(super) fn import_dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
         TextArea::new(&chat.form.token)
             .label("Identity token".to_owned())
             .placeholder(
-                "-----BEGIN FREETALK IDENTITY-----\n...\n-----END FREETALK IDENTITY-----".to_owned(),
+                "-----BEGIN FREETALK IDENTITY-----\n...\n-----END FREETALK IDENTITY-----"
+                    .to_owned(),
             )
             .width(None)
             .rows(6)
@@ -378,7 +379,7 @@ pub(super) fn import_dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
         if let Some(name) = &confirm.room_name {
             body = body.child(
                 label(
-                    format!("Room: {}", name.chars().take(80).collect::<String>()),
+                    format!("Board: {}", name.chars().take(80).collect::<String>()),
                     st::SMALL_STRONG,
                     p.text_secondary,
                 )

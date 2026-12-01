@@ -219,12 +219,12 @@ fn the_web_uis_labels_and_help() {
     assert_eq!(
         got,
         [
-            ("All messages", "Notify for every message in this room."),
+            ("All messages", "Notify for every message on this board."),
             (
                 "Mentions & replies only",
                 "Notify only when someone @mentions you or replies to your message."
             ),
-            ("Muted", "Never notify for this room."),
+            ("Muted", "Never notify for this board."),
         ]
     );
     assert_eq!(

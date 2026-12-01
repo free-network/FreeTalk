@@ -85,8 +85,8 @@ fn header(chat: &Chat, room: &Room, narrow: bool, p: &Palette, k: &Kit) -> El {
     let title = title
         .key("room-title")
         .role("button")
-        .label(format!("Room details: {}", room.name))
-        .help("Room details")
+        .label(format!("Board details: {}", room.name))
+        .help("Board details")
         .focusable(true)
         .cursor(rune::Cursor::Pointer)
         .on_press(|s: &mut RiverApp| s.chat.open_details());
@@ -1397,7 +1397,7 @@ fn mode_bar(chat: &Chat, room: &Room, p: &Palette) -> Option<El> {
         Mode::Delete(_) => Some(
             bar(
                 "deleting",
-                "Delete this message for everyone in the room?".to_owned(),
+                "Delete this message for everyone on the board?".to_owned(),
             )
             .child(text_button(
                 "confirm-delete".to_owned(),

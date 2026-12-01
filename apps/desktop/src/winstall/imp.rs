@@ -109,8 +109,8 @@ fn explain(e: &std::io::Error) -> String {
         // A running exe also answers 5 when it is replaced or deleted in place, so name that
         // first; only then the read-only folder and scanner causes.
         (Some(5), _) | (_, std::io::ErrorKind::PermissionDenied) => {
-            "access was denied. River may still be running (quit it from its tray icon), or \
-             the folder may be read-only, or antivirus software may be blocking River."
+            "access was denied. FreeTalk may still be running (quit it from its tray icon), or \
+             the folder may be read-only, or antivirus software may be blocking FreeTalk."
                 .to_owned()
         }
         (_, std::io::ErrorKind::NotFound) => {
@@ -294,7 +294,7 @@ fn create_shortcut(lnk: &Path, target: &Path) -> Result<(), String> {
                 link.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
             }
             link.SetIconLocation(&HSTRING::from(target.as_os_str()), 0)?;
-            link.SetDescription(&HSTRING::from("River"))?;
+            link.SetDescription(&HSTRING::from("FreeTalk"))?;
             let file: IPersistFile = link.cast()?;
             file.Save(&HSTRING::from(lnk.as_os_str()), true)
         })();
@@ -336,8 +336,13 @@ fn copy_exe(layout: &Layout, src: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("couldn't create {}: {e}", dir.display()))?;
     let partial = dir.join(format!(".river-install-{}.exe", std::process::id()));
     let result = (|| {
-        retry_in_use(|| std::fs::copy(src, &partial))
-            .map_err(|e| format!("couldn't copy River to {}: {}", dir.display(), explain(&e)))?;
+        retry_in_use(|| std::fs::copy(src, &partial)).map_err(|e| {
+            format!(
+                "couldn't copy FreeTalk to {}: {}",
+                dir.display(),
+                explain(&e)
+            )
+        })?;
         strip_mark_of_the_web(&partial);
         let aside = layout.exe.exists().then(|| aside_name(&layout.exe));
         if let Some(aside) = &aside {
@@ -350,7 +355,7 @@ fn copy_exe(layout: &Layout, src: &Path) -> Result<(), String> {
                 let _ = std::fs::rename(aside, &layout.exe);
             }
             return Err(format!(
-                "couldn't put River in {}: {}",
+                "couldn't put FreeTalk in {}: {}",
                 layout.exe.display(),
                 explain(&e)
             ));
@@ -501,16 +506,16 @@ fn require_signed(
     match signature {
         Ok(Some(s)) if s.organization == PUBLISHER && s.common_name == PUBLISHER => Ok(s),
         Ok(Some(s)) => Err(format!(
-            "This copy of River is signed by {s}, not by {PUBLISHER}, so it can't be \
+            "This copy of FreeTalk is signed by {s}, not by {PUBLISHER}, so it can't be \
              installed. Download it again from github.com/freenet/river/releases."
         )),
         Ok(None) => Err(
-            "This copy of River is not signed by its developer, so it can't be \
+            "This copy of FreeTalk is not signed by its developer, so it can't be \
              installed. Download it again from github.com/freenet/river/releases."
                 .into(),
         ),
         Err(e) => Err(format!(
-            "River could not check that this copy is signed by its developer ({e}), so it \
+            "FreeTalk could not check that this copy is signed by its developer ({e}), so it \
              can't be installed. If this computer is offline, connect it to the internet once \
              so Windows can fetch the signing certificate, then try again."
         )),
@@ -577,7 +582,7 @@ impl SelfInstallHost for Host {
         let args: Vec<OsString> = std::env::args_os().skip(1).collect();
         start_detached(&self.layout.exe, &forwarded_args(&args)).map_err(|e| {
             format!(
-                "River was installed in {}, but starting it failed: {e}. Start it from the \
+                "FreeTalk was installed in {}, but starting it failed: {e}. Start it from the \
                  Start menu.",
                 self.layout.dir().display()
             )
@@ -602,7 +607,7 @@ impl SelfInstallHost for Host {
         cmd.env(NO_OFFER_ENV, "1");
         crate::cpu_render::keep_sentinel_out(&mut cmd);
         if let Err(e) = cmd.spawn() {
-            crate::tell_user(&format!("River could not start: {e}"));
+            crate::tell_user(&format!("FreeTalk could not start: {e}"));
         }
     }
 }
@@ -670,7 +675,7 @@ pub fn maybe_offer() -> bool {
 // ---- uninstall -----------------------------------------------------------------------------
 
 fn message_box(text: &str, flags: u32) -> i32 {
-    let (text, title) = (wide(text), wide("River"));
+    let (text, title) = (wide(text), wide("FreeTalk"));
     // SAFETY: both strings are NUL-terminated and outlive the call; no owner window.
     unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), flags) }
 }
@@ -747,17 +752,17 @@ fn removed_words(config_dir: Option<&Path>, left: &[String]) -> String {
     let data = config_dir
         .map(|d| {
             format!(
-                " Your rooms and settings are still in {}; delete that folder to remove them \
+                " Your boards and settings are still in {}; delete that folder to remove them \
                  too.",
                 d.display()
             )
         })
         .unwrap_or_default();
     if left.is_empty() {
-        format!("River was removed.{data}")
+        format!("FreeTalk was removed.{data}")
     } else {
         format!(
-            "River's program was removed, but not everything: {}.{data}",
+            "FreeTalk's program was removed, but not everything: {}.{data}",
             left.join("; ")
         )
     }
@@ -783,13 +788,13 @@ pub fn uninstall_command() -> Option<i32> {
 
 fn uninstall(yes: bool) -> i32 {
     let (Some(layout), Some(base)) = (Layout::for_user(), directories::BaseDirs::new()) else {
-        say("River can't find your user folders, so it can't remove itself.");
+        say("FreeTalk can't find your user folders, so it can't remove itself.");
         return 1;
     };
     let config_dir = crate::host::config_local_dir();
     if config_dir.as_deref().is_some_and(single_running) {
         say(
-            "River is running. Quit it from its tray icon (right-click it, then Quit River), \
+            "FreeTalk is running. Quit it from its tray icon (right-click it, then Quit FreeTalk), \
              then remove it again.",
         );
         return 1;
@@ -799,14 +804,14 @@ fn uninstall(yes: bool) -> i32 {
             .as_ref()
             .map(|d| {
                 format!(
-                    "\n\nYour rooms and settings stay in {}; delete that folder to remove them \
+                    "\n\nYour boards and settings stay in {}; delete that folder to remove them \
                      too.",
                     d.display()
                 )
             })
             .unwrap_or_default();
         let answer = message_box(
-            &format!("Remove River from this computer?{kept}"),
+            &format!("Remove FreeTalk from this computer?{kept}"),
             MB_YESNO | MB_ICONQUESTION,
         );
         if answer != IDYES {
@@ -825,7 +830,7 @@ fn uninstall(yes: bool) -> i32 {
             }
             Err(e) => {
                 say(&format!(
-                    "{e} River was not removed; it is still listed in Apps & features."
+                    "{e} FreeTalk was not removed; it is still listed in Apps & features."
                 ));
                 1
             }
@@ -851,9 +856,9 @@ fn uninstall(yes: bool) -> i32 {
                 format!(" Also not removed: {}.", problems.join("; "))
             };
             say(&format!(
-                "River could not start its uninstaller ({e}), so its program file is still \
+                "FreeTalk could not start its uninstaller ({e}), so its program file is still \
                  there. It is no longer in the Start menu or Apps & features. To finish, quit \
-                 River and delete the folder {}.{also}",
+                 FreeTalk and delete the folder {}.{also}",
                 layout.dir().display()
             ));
             1
@@ -936,7 +941,7 @@ fn finish(args: &[OsString]) -> i32 {
     let config_dir = crate::host::config_local_dir();
     if config_dir.as_deref().is_some_and(single_running) {
         say(
-            "River is running. Quit it from its tray icon (right-click it, then Quit River), \
+            "FreeTalk is running. Quit it from its tray icon (right-click it, then Quit FreeTalk), \
              then remove it again.",
         );
         return 1;
@@ -952,7 +957,7 @@ fn finish(args: &[OsString]) -> i32 {
         }
         Err(e) => {
             say(&format!(
-                "{e} River was not removed, and it is still listed in Apps & features. Quit \
+                "{e} FreeTalk was not removed, and it is still listed in Apps & features. Quit \
                  anything using it and remove it from there again."
             ));
             1
@@ -1071,7 +1076,7 @@ mod tests {
         std::fs::write(&l.exe, b"old").unwrap();
         let missing = tmp.path().join("no-such-download.exe");
         let err = copy_exe(&l, &missing).unwrap_err();
-        assert!(err.contains("couldn't copy River"), "{err}");
+        assert!(err.contains("couldn't copy FreeTalk"), "{err}");
         assert_eq!(std::fs::read(&l.exe).unwrap(), b"old");
         assert_eq!(std::fs::read_dir(l.dir()).unwrap().count(), 1);
     }

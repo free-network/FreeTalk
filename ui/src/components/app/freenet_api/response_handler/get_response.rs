@@ -809,7 +809,7 @@ pub async fn handle_get_response(
                 );
                 Err(ErrorReport::new(
                     LABEL_INVALID_OPERATION,
-                    "Couldn't publish this room: its state could not be normalized",
+                    "Couldn't publish this board: its state could not be normalized",
                     e.clone(),
                 ))
             } else if let Some(web_api) = WEB_API.write().as_mut() {
@@ -835,7 +835,7 @@ pub async fn handle_get_response(
                             e
                         );
                         Err(ErrorReport::from_client_error_during(
-                            "Couldn't publish this room",
+                            "Couldn't publish this board",
                             &e,
                         ))
                     }
@@ -843,7 +843,7 @@ pub async fn handle_get_response(
             } else {
                 Err(ErrorReport::new(
                     LABEL_DISCONNECTED,
-                    "Couldn't publish this room: not connected to your Freenet node",
+                    "Couldn't publish this board: not connected to your Freenet node",
                     "WebAPI not available",
                 ))
             };
@@ -2007,7 +2007,7 @@ impl std::fmt::Display for BuildStateForPutError {
                 current_members,
             } => write!(
                 f,
-                "room is at capacity ({current_members}/{max_members} members); \
+                "board is at capacity ({current_members}/{max_members} members); \
                  invitation cannot complete until an existing member leaves or is removed"
             ),
         }

@@ -78,7 +78,7 @@ pub enum Connection {
 impl Connection {
     pub fn text(self) -> &'static str {
         match self {
-            Connection::Example => "Not connected (example rooms)",
+            Connection::Example => "Not connected (example boards)",
             Connection::Connecting => "Connecting",
             Connection::Connected => "Connected",
             Connection::Reconnecting => "Disconnected, reconnecting",
@@ -206,14 +206,16 @@ impl ErrorKind {
     fn sentence(self) -> &'static str {
         match self {
             ErrorKind::NodeUnreachable => "No node answered.",
-            ErrorKind::ConnectionLost => "Lost the connection to the node. River is reconnecting.",
+            ErrorKind::ConnectionLost => {
+                "Lost the connection to the node. FreeTalk is reconnecting."
+            }
             ErrorKind::PermissionDeclined => "The permission request was declined.",
             ErrorKind::PermissionExpired => {
                 "The permission request expired before it was answered."
             }
-            ErrorKind::PermissionRemoved => "The node removed River's permission.",
-            ErrorKind::NodeTooOld => "The node is too old to give River permission.",
-            ErrorKind::Refused => "The node refused River.",
+            ErrorKind::PermissionRemoved => "The node removed FreeTalk's permission.",
+            ErrorKind::NodeTooOld => "The node is too old to give FreeTalk permission.",
+            ErrorKind::Refused => "The node refused FreeTalk.",
             ErrorKind::SetupFailed => "Setting up Freenet failed.",
         }
     }
@@ -1048,7 +1050,7 @@ pub fn format_diagnostics(d: &Diagnostics) -> String {
     let node = d.node_version.as_deref();
     let needs = match meets_minimum(node, &d.minimum_version) {
         Needs::Meets => "meets the minimum",
-        Needs::TooOld => "OLDER than River needs",
+        Needs::TooOld => "OLDER than FreeTalk needs",
         Needs::Unknown => "minimum not checked",
     };
     let answering = match d.node_answering {
@@ -1056,13 +1058,13 @@ pub fn format_diagnostics(d: &Diagnostics) -> String {
         _ => "",
     };
     let mut s = String::new();
-    s.push_str("River node status\n");
+    s.push_str("FreeTalk node status\n");
     s.push_str(
         "Includes: versions, OS, graphics adapters, the node's host and port, connection \
-         state, counts, error categories. Leaves out: room names and keys, messages, \
+         state, counts, error categories. Leaves out: board names and keys, messages, \
          credentials, error text.\n",
     );
-    s.push_str(&format!("River: {}\n", safe_version(&d.river_version)));
+    s.push_str(&format!("FreeTalk: {}\n", safe_version(&d.river_version)));
     s.push_str(&format!("OS: {} {}\n", sanitize(&d.os), sanitize(&d.arch)));
     if d.system.is_empty() {
         s.push_str("System details: not collected yet\n");
@@ -1081,7 +1083,7 @@ pub fn format_diagnostics(d: &Diagnostics) -> String {
     ));
     s.push_str(&format!("Connection: {}\n", d.connection.text()));
     s.push_str(&format!(
-        "Node version: {} ({needs}{answering}; River needs {} or newer)\n",
+        "Node version: {} ({needs}{answering}; FreeTalk needs {} or newer)\n",
         or_unknown(node.map(safe_version).as_deref()),
         safe_version(&d.minimum_version)
     ));
@@ -1091,7 +1093,7 @@ pub fn format_diagnostics(d: &Diagnostics) -> String {
     ));
     s.push_str(&format!("Connected peers: {}\n", count(d.peers)));
     s.push_str(&format!(
-        "Rooms: {} ({} following)\n",
+        "Boards: {} ({} following)\n",
         count(d.rooms),
         count(d.rooms_following)
     ));
@@ -1212,7 +1214,7 @@ pub fn lines(chat: &super::Chat) -> Vec<Line> {
             safe_version(v),
             Tone::Bad,
             Some(format!(
-                "Older than River needs ({GRANT_NODE_VERSION}). Update Freenet."
+                "Older than FreeTalk needs ({GRANT_NODE_VERSION}). Update Freenet."
             )),
         ),
         (Some(v), _) => (safe_version(v), Tone::Plain, None),
@@ -1221,7 +1223,7 @@ pub fn lines(chat: &super::Chat) -> Vec<Line> {
     if st.answering() == Some(false) {
         tone = Tone::Muted;
         let why = if st.connection == Connection::Connected {
-            "River is connected, but the node's version request got no answer. The node may be \
+            "FreeTalk is connected, but the node's version request got no answer. The node may be \
              restarting, or something in front of it blocks that page."
         } else {
             "The node is not answering."
@@ -1241,7 +1243,7 @@ pub fn lines(chat: &super::Chat) -> Vec<Line> {
     });
     out.push(Line {
         key: "ns-minimum",
-        name: "River needs",
+        name: "FreeTalk needs",
         value: format!("{GRANT_NODE_VERSION} or newer"),
         tone: Tone::Plain,
         note: None,
@@ -1284,7 +1286,7 @@ pub fn lines(chat: &super::Chat) -> Vec<Line> {
     }
     out.push(Line {
         key: "ns-river",
-        name: "River",
+        name: "FreeTalk",
         value: safe_version(&chat.update.version),
         tone: Tone::Plain,
         note: None,
@@ -1294,16 +1296,16 @@ pub fn lines(chat: &super::Chat) -> Vec<Line> {
         name: "Connected peers",
         value: "unknown".to_owned(),
         tone: Tone::Muted,
-        note: Some("River does not ask the node for its peer list.".to_owned()),
+        note: Some("FreeTalk does not ask the node for its peer list.".to_owned()),
     });
     out.push(Line {
         key: "ns-rooms",
-        name: "Rooms",
+        name: "Boards",
         value: match st.rooms {
             Some((all, Some(following))) => {
-                format!("{all} in River, {following} receiving updates")
+                format!("{all} in FreeTalk, {following} receiving updates")
             }
-            Some((all, None)) => format!("{all} in River"),
+            Some((all, None)) => format!("{all} in FreeTalk"),
             None => "unknown".to_owned(),
         },
         tone: Tone::Plain,
@@ -1356,7 +1358,7 @@ pub(crate) fn dialog(chat: &super::Chat, k: &Kit, layer: &mut Vec<El>) {
     rows = rows.child(
         label(
             "Copy diagnostics copies versions, the OS and graphics adapters, the node's host and \
-             port, the connection state, counts and the kind and time of recent errors. It leaves out room names, \
+             port, the connection state, counts and the kind and time of recent errors. It leaves out board names, \
              keys, messages, credentials and error text.",
             st::SMALL,
             p.text_muted,
@@ -1429,18 +1431,18 @@ mod tests {
 
     #[test]
     fn the_diagnostics_have_a_fixed_shape() {
-        let expected = "River node status\n\
-            Includes: versions, OS, graphics adapters, the node's host and port, connection state, counts, error categories. Leaves out: room names and keys, messages, credentials, error text.\n\
-            River: 0.1.0\n\
+        let expected = "FreeTalk node status\n\
+            Includes: versions, OS, graphics adapters, the node's host and port, connection state, counts, error categories. Leaves out: board names and keys, messages, credentials, error text.\n\
+            FreeTalk: 0.1.0\n\
             OS: linux x86_64\n\
             OS build: Windows 10 Enterprise LTSC 2021 (21H2, build 19044.5737)\n\
             Graphics adapter: Intel(R) UHD Graphics 620 (Dx12, integrated GPU, driver 31.0.101.2111)\n\
             Node host and port (identifying if remote): 127.0.0.1:7509 (this computer)\n\
             Connection: Connected\n\
-            Node version: 0.2.158 (meets the minimum; River needs 0.2.156 or newer)\n\
+            Node version: 0.2.158 (meets the minimum; FreeTalk needs 0.2.156 or newer)\n\
             Latest Freenet release: 0.2.160\n\
             Connected peers: unknown\n\
-            Rooms: 3 (3 following)\n\
+            Boards: 3 (3 following)\n\
             Recent errors (category, newest last):\n  2023-11-14 22:13:20 UTC  node unreachable\n";
         assert_eq!(format_diagnostics(&sample()), expected);
     }
@@ -1461,7 +1463,7 @@ mod tests {
             "{t}"
         );
         assert!(t.contains("Latest Freenet release: unknown"), "{t}");
-        assert!(t.contains("Rooms: unknown (unknown following)"), "{t}");
+        assert!(t.contains("Boards: unknown (unknown following)"), "{t}");
         assert!(t.contains("Recent errors: none"), "{t}");
         let mut d = sample();
         d.node_answering = Some(false);
@@ -1655,7 +1657,7 @@ mod tests {
                 copied.contains("Latest Freenet release: unrecognised"),
                 "{copied}"
             );
-            assert!(copied.contains("River: unrecognised"), "{copied}");
+            assert!(copied.contains("FreeTalk: unrecognised"), "{copied}");
             // Nothing from the hostile string made a new line.
             assert!(!copied.contains("Plan9"), "{copied}");
             assert!(!copied.contains("\nConnection: Connected"), "{copied}");

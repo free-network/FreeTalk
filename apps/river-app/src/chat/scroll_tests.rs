@@ -321,7 +321,7 @@ fn the_arrows_do_not_scroll_behind_a_dialog() {
             s.chat.open_settings();
         }),
         ("Export identity", |s| s.chat.open_export()),
-        ("Room details", |s| s.chat.open_details()),
+        ("Board details", |s| s.chat.open_details()),
     ];
     for (title, open) in dialogs {
         let mut rt = long_room(|_| {});

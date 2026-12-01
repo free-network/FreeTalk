@@ -83,7 +83,7 @@ for (const scheme of ["light", "dark"] as const) {
       await open(page, "Team Chat Room");
       await page.getByTestId("room-info-button").click();
       await page.getByTestId("edit-room-leave-button").click();
-      await expectReadable(page.getByText("Are you sure you want to leave this room?", { exact: false }), "the leave warning");
+      await expectReadable(page.getByText("Are you sure you want to leave this board?", { exact: false }), "the leave warning");
       await page.mouse.move(0, 0);
       await expectReadable(page.getByRole("button", { name: "Confirm Leave" }), "Confirm Leave on its fill");
     });
@@ -141,7 +141,7 @@ for (const scheme of ["light", "dark"] as const) {
 
     test.skip("not-a-member notice", async ({ page }) => {
       await open(page, "Public Discussion Room");
-      const notice = page.getByText("You're not a member of this room yet", { exact: false });
+      const notice = page.getByText("You're not a member of this board yet", { exact: false });
       await expectReadable(notice, "the not-a-member notice");
     });
   });

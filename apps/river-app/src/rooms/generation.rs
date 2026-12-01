@@ -99,26 +99,26 @@ pub const RELEASES_URL: &str = "https://github.com/freenet/river/releases";
 
 /// What a message refused for this reason says. It keeps its Retry, which fails the same way
 /// until the app is updated, so the text does not promise more.
-pub const UPDATE_REQUIRED: &str = "Not sent: a newer version of River is out, and this version \
+pub const UPDATE_REQUIRED: &str = "Not sent: a newer version of FreeTalk is out, and this version \
      of the app can no longer send. Update this app from github.com/freenet/river/releases.";
 
 /// What a create or join refused for this reason says. It has no Try again.
-pub const UPDATE_REQUIRED_WORK: &str = "A newer version of River is out, and this version of \
-     the app can no longer create or join rooms. Update this app from \
-     github.com/freenet/river/releases, then create or join the room there.";
+pub const UPDATE_REQUIRED_WORK: &str = "A newer version of FreeTalk is out, and this version of \
+     the app can no longer create or join boards. Update this app from \
+     github.com/freenet/river/releases, then create or join the board there.";
 
 /// What the composer says once River has moved on.
-pub const UPDATE_REQUIRED_SEND: &str = "A newer version of River is out. Update this app to \
-     send messages here; until then it only shows your rooms.";
+pub const UPDATE_REQUIRED_SEND: &str = "A newer version of FreeTalk is out. Update this app to \
+     send messages here; until then it only shows your boards.";
 
 /// What the thread says once River has moved on, about deleting someone's messages.
-pub const UPDATE_REQUIRED_PURGE: &str = "A newer version of River is out. Update this app to \
-     delete messages here; until then it only shows your rooms.";
+pub const UPDATE_REQUIRED_PURGE: &str = "A newer version of FreeTalk is out. Update this app to \
+     delete messages here; until then it only shows your boards.";
 
 /// What the thread says once River has moved on, about archiving a conversation: the change is
 /// saved with the other things River keeps, and this build saves nothing then.
-pub const UPDATE_REQUIRED_ARCHIVE: &str = "A newer version of River is out. Update this app to \
-     archive conversations; until then it only shows your rooms.";
+pub const UPDATE_REQUIRED_ARCHIVE: &str = "A newer version of FreeTalk is out. Update this app to \
+     archive conversations; until then it only shows your boards.";
 
 /// The two artifacts whose re-key strands this build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

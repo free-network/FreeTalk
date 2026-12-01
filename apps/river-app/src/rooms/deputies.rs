@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(dee.can_ban_you, Some(true));
         assert_eq!(
             dee.deputy_tooltip().unwrap(),
-            "Deputy (appointed by the room owner). Can ban you."
+            "Deputy (appointed by the board owner). Can ban you."
         );
         // Nobody else changes: the owner stays the owner, the rest are plain members.
         assert_eq!(named(&room, "Olive").role, Role::Owner);

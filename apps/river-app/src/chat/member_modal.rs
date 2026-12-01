@@ -30,7 +30,7 @@ use crate::RiverApp;
 /// The web UI's `ImpersonationWarning::tooltip` for an imitated owner. The text before the
 /// first colon is the chip's label.
 /// The web UI's `ImpersonationWarning::tooltip` for a member imitating the owner.
-pub(super) const IMPERSONATION: &str = "Impersonation warning: this member is NOT the room \
+pub(super) const IMPERSONATION: &str = "Impersonation warning: this member is NOT the board \
      owner, but their name closely resembles the owner's. The real owner has a crown icon in the \
      member list and an OWNER tag on their messages.";
 /// The same for a member imitating a deputy.
@@ -39,7 +39,7 @@ pub(super) const IMPERSONATION_DEPUTY: &str = "Impersonation warning: this membe
      to their name and a DEPUTY tag on their messages.";
 /// The same when the flagged member has privileges too, so "NOT the owner" would be false.
 pub(super) const NAME_CONFLICT: &str = "Name conflict: this member's name is visually the same \
-     as another member's who also has privileges in this room. Both are real; check the member \
+     as another member's who also has privileges on this board. Both are real; check the member \
      ID shown on hover to tell them apart.";
 
 /// The web UI's `UNNAMED` and `UNKNOWN_MEMBER` (`ui/src/util/display_name.rs`), which it never
@@ -215,7 +215,7 @@ fn nickname_editor(room: &Room, m: &Member, chat: &Chat, p: &Palette, k: &Kit) -
     let mut editor = col().key("member-nickname-edit").w_full().gap(8.0).child(
         TextInput::new(&chat.nickname)
             .label("Nickname".to_owned())
-            .placeholder("Your nickname in this room".to_owned())
+            .placeholder("Your nickname on this board".to_owned())
             .width(None)
             .on_edit(|s: &mut RiverApp| &mut s.chat.nickname)
             .on_submit(|s: &mut RiverApp, _| s.chat.submit_nickname())
@@ -226,7 +226,7 @@ fn nickname_editor(room: &Room, m: &Member, chat: &Chat, p: &Palette, k: &Kit) -
     if !m.claimed && pending.is_none() {
         editor = editor.child(
             label(
-                "You haven't chosen a nickname in this room yet, so others see you as a number.",
+                "You haven't chosen a nickname on this board yet, so others see you as a number.",
                 st::SMALL,
                 p.text_muted,
             )
@@ -340,7 +340,7 @@ fn deputized_by_row(
             Appointer::Member(id) => by_id.get(id).copied(),
         };
         let text = match (a, target) {
-            (Appointer::Owner, _) => "the room owner".to_owned(),
+            (Appointer::Owner, _) => "the board owner".to_owned(),
             (Appointer::You, _) => "you".to_owned(),
             (_, Some(t)) => t.nickname.clone(),
             (_, None) => "an unknown member".to_owned(),
@@ -625,7 +625,7 @@ fn ban_confirmation(
     if room.private {
         block = block.child(
             label(
-                "This is a private room, so the ban also changes the room's secret. Messages \
+                "This is a private board, so the ban also changes the board's secret. Messages \
                  sent from now on are sealed so the banned member cannot read them.",
                 st::SMALL,
                 p.text,
@@ -691,7 +691,7 @@ pub(super) fn member_modal(chat: &Chat, room: &Room, uid: &str, k: &Kit, layer: 
     if is_owner {
         tags = tags.child(chip(
             "member-tag-owner",
-            "Room Owner",
+            "Board Owner",
             p.text,
             p.line_strong,
         ));
@@ -807,7 +807,7 @@ pub(super) fn member_modal(chat: &Chat, room: &Room, uid: &str, k: &Kit, layer: 
     }
     let mut invited_by = row().key("member-invited-by").w_full().center_y();
     invited_by = if is_owner {
-        invited_by.child(label("N/A (Room Owner)", st::BODY, p.text))
+        invited_by.child(label("N/A (Board Owner)", st::BODY, p.text))
     } else if let Some(i) = m.invited_by.and_then(|i| by_id.get(&i)) {
         // As in the web UI, the inviter's name opens the inviter's own dialog.
         let uid = i.full_id;

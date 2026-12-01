@@ -80,8 +80,8 @@ pub fn classify(exe: &Path) -> Support {
     let path = exe.to_string_lossy();
     if path.contains("/AppTranslocation/") {
         return Support::Unsupported(
-            "macOS is running River from a temporary read-only copy, so River can't update \
-             itself. Move River to your Applications folder, then open it from there."
+            "macOS is running FreeTalk from a temporary read-only copy, so FreeTalk can't update \
+             itself. Move FreeTalk to your Applications folder, then open it from there."
                 .into(),
         );
     }
@@ -98,22 +98,22 @@ pub fn classify(exe: &Path) -> Support {
     }
     let Some(bundle) = bundle_of(exe) else {
         return Support::Unsupported(
-            "This River is not running from River.app, so it can't update itself. Download \
+            "This FreeTalk is not running from River.app, so it can't update itself. Download \
              the new version from github.com/freenet/river/releases."
                 .into(),
         );
     };
     let Some(dir) = bundle.parent() else {
-        return Support::Unsupported("River can't tell where it is installed.".into());
+        return Support::Unsupported("FreeTalk can't tell where it is installed.".into());
     };
     if !dir_is_writable(dir) {
         let why = if path.starts_with("/Volumes/") {
-            "River is running from a disk or disk image it can't write to, so it can't update \
-             itself. Move River to your Applications folder, then open it from there."
+            "FreeTalk is running from a disk or disk image it can't write to, so it can't update \
+             itself. Move FreeTalk to your Applications folder, then open it from there."
                 .to_string()
         } else {
             format!(
-                "River can't write to {}, so it can't update itself there. Move River to a \
+                "FreeTalk can't write to {}, so it can't update itself there. Move FreeTalk to a \
                  folder you can change (your Applications folder, as an administrator), or \
                  download the new version from github.com/freenet/river/releases.",
                 dir.display()
@@ -125,7 +125,7 @@ pub fn classify(exe: &Path) -> Support {
     let me = unsafe { libc::geteuid() };
     if fs::metadata(&bundle).map(|m| m.uid()).ok() != Some(me) {
         return Support::Unsupported(
-            "River was installed by another user of this Mac, so it can't update itself. \
+            "FreeTalk was installed by another user of this Mac, so it can't update itself. \
              Download the new version from github.com/freenet/river/releases."
                 .into(),
         );
@@ -202,10 +202,10 @@ pub fn verify(app: &Path, check: &Check) -> Result<(), String> {
     }
     codesign.arg(app);
     let out = output_within(codesign, TOOL_DEADLINE)
-        .map_err(|e| format!("couldn't check the new River's signature: {e}"))?;
+        .map_err(|e| format!("couldn't check the new FreeTalk's signature: {e}"))?;
     if !out.status.success() {
         return Err(format!(
-            "the new River's code signature is not intact or not from the same developer, so \
+            "the new FreeTalk's code signature is not intact or not from the same developer, so \
              it was not installed ({})",
             first_line(&out.stderr)
         ));
@@ -214,10 +214,10 @@ pub fn verify(app: &Path, check: &Check) -> Result<(), String> {
         let mut spctl = Command::new("/usr/sbin/spctl");
         spctl.args(["--assess", "--type", "execute"]).arg(app);
         let out = output_within(spctl, TOOL_DEADLINE)
-            .map_err(|e| format!("couldn't ask macOS about the new River: {e}"))?;
+            .map_err(|e| format!("couldn't ask macOS about the new FreeTalk: {e}"))?;
         if !out.status.success() {
             return Err(format!(
-                "macOS does not accept the new River, so it was not installed ({})",
+                "macOS does not accept the new FreeTalk, so it was not installed ({})",
                 first_line(&out.stderr)
             ));
         }
@@ -379,8 +379,8 @@ const MAX_DEPTH: usize = 64;
 /// signature check that follows can look at it.
 fn extract_zip(file: fs::File, dest: &Path) -> Result<(), String> {
     use std::os::unix::fs::OpenOptionsExt;
-    let bad = |why: &str| format!("the download is not a River release archive ({why})");
-    let io = |e: std::io::Error| format!("couldn't unpack the new River: {e}");
+    let bad = |why: &str| format!("the download is not a FreeTalk release archive ({why})");
+    let io = |e: std::io::Error| format!("couldn't unpack the new FreeTalk: {e}");
     let mut archive = zip::ZipArchive::new(file).map_err(|e| bad(&e.to_string()))?;
     if archive.len() > MAX_ENTRIES {
         return Err(bad("too many entries"));
@@ -563,7 +563,7 @@ fn replace_error(what: &str, e: &std::io::Error) -> String {
     match e.raw_os_error() {
         Some(libc::EPERM) | Some(libc::EACCES) => format!(
             "{what}: macOS did not allow it ({e}). If System Settings > Privacy & Security > \
-             App Management lists River, turn it on and try again."
+             App Management lists FreeTalk, turn it on and try again."
         ),
         _ => format!("{what}: {e}"),
     }
@@ -616,7 +616,7 @@ impl Installer for MacInstaller {
 
     fn support(&self) -> Support {
         if self.exe.as_os_str().is_empty() {
-            return Support::Unsupported("River can't tell where it is installed.".into());
+            return Support::Unsupported("FreeTalk can't tell where it is installed.".into());
         }
         let support = classify(&self.exe);
         if let Support::Replaceable { install_path } = &support {
@@ -624,7 +624,7 @@ impl Installer for MacInstaller {
                 Ok(Some(_)) => {}
                 Ok(None) => {
                     return Support::Unsupported(
-                        "This copy of River is not signed by its developer, so River can't \
+                        "This copy of FreeTalk is not signed by its developer, so FreeTalk can't \
                          check that an update comes from the same place. Download the new \
                          version from github.com/freenet/river/releases."
                             .into(),
@@ -632,7 +632,7 @@ impl Installer for MacInstaller {
                 }
                 Err(e) => {
                     return Support::Unsupported(format!(
-                        "River couldn't check its own signature just now ({e}). It will try \
+                        "FreeTalk couldn't check its own signature just now ({e}). It will try \
                          again at the next update check."
                     ));
                 }
@@ -649,14 +649,14 @@ impl Installer for MacInstaller {
     ) -> Result<PathBuf, String> {
         let check = self
             .check(install_path)?
-            .ok_or("this copy of River is not signed, so it can't check an update")?;
+            .ok_or("this copy of FreeTalk is not signed, so it can't check an update")?;
         let dir = install_path
             .parent()
             .ok_or("the install path has no directory")?;
         let work = tempfile::Builder::new()
             .prefix(".river-update-")
             .tempdir_in(dir)
-            .map_err(|e| format!("couldn't write beside the installed River: {e}"))?;
+            .map_err(|e| format!("couldn't write beside the installed FreeTalk: {e}"))?;
         let unpacked = work.path().join("x");
         extract_zip(artifact, &unpacked)?;
         let mut apps = Vec::new();
@@ -694,7 +694,7 @@ impl Installer for MacInstaller {
         touch(&staged);
         if let Err(e) = sync_tree(&staged) {
             remove_any(&staged);
-            return Err(format!("couldn't save the new River: {e}"));
+            return Err(format!("couldn't save the new FreeTalk: {e}"));
         }
         Ok(staged)
     }
@@ -712,7 +712,7 @@ impl Installer for MacInstaller {
             Ok(sha) => sha,
             Err(e) => {
                 remove_any(previous);
-                return Err(format!("couldn't keep a copy of the current River: {e}"));
+                return Err(format!("couldn't keep a copy of the current FreeTalk: {e}"));
             }
         };
         if let Some(expected) = expected_sha256
@@ -721,14 +721,14 @@ impl Installer for MacInstaller {
             remove_any(previous);
             remove_any(prepared);
             return Err(
-                "the installed River changed while this one was running, so River will not \
+                "the installed FreeTalk changed while this one was running, so FreeTalk will not \
                  replace it"
                     .into(),
             );
         }
         exchange(prepared, install_path).map_err(|e| {
             remove_any(prepared);
-            replace_error("couldn't replace the installed River", &e)
+            replace_error("couldn't replace the installed FreeTalk", &e)
         })?;
         // `prepared` now holds the old bundle. The running River does not need its files on
         // disk any more (macOS keeps open files alive), and the copy in `previous` is kept.
@@ -748,13 +748,13 @@ impl Installer for MacInstaller {
             Ok(_) => {
                 remove_any(&staged);
                 return Err(
-                    "the kept copy of the previous River has changed, so it was not restored"
+                    "the kept copy of the previous FreeTalk has changed, so it was not restored"
                         .into(),
                 );
             }
             Err(e) => {
                 remove_any(&staged);
-                return Err(format!("couldn't read the previous River: {e}"));
+                return Err(format!("couldn't read the previous FreeTalk: {e}"));
             }
         }
         let result = if install_path.exists() {
@@ -764,7 +764,7 @@ impl Installer for MacInstaller {
         };
         // Either the failed new bundle (after the exchange) or the unused copy.
         remove_any(&staged);
-        result.map_err(|e| replace_error("couldn't restore the previous River", &e))
+        result.map_err(|e| replace_error("couldn't restore the previous FreeTalk", &e))
     }
 
     fn fingerprint(&self, install_path: &Path) -> Result<String, String> {
@@ -1226,7 +1226,10 @@ pub(crate) mod tests {
                 hostile(&|w| file(w, "River.app/../../evil")),
             ),
             // The zip writer may strip the leading slash; refused either way.
-            ("River release archive", hostile(&|w| file(w, "/tmp/evil"))),
+            (
+                "FreeTalk release archive",
+                hostile(&|w| file(w, "/tmp/evil")),
+            ),
             (
                 "something other than an app",
                 hostile(&|w| file(w, "evil.sh")),

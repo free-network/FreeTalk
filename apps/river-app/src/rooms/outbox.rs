@@ -470,8 +470,8 @@ pub const LIMIT_LABELS: [&str; 7] = [
     "Max Message Size (bytes)",
     "Max User Bans",
     "Max Nickname Size",
-    "Max Room Name Size",
-    "Max Room Description Size",
+    "Max Board Name Size",
+    "Max Board Description Size",
 ];
 
 /// The most each limit may be set to in this app, in [`LIMIT_LABELS`] order (the nickname limit
@@ -508,7 +508,7 @@ pub fn lowering_warnings(details: &crate::chat::model::Details, edit: &ConfigEdi
         && u.bans > n
     {
         out.push(format!(
-            "Lowering Max User Bans to {n} stops {} of the room's {} bans from applying. \
+            "Lowering Max User Bans to {n} stops {} of the board's {} bans from applying. \
              This cannot be undone.",
             u.bans - n,
             u.bans
@@ -518,7 +518,7 @@ pub fn lowering_warnings(details: &crate::chat::model::Details, edit: &ConfigEdi
         && u.messages > n
     {
         out.push(format!(
-            "Lowering Max Recent Messages to {n} deletes the oldest {} of the room's {} messages. \
+            "Lowering Max Recent Messages to {n} deletes the oldest {} of the board's {} messages. \
              This cannot be undone.",
             u.messages - n,
             u.messages
@@ -540,10 +540,10 @@ pub fn details_refusal(
     let new_name = edit.name.as_deref().unwrap_or(name).trim();
     if edit.name.is_some() {
         if new_name.is_empty() {
-            return Some("Give the room a name.".into());
+            return Some("Give the board a name.".into());
         }
         if new_name.chars().any(super::room::is_hidden) {
-            return Some("The room name has characters that don't show. Type it again.".into());
+            return Some("The board name has characters that don't show. Type it again.".into());
         }
     }
     let limits = [
@@ -580,13 +580,13 @@ pub fn details_refusal(
         let Some(v) = set else { continue };
         if v as u64 > u64::from(u32::MAX) {
             return Some(format!(
-                "{label} can be at most {} (the largest number a room can hold).",
+                "{label} can be at most {} (the largest number a board can hold).",
                 u32::MAX
             ));
         }
         if i != 4 && v > LIMIT_SANITY_CEILINGS[i] {
             return Some(format!(
-                "{label} can be at most {} here. That is far more than a room needs.",
+                "{label} can be at most {} here. That is far more than a board needs.",
                 LIMIT_SANITY_CEILINGS[i]
             ));
         }
@@ -600,14 +600,14 @@ pub fn details_refusal(
     let new_description = edit.description.as_deref().unwrap_or(description).trim();
     if !new_name.is_empty() && new_name.len() > limits[5] {
         return Some(format!(
-            "The room name is {} bytes, and this room's limit is {} (Max Room Name Size).",
+            "The board name is {} bytes, and this board's limit is {} (Max Board Name Size).",
             new_name.len(),
             limits[5]
         ));
     }
     if new_description.len() > limits[6] {
         return Some(format!(
-            "The description is {} bytes, and this room's limit is {} (Max Room Description Size).",
+            "The description is {} bytes, and this board's limit is {} (Max Board Description Size).",
             new_description.len(),
             limits[6]
         ));
@@ -677,15 +677,15 @@ impl Blocked {
     pub fn reason(self) -> &'static str {
         match self {
             Blocked::NoKey => {
-                "This computer doesn't hold your key for this room, so you can't send messages \
-                 here. Use River in your browser."
+                "This computer doesn't hold your key for this board, so you can't send messages \
+                 here. Use FreeTalk in your browser."
             }
-            Blocked::Banned => "You have been banned from sending messages in this room.",
+            Blocked::Banned => "You have been banned from sending messages on this board.",
             Blocked::NotMember => {
-                "You're not a member of this room. To join, ask a member for an invitation."
+                "You're not a member of this board. To join, ask a member for an invitation."
             }
             Blocked::NoSecret => {
-                "This private room's key hasn't reached this computer yet, so you can't send \
+                "This private board's key hasn't reached this computer yet, so you can't send \
                  messages here until it does."
             }
         }
@@ -844,10 +844,10 @@ pub(super) fn delta(room: &LiveRoom, messages: &[AuthorizedMessageV1]) -> ChatRo
 pub const PRUNED_MESSAGE: &str = PRUNED;
 
 /// The same for a change to your deputies.
-pub(crate) const PRUNED_DEPUTIES: &str = "The room doesn't list you as a member yet. Send a message \
+pub(crate) const PRUNED_DEPUTIES: &str = "The board doesn't list you as a member yet. Send a message \
      first, then change your deputies.";
 
-pub(crate) const PRUNED: &str = "The room doesn't list you as a member yet. Send a message \
+pub(crate) const PRUNED: &str = "The board doesn't list you as a member yet. Send a message \
      first, then change your nickname.";
 
 /// What an entry labels itself as when it is about your nickname.
@@ -1009,8 +1009,8 @@ pub fn too_many_deputies() -> String {
     format!("You already have the most deputies a member can have ({MAX_DEPUTIES}).")
 }
 
-const NO_RECORD: &str = "This computer has no current record of your deputies for this room, so \
-     it can't change them without risking ending them all. Try again once the room has loaded.";
+const NO_RECORD: &str = "This computer has no current record of your deputies for this board, so \
+     it can't change them without risking ending them all. Try again once the board has loaded.";
 
 /// What an entry labels itself as when it only says that part of a deputy change was lost.
 const DEPUTY_NOTE_LABEL: &str = "Your deputy change";
@@ -1030,9 +1030,9 @@ fn is_member(room: &LiveRoom, id: &MemberId) -> bool {
 const NO_RECORD_NICKNAME: &str = "Your record is not loaded yet; try again in a moment.";
 
 /// A grant whose member has since left the room (banned, or removed for inactivity).
-const GONE_MEMBER: &str = "That member is no longer in the room, so they can't be made a deputy.";
+const GONE_MEMBER: &str = "That member is no longer on the board, so they can't be made a deputy.";
 
-const NO_NICKNAME: &str = "You have no nickname in this room yet. Choose one first, then change \
+const NO_NICKNAME: &str = "You have no nickname on this board yet. Choose one first, then change \
      your deputies.";
 
 /// Your nickname for a record that does not change it: the sealed one `base` (the record the
@@ -1273,17 +1273,17 @@ fn privacy_matches(room: &LiveRoom, info: &AuthorizedMemberInfo) -> bool {
 pub(super) type Clock = Box<dyn Fn() -> SystemTime + Send>;
 
 /// What an entry labels itself as when it is about the room's details.
-const CONFIG_LABEL: &str = "Your change to the room's details";
+const CONFIG_LABEL: &str = "Your change to the board's details";
 const BAN_LABEL: &str = "Your ban";
 const ROTATE_LABEL: &str = "Your secret rotation";
 const DM_LABEL: &str = "Your direct message";
 const PURGE_LABEL: &str = "Your deletion of their messages";
 
 pub(super) const CONFIG_SUPERSEDED: &str =
-    "A newer change to the room's details, made elsewhere, replaced this one.";
+    "A newer change to the board's details, made elsewhere, replaced this one.";
 pub(super) const CONFIG_NO_VERSION_LEFT: &str =
-    "The room's details have been changed as many times as the room can count.";
-const NOT_OWNER: &str = "Only the room's owner can change its details.";
+    "The board's details have been changed as many times as the board can count.";
+const NOT_OWNER: &str = "Only the board's owner can change its details.";
 
 /// The update that publishes `config`, the owner's next configuration.
 pub(super) fn config_delta(config: &AuthorizedConfigurationV1) -> ChatRoomStateV1Delta {
@@ -1605,7 +1605,7 @@ fn build(
         // composer does (it measures the same encoded size).
         if content.content_len() > max {
             return Err(format!(
-                "It is too long for this room ({} bytes encoded; the room takes at most {max}).",
+                "It is too long for this board ({} bytes encoded; the board takes at most {max}).",
                 content.content_len()
             ));
         }
@@ -1624,7 +1624,7 @@ fn build(
 fn applied(room: &LiveRoom, messages: &[AuthorizedMessageV1]) -> Result<LiveRoom, String> {
     let mut next = room.clone();
     next.apply_delta(delta(room, messages))
-        .map_err(|e| format!("The room refused it: {e}"))?;
+        .map_err(|e| format!("The board refused it: {e}"))?;
     if !held(&next, messages) {
         return Err(why_not_kept(&next, messages));
     }
@@ -1662,18 +1662,18 @@ fn why_not_kept(room: &LiveRoom, messages: &[AuthorizedMessageV1]) -> String {
 }
 
 pub(super) const KEY_NOT_HERE: &str =
-    "The room's copy on this computer doesn't have the key it was sealed with yet.";
-pub(super) const CAPPED: &str = "The room keeps only its newest messages, and this was not among \
+    "The board's copy on this computer doesn't have the key it was sealed with yet.";
+pub(super) const CAPPED: &str = "The board keeps only its newest messages, and this was not among \
      them. If this computer's clock is behind, its messages look older than they are.";
 pub(super) const NO_VERSION_LEFT: &str =
-    "Your nickname has been changed as many times as the room can count.";
+    "Your nickname has been changed as many times as the board can count.";
 pub(super) const SUPERSEDED: &str =
     "A newer change to your nickname, made elsewhere, replaced this one.";
 pub(super) const RECORD_NO_VERSION_LEFT: &str =
-    "Your nickname and deputies have been changed as many times as the room can count.";
+    "Your nickname and deputies have been changed as many times as the board can count.";
 pub(super) const RECORD_SUPERSEDED: &str =
     "A newer change to your nickname or deputies, made elsewhere, replaced this one.";
-pub(super) const REMOVED: &str = "The room didn't take it. You may have been removed or banned.";
+pub(super) const REMOVED: &str = "The board didn't take it. You may have been removed or banned.";
 /// How many times an update the node never answers is sent again on a new connection before
 /// it is left unconfirmed: each time costs every room a reconnect.
 pub(super) const MAX_FORCED_RECONNECTS: u32 = 3;
@@ -1838,7 +1838,7 @@ impl Entry {
         if let Some(ban) = &self.ban {
             let mut next = room.clone();
             next.apply_delta(ban.delta())
-                .map_err(|e| format!("The room refused it: {e}"))?;
+                .map_err(|e| format!("The board refused it: {e}"))?;
             return if ban.held_in(&next) {
                 Ok(next)
             } else {
@@ -1848,7 +1848,7 @@ impl Entry {
         if let Some(config) = &self.config {
             let mut next = room.clone();
             next.apply_delta(config_delta(config))
-                .map_err(|e| format!("The room refused it: {e}"))?;
+                .map_err(|e| format!("The board refused it: {e}"))?;
             return match config_state(&next, config) {
                 ConfigState::Ours => Ok(next),
                 ConfigState::Superseded => Err(CONFIG_SUPERSEDED.into()),
@@ -1860,7 +1860,7 @@ impl Entry {
         };
         let mut next = room.clone();
         next.apply_delta(info_delta(room, info))
-            .map_err(|e| format!("The room refused it: {e}"))?;
+            .map_err(|e| format!("The board refused it: {e}"))?;
         match info_state(&next, info) {
             InfoState::Ours => Ok(next),
             InfoState::Superseded => Err(self.superseded().into()),
@@ -1908,7 +1908,7 @@ impl Entry {
     /// `why`, with a word that a deletion sent before may still be signed again by River.
     fn with_sent_note(&self, why: &str) -> String {
         if self.sent && self.purge.as_ref().is_some_and(|w| !w.heal) {
-            format!("{why} This deletion was sent before, so River may still sign it again.")
+            format!("{why} This deletion was sent before, so FreeTalk may still sign it again.")
         } else {
             why.to_owned()
         }
@@ -2024,7 +2024,7 @@ const DM_LOST: &str = "This direct message could not be prepared again. Write it
 const PURGE_LOST: &str = "This deletion could not be prepared again. Delete again.";
 
 const IDENTITY_CHANGED: &str =
-    "This room's identity changed after it was written, so it was not sent.";
+    "This board's identity changed after it was written, so it was not sent.";
 
 impl Outbox {
     /// The time to stamp on what is signed: the clock, to a whole millisecond (see
@@ -2213,7 +2213,7 @@ impl Outbox {
                 self.note_taken(
                     room,
                     format!(
-                        "{name} is banned. This room is now private, so only the owner can \
+                        "{name} is banned. This board is now private, so only the owner can \
                          change its secret; ask the owner to rotate it."
                     ),
                 );
@@ -2903,7 +2903,7 @@ impl Outbox {
             if target == owner {
                 return Err((
                     label,
-                    "The room's owner already has full authority, so can't be made a deputy."
+                    "The board's owner already has full authority, so can't be made a deputy."
                         .to_owned(),
                 ));
             }
@@ -3052,8 +3052,8 @@ impl Outbox {
             // the network caught up): building it again now would seal it backwards.
             Status::Failed(_) if entry.sealed_above(current) => {
                 entry.status = Status::Failed(
-                    "The room's newer key hasn't reached this computer yet, so it can't be \
-                     sealed again. Try again once the room has caught up."
+                    "The board's newer key hasn't reached this computer yet, so it can't be \
+                     sealed again. Try again once the board has caught up."
                         .into(),
                 );
             }
@@ -3259,7 +3259,7 @@ impl Outbox {
                         );
                         entry.status = Status::Failed(format!(
                             "The deletion was not sent: this computer could not save the record \
-                             that lets River sign it again if another device of yours deletes at \
+                             that lets FreeTalk sign it again if another device of yours deletes at \
                              the same moment. {e}"
                         ));
                         *changed = true;
@@ -3362,7 +3362,7 @@ impl Outbox {
                             self.note_taken(
                                 room,
                                 format!(
-                                    "{name} was already banned. The room's secret is rotated \
+                                    "{name} was already banned. The board's secret is rotated \
                                      now, so they cannot read new messages."
                                 ),
                             );
@@ -3379,7 +3379,7 @@ impl Outbox {
                     // Taken by the node, so never built or sent again from here.
                     Ok(()) => {
                         self.entries[i].status = Status::Unconfirmed(format!(
-                            "Freenet took it, but the room here doesn't show it. {}",
+                            "Freenet took it, but the board here doesn't show it. {}",
                             if entry.ban.is_some() {
                                 super::bans::NOT_KEPT.to_owned()
                             } else if entry.dm.is_some() {
@@ -3399,7 +3399,7 @@ impl Outbox {
                             crate::diag::scrub(&e)
                         );
                         self.entries[i].status = Status::Unconfirmed(format!(
-                            "Freenet took it, but the room here couldn't apply it: {e}"
+                            "Freenet took it, but the board here couldn't apply it: {e}"
                         ));
                     }
                 }

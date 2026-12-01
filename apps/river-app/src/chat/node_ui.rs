@@ -123,11 +123,11 @@ fn needs_confirmation(address: &NodeAddress, current: &NodeAddress, connected: b
 /// Said before connecting to a node that is not on this computer.
 pub fn remote_warning(address: &NodeAddress) -> String {
     format!(
-        "{address} is not on this computer. What River exchanges with it, your messages and \
+        "{address} is not on this computer. What FreeTalk exchanges with it, your messages and \
          the permission it is given included, crosses the network without encryption, and \
          the node's client interface has no login: anyone who can reach it can use it (see \
          freenet-core#5264). Connect only over an SSH tunnel or a VPN you trust.\n\nFreenet \
-         also gives River its permission only over a connection from the same computer, so a \
+         also gives FreeTalk its permission only over a connection from the same computer, so a \
          direct connection to another machine is refused today. An SSH tunnel is what works: \
          forward the node's port to this computer, then enter localhost:<port> here."
     )
@@ -136,8 +136,8 @@ pub fn remote_warning(address: &NodeAddress) -> String {
 /// Said before replacing the node whose rooms are showing.
 pub fn change_note(address: &NodeAddress) -> String {
     format!(
-        "Your rooms, and the identity River uses in them, are kept by the node. River will \
-         show the rooms of {address} instead of the ones it shows now, and has to be approved \
+        "Your boards, and the identity FreeTalk uses in them, are kept by the node. FreeTalk will \
+         show the boards of {address} instead of the ones it shows now, and has to be approved \
          on that node first. Nothing is deleted from the current node, and you can switch \
          back. Messages you have written that are not sent yet may be discarded."
     )
@@ -145,7 +145,7 @@ pub fn change_note(address: &NodeAddress) -> String {
 
 pub const INTRO: &str = "Enter the address of your Freenet node as host:port, such as \
     localhost:7509. If the node runs on another computer, reach it through an SSH tunnel and \
-    enter the tunnel's address on this computer. River opens Freenet's approval page at this \
+    enter the tunnel's address on this computer. FreeTalk opens Freenet's approval page at this \
     address in your browser, so the address has to work from your browser too.";
 
 /// What the form shows, for a card or a dialog to lay out.
@@ -262,7 +262,7 @@ pub fn screen(chat: &Chat, connected: bool, k: &Kit) -> Option<Screen> {
         content.push(
             label(
                 format!(
-                    "River was started with {how}, which overrides what you choose here the \
+                    "FreeTalk was started with {how}, which overrides what you choose here the \
                      next time it starts."
                 ),
                 st::SMALL,

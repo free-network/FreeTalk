@@ -147,7 +147,7 @@ fn accept_key() -> String {
 fn work(room: &str, state: WorkState) -> Vec<WorkView> {
     vec![WorkView {
         id: 1,
-        what: "Joining a room".into(),
+        what: "Joining a board".into(),
         room: Some(room.to_owned()),
         state,
     }]
@@ -254,14 +254,14 @@ fn a_failed_join_is_said_and_a_dismissed_one_offers_accept_again() {
         s.chat.show_work(work(
             INVITED,
             WorkState::Failed {
-                why: "This room is full.".into(),
+                why: "This board is full.".into(),
                 retry: true,
             },
         ))
     });
     rt.frame(0.2);
     assert!(matches!(state_of(&rt, &uid), CardState::Failed(w) if w.contains("full")));
-    assert!(shows(&rt, "This room is full."));
+    assert!(shows(&rt, "This board is full."));
     // Put away: the card offers Accept again.
     rt.update(|s, _| s.chat.show_work(Vec::new()));
     rt.frame(0.2);
@@ -288,7 +288,7 @@ fn an_unanswered_accept_says_so_and_may_be_pressed_again() {
     rt.update(move |s, _| assert!(s.chat.dm_tick(now + ANSWER_WAIT)));
     rt.frame(0.2);
     assert_eq!(state_of(&rt, &uid), CardState::Silent);
-    assert!(shows(&rt, "River has not answered yet"));
+    assert!(shows(&rt, "FreeTalk has not answered yet"));
     press(&mut rt, &accept_key());
     assert_eq!(sent(&rt).len(), 2);
 }
@@ -332,7 +332,7 @@ fn with_river_moved_on_accept_is_off_and_says_why() {
     rt.update(|s, _| s.chat.issues.update_required = true);
     rt.frame(0.2);
     assert!(matches!(state_of(&rt, &uid), CardState::Blocked(_)));
-    assert!(shows(&rt, "A newer version of River is out"));
+    assert!(shows(&rt, "A newer version of FreeTalk is out"));
     assert!(!rt.state.chat.dm_accept(IN_KEY));
     assert!(sent(&rt).is_empty());
 }
@@ -477,7 +477,7 @@ fn the_picker_refuses_what_cannot_be_sent_and_says_why() {
     rt.update(|s, _| s.chat.issues.update_required = true);
     rt.frame(0.2);
     assert!(!rt.state.chat.invite_send());
-    assert!(shows(&rt, "A newer version of River is out"));
+    assert!(shows(&rt, "A newer version of FreeTalk is out"));
     assert!(sent(&rt).is_empty());
 
     // No other room to invite to.
@@ -493,7 +493,7 @@ fn the_picker_refuses_what_cannot_be_sent_and_says_why() {
     rt.update(move |s, _| s.chat.set_rooms(only));
     rt.frame(0.2);
     assert!(rt.state.chat.invite_picker_rooms().is_empty());
-    assert!(shows(&rt, "not in another room you can invite from"));
+    assert!(shows(&rt, "not on another board you can invite from"));
     assert!(!rt.state.chat.invite_send());
 }
 
@@ -526,7 +526,7 @@ fn a_room_that_is_not_on_offer_cannot_be_picked_and_cancel_forgets_the_note() {
 fn work_of(id: u64, room: Option<&str>, state: WorkState) -> WorkView {
     WorkView {
         id,
-        what: "Joining a room".into(),
+        what: "Joining a board".into(),
         room: room.map(str::to_owned),
         state,
     }
@@ -541,7 +541,7 @@ fn a_running_join_wins_over_an_older_one_that_failed() {
                 1,
                 Some(INVITED),
                 WorkState::Failed {
-                    why: "This room is full.".into(),
+                    why: "This board is full.".into(),
                     retry: false,
                 },
             ),
@@ -555,7 +555,7 @@ fn a_running_join_wins_over_an_older_one_that_failed() {
             1,
             Some(INVITED),
             WorkState::Failed {
-                why: "This room is full.".into(),
+                why: "This board is full.".into(),
                 retry: false,
             },
         )])
@@ -574,7 +574,7 @@ fn work_that_is_not_a_join_of_the_room_does_not_make_the_card_say_joining() {
             3,
             None,
             WorkState::Failed {
-                why: "Unsent messages for this room were discarded.".into(),
+                why: "Unsent messages for this board were discarded.".into(),
                 retry: true,
             },
         )])
@@ -589,7 +589,7 @@ fn work_that_is_not_a_join_of_the_room_does_not_make_the_card_say_joining() {
 #[test]
 fn a_label_that_is_a_room_you_have_comes_with_the_members_card() {
     let (mut rt, _) = with_cards(None);
-    assert!(shows(&rt, "Room:"));
+    assert!(shows(&rt, "Board:"));
     let mut rooms = rt.state.chat.rooms().to_vec();
     let mut have = rooms[0].clone();
     have.key = INVITED.to_owned();

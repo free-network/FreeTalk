@@ -266,7 +266,7 @@ impl UpdateHost for DesktopUpdate {
     fn support(&self) -> UpdateSupport {
         if super::is_placeholder(&self.key) {
             return UpdateSupport::Unavailable(
-                "This build of River has no update key, so it cannot check for updates. \
+                "This build of FreeTalk has no update key, so it cannot check for updates. \
                  Download new versions from github.com/freenet/river/releases."
                     .into(),
             );

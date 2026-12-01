@@ -59,7 +59,7 @@ pub(super) fn update_block(ui: &UpdateUi, settings_open: bool, p: &Palette, k: &
     if matches!(ui.status, UpdateStatus::Restarting) {
         return Some(block.child(say(
             "update-line",
-            "Restarting River…".into(),
+            "Restarting FreeTalk…".into(),
             p.text_secondary,
         )));
     }
@@ -67,7 +67,7 @@ pub(super) fn update_block(ui: &UpdateUi, settings_open: bool, p: &Palette, k: &
     if let Some(version) = ui.ready() {
         block = block.child(say(
             "update-line",
-            format!("River {version} is ready. Restart to use it."),
+            format!("FreeTalk {version} is ready. Restart to use it."),
             p.text_secondary,
         ));
         if let Some(err) = &ui.restart_error {
@@ -117,14 +117,14 @@ pub(super) fn update_block(ui: &UpdateUi, settings_open: bool, p: &Palette, k: &
                 "update-line",
                 match (&ui.support, i.required) {
                     (UpdateSupport::Automatic, true) => format!(
-                        "River {} is available. This version is no longer supported.",
+                        "FreeTalk {} is available. This version is no longer supported.",
                         i.version
                     ),
                     (UpdateSupport::Automatic, false) => {
-                        format!("River {} is available.", i.version)
+                        format!("FreeTalk {} is available.", i.version)
                     }
                     (UpdateSupport::External(why) | UpdateSupport::Unavailable(why), _) => {
-                        format!("River {} is available. {why}", i.version)
+                        format!("FreeTalk {} is available. {why}", i.version)
                     }
                 },
                 p.text_secondary,
@@ -151,7 +151,7 @@ pub(super) fn update_block(ui: &UpdateUi, settings_open: bool, p: &Palette, k: &
             };
             block = block.child(say(
                 "update-line",
-                format!("Downloading River {version}{of}…"),
+                format!("Downloading FreeTalk {version}{of}…"),
                 p.text_secondary,
             ));
         }
@@ -167,8 +167,8 @@ pub(super) fn updates_section(ui: &UpdateUi, p: &Palette, k: &Kit) -> El {
         UpdateStatus::Idle => "Not checked yet.".to_string(),
         UpdateStatus::Checking => "Checking…".to_string(),
         UpdateStatus::UpToDate => match ui.checked {
-            Some(t) => format!("River is up to date. Checked {}.", ago(t)),
-            None => "River is up to date.".to_string(),
+            Some(t) => format!("FreeTalk is up to date. Checked {}.", ago(t)),
+            None => "FreeTalk is up to date.".to_string(),
         },
         UpdateStatus::Available(i) => format!("Version {} is available.", i.version),
         UpdateStatus::Downloading {
@@ -237,17 +237,17 @@ pub(super) fn updates_section(ui: &UpdateUi, p: &Palette, k: &Kit) -> El {
     let rows = vec![
         setting_row(
             "settings-version-row",
-            label(format!("River {}", ui.version), st::BODY, p.text).key("settings-version"),
+            label(format!("FreeTalk {}", ui.version), st::BODY, p.text).key("settings-version"),
             Some(notes),
             buttons,
             p,
         ),
         setting_row(
             "settings-auto-row",
-            label("Update River automatically", st::BODY, p.text),
+            label("Update FreeTalk automatically", st::BODY, p.text),
             Some(
                 label(
-                    "Downloads new versions in the background. River never restarts by itself; \
+                    "Downloads new versions in the background. FreeTalk never restarts by itself; \
                      you choose when.",
                     st::SMALL,
                     p.text_muted,
@@ -257,7 +257,7 @@ pub(super) fn updates_section(ui: &UpdateUi, p: &Palette, k: &Kit) -> El {
                 .key("settings-auto-note"),
             ),
             Switch::new(ui.auto && automatic)
-                .label("Update River automatically")
+                .label("Update FreeTalk automatically")
                 .hide_label()
                 .disabled(!automatic)
                 .on_toggle(|s: &mut RiverApp| s.set_auto_update(!s.chat.update.auto))

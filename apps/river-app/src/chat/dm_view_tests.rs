@@ -1385,7 +1385,7 @@ mod sending {
     #[test]
     fn a_room_that_does_not_let_you_send_gives_a_box_that_cannot_and_says_why() {
         for block in [
-            "This computer doesn't hold your key for this room, so you can't send messages here.",
+            "This computer doesn't hold your key for this board, so you can't send messages here.",
             crate::rooms::generation::UPDATE_REQUIRED_SEND,
         ] {
             let (mut rt, uid) = open_with("Jonas");
@@ -1421,7 +1421,7 @@ mod sending {
             .id;
         let mut rooms = rt.state.chat.rooms().to_vec();
         for r in &mut rooms {
-            r.send_block = Some("A newer version of River is out.".into());
+            r.send_block = Some("A newer version of FreeTalk is out.".into());
         }
         rt.update(move |s, _| s.chat.set_rooms(rooms));
         rt.frame(0.2);
@@ -1717,7 +1717,7 @@ mod sending {
             &uid,
             Some(Pending {
                 entry: 5,
-                failed: Some("Freenet took it, but the room here doesn't show it.".into()),
+                failed: Some("Freenet took it, but the board here doesn't show it.".into()),
                 retry: false,
             }),
             "on its way",
@@ -2251,7 +2251,7 @@ fn every_composer_scene_draws_its_content() {
         (
             "chat-dm-refused",
             &["dm-error", "dm-composer-field"],
-            &["The room didn't keep this message"],
+            &["The board didn't keep this message"],
             &[],
         ),
         (
@@ -2263,7 +2263,7 @@ fn every_composer_scene_draws_its_content() {
         (
             "chat-dm-blocked",
             &["dm-block"],
-            &["A newer version of River is out"],
+            &["A newer version of FreeTalk is out"],
             &[],
         ),
         (
@@ -2412,16 +2412,16 @@ mod purging {
         assert!(shows(&rt, "Delete their messages?"));
         assert!(shows(
             &rt,
-            "This deletes the 2 messages Priya sent you in this room."
+            "This deletes the 2 messages Priya sent you on this board."
         ));
-        assert!(shows(&rt, "removed from the room itself"));
+        assert!(shows(&rt, "removed from the board itself"));
         assert!(shows(&rt, "no longer sees them in the conversation either"));
         assert!(shows(&rt, "cannot be undone"));
         assert!(shows(&rt, "Messages you sent Priya are not deleted"));
         assert!(shows(&rt, "at most 1000 deleted messages"));
         assert!(shows(
             &rt,
-            "some messages may reappear until River is opened here again"
+            "some messages may reappear until FreeTalk is opened here again"
         ));
         assert!(!shows(&rt, "some messages can come back"));
         assert!(!shows(&rt, "can return if you go past that"));
@@ -2532,7 +2532,7 @@ mod purging {
         rt.update(move |s, _| s.chat.dm_purged(ROOM, &peer_key(), ticket, Err(why)));
         rt.frame(0.2);
         assert!(rt.find("dm-purge-error").is_some());
-        assert!(shows(&rt, "Not deleted. The room records at most 1000"));
+        assert!(shows(&rt, "Not deleted. The board records at most 1000"));
         // It is above the messages, in the notes.
         assert!(at(&rt, "Not deleted") < at(&rt, "last from the peer"));
         // The action is on again, and asking again clears the old refusal.
@@ -2655,7 +2655,7 @@ mod purging {
         snapshot.room_keys.clear();
         give(&mut rt, snapshot);
         assert_eq!(rt.state.chat.dm_purge_block(), Some(Block::NotLoaded));
-        assert!(shows(&rt, "Waiting for this room to load"));
+        assert!(shows(&rt, "Waiting for this board to load"));
     }
 
     #[test]
@@ -2677,7 +2677,7 @@ mod purging {
             assert!(s.chat.dm_tick(t0 + dm_purge::ANSWER_WAIT));
         });
         rt.frame(0.2);
-        assert!(shows(&rt, "River has not answered yet"));
+        assert!(shows(&rt, "FreeTalk has not answered yet"));
         assert_eq!(rt.state.chat.dm_purge_block(), None);
         assert!(!dimmed(&rt, "dm-purge"));
         // A late answer still counts.
@@ -2685,7 +2685,7 @@ mod purging {
         rt.update(move |s, _| s.chat.dm_purged(ROOM, &peer_key(), ticket, Ok(())));
         rt.frame(0.2);
         rt.frame(0.8);
-        assert!(!shows(&rt, "River has not answered yet"));
+        assert!(!shows(&rt, "FreeTalk has not answered yet"));
     }
 
     #[test]
@@ -2772,7 +2772,7 @@ mod purging {
                 &["dm-purge-confirm", "dm-purge-cancel", "dm-purge-what"],
                 &[
                     "Delete their messages?",
-                    "Priya Raman sent you in this room",
+                    "Priya Raman sent you on this board",
                 ],
                 &[],
             ),
@@ -2801,7 +2801,7 @@ mod purging {
             (
                 "chat-dm-purge-refused",
                 &["dm-purge-error"],
-                &["Not deleted. The room records at most 1000"],
+                &["Not deleted. The board records at most 1000"],
                 &[],
             ),
             (
@@ -2825,7 +2825,7 @@ mod purging {
             (
                 "chat-dm-purge-off-loading",
                 &["dm-purge", "dm-purge-off"],
-                &["Waiting for this room to load"],
+                &["Waiting for this board to load"],
                 &[],
             ),
         ] {

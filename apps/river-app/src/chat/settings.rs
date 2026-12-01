@@ -305,8 +305,8 @@ fn connection_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El {
         );
     }
     let about = label(
-        "Freenet updates itself in the background. River does not replace it, and never stops \
-         a Freenet it did not start. River needs Freenet 0.2.156 or newer.",
+        "Freenet updates itself in the background. FreeTalk does not replace it, and never stops \
+         a Freenet it did not start. FreeTalk needs Freenet 0.2.156 or newer.",
         st::SMALL,
         p.text_muted,
     )
@@ -348,7 +348,7 @@ fn connection_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El {
                 label("Node status", st::BODY, p.text),
                 Some(
                     label(
-                        "Whether River is connected, and details you can copy into a bug report.",
+                        "Whether FreeTalk is connected, and details you can copy into a bug report.",
                         st::SMALL,
                         p.text_muted,
                     )
@@ -397,7 +397,7 @@ fn identity_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El {
         label("Import identity", st::BODY, p.text),
         Some(
             label(
-                "Use an identity exported from another device or from the River web app.",
+                "Use an identity exported from another device or from the FreeTalk web app.",
                 st::SMALL,
                 p.text_muted,
             )
@@ -418,7 +418,7 @@ fn identity_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El {
     );
     let reason = (!can).then(|| {
         label(
-            "Not available while the app shows example rooms.",
+            "Not available while the app shows example boards.",
             st::SMALL,
             p.text_secondary,
         )
@@ -433,7 +433,7 @@ fn identity_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El {
         .child(label("Export identity", st::ROOM_STRONG, p.text))
         .child(
             label(
-                "An identity belongs to one room. Choose the room whose identity to export; \
+                "An identity belongs to one board. Choose the board whose identity to export; \
                  the token holds your private key, so treat it like a password.",
                 st::SMALL,
                 p.text_muted,
@@ -444,7 +444,7 @@ fn identity_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El {
         );
     if chat.rooms().is_empty() {
         export = export.child(
-            label("You are not in any room yet.", st::SMALL, p.text_secondary)
+            label("You are not on any board yet.", st::SMALL, p.text_secondary)
                 .wrap()
                 .w_full()
                 .key("settings-export-none"),
@@ -519,7 +519,7 @@ fn appearance_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El {
         .child(
             label(
                 format!(
-                    "Makes everything in River bigger or smaller. {} and {} do the same, and {} \
+                    "Makes everything in FreeTalk bigger or smaller. {} and {} do the same, and {} \
                      puts it back. Saved on this device.",
                     super::shortcuts::shown("Mod+=", mac),
                     super::shortcuts::shown("Mod+-", mac),
@@ -574,7 +574,7 @@ fn appearance_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El {
         Some(
             label(
                 format!(
-                    "Every key River understands. {} opens the list from anywhere.",
+                    "Every key FreeTalk understands. {} opens the list from anywhere.",
                     super::shortcuts::shown("Mod+/", mac)
                 ),
                 st::SMALL,
@@ -618,7 +618,7 @@ fn about_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El {
     let value = |text: String, key: &'static str| label(text, st::BODY, p.text).key(key);
     let river = setting_row(
         "settings-about-river-row",
-        label("River version", st::BODY, p.text),
+        label("FreeTalk version", st::BODY, p.text),
         None,
         value(
             env!("CARGO_PKG_VERSION").to_owned(),
@@ -678,7 +678,7 @@ fn notifications_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El {
         Some(
             label(
                 "Off by default, so nothing private shows on a locked screen or in a shared \
-                 screen. Off: a private room's notification shows only who wrote, and a direct \
+                 screen. Off: a private board's notification shows only who wrote, and a direct \
                  message shows no name or text.",
                 st::SMALL,
                 p.text_muted,
@@ -710,9 +710,9 @@ fn notifications_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El {
         )
         .child(
             label(
-                "Notifications for one room (all messages, mentions only, or muted) are set from \
-                 the bell in that room's header. Do not disturb is the one setting that silences \
-                 every room at once. Both settings here stay on this device, and messages held \
+                "Notifications for one board (all messages, mentions only, or muted) are set from \
+                 the bell in that board's header. Do not disturb is the one setting that silences \
+                 every board at once. Both settings here stay on this device, and messages held \
                  back are not shown later.",
                 st::SMALL,
                 p.text_muted,

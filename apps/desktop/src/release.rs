@@ -104,7 +104,7 @@ fn tag_from_latest_redirect(location: &str) -> Result<(String, Version), String>
     if version < MIN_INSTALL_VERSION {
         return Err(format!(
             "the latest release is {version}, older than {MIN_INSTALL_VERSION}, the oldest this \
-             version of River will install"
+             version of FreeTalk will install"
         ));
     }
     Ok((tag.to_string(), version))
@@ -164,8 +164,8 @@ pub fn check_manifest_version(checksums: &Checksums, version: Version) -> Result
         .map_err(|_| {
             format!(
                 "release {version}'s signed checksums don't list Freenet-{version}.dmg, which \
-                 River uses to confirm they belong to that release. Either the release is \
-                 packaged differently from what this version of River expects, or the \
+                 FreeTalk uses to confirm they belong to that release. Either the release is \
+                 packaged differently from what this version of FreeTalk expects, or the \
                  checksums are from another release."
             )
         })

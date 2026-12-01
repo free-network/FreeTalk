@@ -214,7 +214,7 @@ fn an_invitation_shows_its_room_and_its_note() {
         DmBody::Invite {
             room: bs58::encode(vk(9).as_bytes()).into_string(),
             room_label: format!(
-                "Room {}",
+                "Board {}",
                 &bs58::encode(vk(9).as_bytes()).into_string()[..8]
             ),
             note: Some("join us".into()),

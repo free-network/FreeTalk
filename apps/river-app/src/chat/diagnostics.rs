@@ -78,8 +78,8 @@ pub(super) fn diagnostics_section(chat: &super::Chat, p: &Palette, k: &Kit) -> E
         // Each sentence is true whatever else is going on: that is why there is no file.
         LogState::Elsewhere => {
             return notice(
-                "River was started with its output going elsewhere (a terminal, a file or the \
-                 system's log), so its diagnostics go there and River keeps no log file of its \
+                "FreeTalk was started with its output going elsewhere (a terminal, a file or the \
+                 system's log), so its diagnostics go there and FreeTalk keeps no log file of its \
                  own.",
                 "settings-log-elsewhere",
                 p,
@@ -87,16 +87,16 @@ pub(super) fn diagnostics_section(chat: &super::Chat, p: &Palette, k: &Kit) -> E
         }
         LogState::Stopped => {
             return notice(
-                "River's log file stopped: writing to it failed (the disk may be full), and \
-                 diagnostics since then are lost. Free some space, then start River again.",
+                "FreeTalk's log file stopped: writing to it failed (the disk may be full), and \
+                 diagnostics since then are lost. Free some space, then start FreeTalk again.",
                 "settings-log-stopped",
                 p,
             );
         }
         LogState::Unavailable => {
             return notice(
-                "River could not open its log file, so its diagnostics are lost. Check that \
-                 River's config folder can be written to, then start River again.",
+                "FreeTalk could not open its log file, so its diagnostics are lost. Check that \
+                 FreeTalk's config folder can be written to, then start FreeTalk again.",
                 "settings-log-unavailable",
                 p,
             );
@@ -112,8 +112,8 @@ pub(super) fn diagnostics_section(chat: &super::Chat, p: &Palette, k: &Kit) -> E
         )
         .child(
             label(
-                "River writes what it reports here, with the time of each line. It does not \
-                 write message text, nicknames or signing keys, but it does write room and \
+                "FreeTalk writes what it reports here, with the time of each line. It does not \
+                 write message text, nicknames or signing keys, but it does write board and \
                  contract keys, and your user name where it is part of a path: look through \
                  it before you share it. A new file starts when this one is over 2 MB at \
                  startup; the old one is kept as river.log.1.",

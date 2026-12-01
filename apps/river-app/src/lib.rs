@@ -513,7 +513,7 @@ impl RiverApp {
     fn send_notice_keyed(&mut self, key: &str, title: String, body: String) -> bool {
         self.notifier.notify(notify::Notification {
             room_key: key.into(),
-            room_name: "River".into(),
+            room_name: "FreeTalk".into(),
             title,
             body,
             mention: false,
@@ -927,7 +927,7 @@ impl RiverApp {
             // The node updates itself. When its version changes under the open app, say so.
             if let Some(old) = was.as_ref().filter(|old| *old != version) {
                 self.chat.update.node_note = Some(format!(
-                    "Freenet updated itself from {old} to {version} while River was open."
+                    "Freenet updated itself from {old} to {version} while FreeTalk was open."
                 ));
             }
             self.chat.update.node_version = Some(version.clone());
@@ -1702,7 +1702,7 @@ pub const SCENES: &[Scene] = &[
             self_install::Kind::Fresh,
             "0.1.4",
             self_install::Stage::Failed(
-                "couldn't copy River to C:\\Users\\Ana\\AppData\\Local\\Programs\\FreeTalk: access is denied".into(),
+                "couldn't copy FreeTalk to C:\\Users\\Ana\\AppData\\Local\\Programs\\FreeTalk: access is denied".into(),
             ),
         ))
     }),
@@ -1774,7 +1774,7 @@ pub const SCENES: &[Scene] = &[
         update_scene(s, true, UpdateStatus::UpToDate);
         s.chat.update.staged = Some("0.2.0".into());
         s.chat.update.restart_error = Some(
-            "River 0.2.0 did not start (the new River exited at once), so River went back to \
+            "FreeTalk 0.2.0 did not start (the new FreeTalk exited at once), so FreeTalk went back to \
              0.1.0."
                 .into(),
         );
@@ -1783,7 +1783,7 @@ pub const SCENES: &[Scene] = &[
         connect(s);
         update_scene(s, true, UpdateStatus::Idle);
         s.chat.update.notice = Some(
-            "River 0.2.0 did not start (the new River exited at once), so River went back to \
+            "FreeTalk 0.2.0 did not start (the new FreeTalk exited at once), so FreeTalk went back to \
              0.1.0."
                 .into(),
         );
@@ -1850,13 +1850,13 @@ pub const SCENES: &[Scene] = &[
         );
         s.chat.settings.open();
         s.chat.update.node_note =
-            Some("Freenet updated itself from 0.2.158 to 0.2.160 while River was open.".into());
+            Some("Freenet updated itself from 0.2.158 to 0.2.160 while FreeTalk was open.".into());
     }),
     ("chat-settings-package-managed", |s| {
         connect(s);
         update_scene(s, true, UpdateStatus::Available(example_update()));
         s.chat.update.support = UpdateSupport::External(
-            "River was installed by your package manager, which updates it.".into(),
+            "FreeTalk was installed by your package manager, which updates it.".into(),
         );
         s.chat.settings.open();
     }),
@@ -1878,7 +1878,7 @@ pub const SCENES: &[Scene] = &[
         connect(s);
         update_scene(s, true, UpdateStatus::UpToDate);
         s.chat.update.node_note =
-            Some("Freenet updated itself from 0.2.158 to 0.2.160 while River was open.".into());
+            Some("Freenet updated itself from 0.2.158 to 0.2.160 while FreeTalk was open.".into());
         s.chat.settings.open_at(chat::settings::Section::Connection);
     }),
     ("chat-settings-connection-remote", |s| {
@@ -1901,19 +1901,19 @@ pub const SCENES: &[Scene] = &[
         connect(s);
         update_scene(s, true, UpdateStatus::UpToDate);
         s.chat.update.node_note =
-            Some("Freenet updated itself from 0.2.158 to 0.2.160 while River was open.".into());
+            Some("Freenet updated itself from 0.2.158 to 0.2.160 while FreeTalk was open.".into());
         s.chat.settings.open();
     }),
     ("chat-settings-updates-notice", |s| {
         connect(s);
         update_scene(s, true, UpdateStatus::UpToDate);
         s.chat.update.notice = Some(
-            "River 0.2.0 did not start (the new River exited at once), so River went back to \
+            "FreeTalk 0.2.0 did not start (the new FreeTalk exited at once), so FreeTalk went back to \
              0.1.0."
                 .into(),
         );
         s.chat.update.node_note =
-            Some("Freenet updated itself from 0.2.158 to 0.2.160 while River was open.".into());
+            Some("Freenet updated itself from 0.2.158 to 0.2.160 while FreeTalk was open.".into());
         s.chat.settings.open_at(chat::settings::Section::Updates);
     }),
     ("chat-settings-restart-confirm", |s| {
@@ -2061,7 +2061,7 @@ pub const SCENES: &[Scene] = &[
                 "19",
                 1,
                 Err(
-                    "This invitation is damaged: it is for a different room than the message says."
+                    "This invitation is damaged: it is for a different board than the message says."
                         .into(),
                 ),
             );
@@ -2158,7 +2158,7 @@ pub const SCENES: &[Scene] = &[
         pending_dm(
             s,
             Some((
-                "Freenet took it, but the room here doesn't show it. The room didn't keep this \
+                "Freenet took it, but the board here doesn't show it. The board didn't keep this \
                  message.",
                 false,
             )),
@@ -2498,7 +2498,7 @@ pub const SCENES: &[Scene] = &[
     ("rooms-refused", |s| {
         connect(s);
         s.access = Access::Refused(
-            "Freenet won't let River use its permission over this connection. River has to \
+            "Freenet won't let FreeTalk use its permission over this connection. FreeTalk has to \
              reach Freenet directly on this computer, at 127.0.0.1:7509."
                 .into(),
         );
@@ -2571,7 +2571,7 @@ pub const SCENES: &[Scene] = &[
             chat.nickname.replace_text("Sam");
             room.own_nickname = Some(chat::model::Pending {
                 entry: 1,
-                failed: Some("Not saved. Freenet refused it: the room is full.".into()),
+                failed: Some("Not saved. Freenet refused it: the board is full.".into()),
                 retry: true,
             });
         })
@@ -2623,7 +2623,7 @@ pub const SCENES: &[Scene] = &[
                 r.deputy_changes.push(deputy_change(
                     "27",
                     true,
-                    Some("Not saved. Freenet refused it: the room is full."),
+                    Some("Not saved. Freenet refused it: the board is full."),
                     true,
                 ));
             },
@@ -3095,7 +3095,7 @@ pub const SCENES: &[Scene] = &[
                 .replace_text("Reading Circle");
             room.details.pending = Some(chat::model::Pending {
                 entry: 1,
-                failed: Some("Not saved. Freenet refused it: the room is full.".into()),
+                failed: Some("Not saved. Freenet refused it: the board is full.".into()),
                 retry: true,
             });
         })
@@ -3348,7 +3348,7 @@ pub fn spec() -> AppSpec<RiverApp> {
             }
             ev.key == rune::Key::Escape && s.chat.escape()
         }),
-        ..AppSpec::new("River", WINDOW_SIZE, RiverApp::detached, view)
+        ..AppSpec::new("FreeTalk", WINDOW_SIZE, RiverApp::detached, view)
     }
 }
 
@@ -3441,21 +3441,21 @@ fn screen(s: &RiverApp, cx: &mut Cx<RiverApp>) -> El {
             Setup::Checking if existing => panel(
                 t,
                 &format!("Checking the node at {at}…"),
-                "River is asking it whether it is Freenet, and which version.",
+                "FreeTalk is asking it whether it is Freenet, and which version.",
                 None,
                 vec![],
             ),
             Setup::Checking => panel(
                 t,
                 "Looking for Freenet…",
-                "River runs on Freenet, a peer-to-peer network on your own computer.",
+                "FreeTalk runs on Freenet, a peer-to-peer network on your own computer.",
                 None,
                 vec![],
             ),
             Setup::NotInstalled if s.can_install() => panel(
                 t,
                 "Freenet isn't installed",
-                "River needs Freenet running on this computer. River can download it from the official release, check its signature, and set it up to run in the background.",
+                "FreeTalk needs Freenet running on this computer. FreeTalk can download it from the official release, check its signature, and set it up to run in the background.",
                 None,
                 vec![
                     Button::new("Install Freenet")
@@ -3476,7 +3476,7 @@ fn screen(s: &RiverApp, cx: &mut Cx<RiverApp>) -> El {
             Setup::NotInstalled => panel(
                 t,
                 "Freenet isn't installed",
-                "River needs Freenet running on this computer. Install it, then try again.",
+                "FreeTalk needs Freenet running on this computer. Install it, then try again.",
                 None,
                 vec![
                     manual_install_button(&k),
@@ -3591,14 +3591,14 @@ fn self_install_screen(
         ),
         Stage::Working => panel(
             t,
-            "Installing River…",
+            "Installing FreeTalk…",
             "This takes a few seconds.",
             None,
             vec![],
         ),
         Stage::Done(words) => panel(
             t,
-            "River is installed",
+            "FreeTalk is installed",
             words,
             None,
             vec![
@@ -3611,7 +3611,7 @@ fn self_install_screen(
         ),
         Stage::Failed(words) => panel(
             t,
-            "River was not installed",
+            "FreeTalk was not installed",
             words,
             None,
             vec![install_button("Try again"), run_button],
@@ -3637,8 +3637,8 @@ fn rooms_panel(t: Look, access: &Access, k: &Kit, node: &NodeChoice) -> El {
     match access {
         Access::Example | Access::Ready | Access::Connecting => panel(
             t,
-            "Opening your rooms…",
-            "River is reading your rooms from Freenet.",
+            "Opening your boards…",
+            "FreeTalk is reading your boards from Freenet.",
             None,
             vec![],
         ),
@@ -3646,7 +3646,7 @@ fn rooms_panel(t: Look, access: &Access, k: &Kit, node: &NodeChoice) -> El {
             let url = approve_url.clone();
             let body = if existing {
                 format!(
-                    "Freenet keeps your rooms for River in your browser. Press the button to \
+                    "Freenet keeps your boards for FreeTalk in your browser. Press the button to \
                      open a Freenet page in your browser that asks whether this app may use \
                      them too, then choose Allow there. The page is at {at}, so that address \
                      has to work in this computer's browser too: for a node reached through an \
@@ -3654,14 +3654,14 @@ fn rooms_panel(t: Look, access: &Access, k: &Kit, node: &NodeChoice) -> El {
                      localhost:7509."
                 )
             } else {
-                "Freenet keeps your rooms for River in your browser. Press the button to open \
+                "Freenet keeps your boards for FreeTalk in your browser. Press the button to open \
                  a Freenet page in your browser that asks whether this app may use them too, \
                  then choose Allow there."
                     .to_owned()
             };
             panel(
                 t,
-                "Allow River to open your rooms",
+                "Allow FreeTalk to open your boards",
                 &body,
                 None,
                 vec![
@@ -3678,14 +3678,14 @@ fn rooms_panel(t: Look, access: &Access, k: &Kit, node: &NodeChoice) -> El {
         Access::NotApproved { expired } => panel(
             t,
             if *expired {
-                "The request to open your rooms expired"
+                "The request to open your boards expired"
             } else {
-                "River wasn't allowed to open your rooms"
+                "FreeTalk wasn't allowed to open your boards"
             },
             if *expired {
                 "Freenet's page in your browser wasn't answered in time. Ask again for a new one."
             } else {
-                "Freenet's page in your browser was answered with Deny. To see your rooms here, \
+                "Freenet's page in your browser was answered with Deny. To see your boards here, \
                  ask again and choose Allow."
             },
             None,
@@ -3693,10 +3693,10 @@ fn rooms_panel(t: Look, access: &Access, k: &Kit, node: &NodeChoice) -> El {
         ),
         Access::PermissionRemoved => panel(
             t,
-            "River's permission was removed",
-            "River no longer has Freenet's permission to open your rooms: it was revoked on \
+            "FreeTalk's permission was removed",
+            "FreeTalk no longer has Freenet's permission to open your boards: it was revoked on \
              Freenet's Apps and permissions page, or Freenet lost it. Ask again to see your \
-             rooms here.",
+             boards here.",
             None,
             vec![ask_again_button(k)],
         ),
@@ -3704,7 +3704,7 @@ fn rooms_panel(t: Look, access: &Access, k: &Kit, node: &NodeChoice) -> El {
             t,
             "Freenet needs an update",
             &format!(
-                "To open your rooms, River needs Freenet {} or newer. Update it (run \
+                "To open your boards, FreeTalk needs Freenet {} or newer. Update it (run \
                  `freenet update`, or install the latest from freenet.org), then try again.",
                 rooms::grant::GRANT_NODE_VERSION
             ),
@@ -3717,7 +3717,7 @@ fn rooms_panel(t: Look, access: &Access, k: &Kit, node: &NodeChoice) -> El {
         ),
         Access::Refused(message) => panel(
             t,
-            "River can't open your rooms",
+            "FreeTalk can't open your boards",
             message,
             None,
             vec![rooms_retry_button(k), use_node_button(k, existing)],
@@ -3729,11 +3729,11 @@ fn rooms_panel(t: Look, access: &Access, k: &Kit, node: &NodeChoice) -> El {
             "Can't reach Freenet",
             &if existing {
                 format!(
-                    "Nothing is answering River at {at} yet. River will keep trying. If you \
+                    "Nothing is answering FreeTalk at {at} yet. FreeTalk will keep trying. If you \
                      reach the node through an SSH tunnel or a VPN, check that it is up."
                 )
             } else {
-                "Freenet on this computer isn't answering River yet. River will keep trying."
+                "Freenet on this computer isn't answering FreeTalk yet. FreeTalk will keep trying."
                     .to_owned()
             },
             None,
@@ -3841,7 +3841,7 @@ fn panel_with(
                 .mb(10.0)
                 .center_y()
                 .child(mark)
-                .child(text("River").font(chat::style::BRAND).color(p.text)),
+                .child(text("FreeTalk").font(chat::style::BRAND).color(p.text)),
         )
         .child(
             text(title.to_owned())
@@ -5199,7 +5199,7 @@ mod tests {
         let chat::JoinPreview::Refused(why) = rt.state.chat.form.join.clone() else {
             panic!("a forged invitation is refused");
         };
-        assert!(why.contains("different room"), "{why}");
+        assert!(why.contains("different board"), "{why}");
     }
 
     #[test]
@@ -5246,7 +5246,7 @@ mod tests {
     #[test]
     fn native_invite_message_is_the_web_uis() {
         let web = web_invite_message("Town Square", "http://x/?invitation=abc");
-        assert!(web.starts_with("You've been invited to join the chat room \"Town Square\"!"));
+        assert!(web.starts_with("You've been invited to join the board \"Town Square\"!"));
         assert_eq!(
             rooms::create::invitation_message("Town Square", "http://x/?invitation=abc"),
             web
@@ -5431,7 +5431,7 @@ mod tests {
             preview_with(&key, &link, |r| {
                 r.not_member = true;
                 r.send_block =
-                    Some("You have been banned from sending messages in this room.".into());
+                    Some("You have been banned from sending messages on this board.".into());
             }),
             chat::JoinPreview::Have { .. }
         ));
@@ -5654,7 +5654,7 @@ mod tests {
         );
         press(&mut rt, "ns-copy");
         let copied: String = (*board.text().expect("diagnostics were copied")).clone();
-        assert!(copied.starts_with("River node status\n"), "{copied}");
+        assert!(copied.starts_with("FreeTalk node status\n"), "{copied}");
         assert!(
             copied.contains("Node host and port (identifying if remote): 127.0.0.1:7509"),
             "{copied}"
@@ -5967,7 +5967,7 @@ mod tests {
                 RoomsUpdate::Export {
                     room: open,
                     token: Err(
-                        "Cannot export: the signing key for this room is not stored here.".into(),
+                        "Cannot export: the signing key for this board is not stored here.".into(),
                     ),
                 },
                 tx,

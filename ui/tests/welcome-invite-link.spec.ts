@@ -21,7 +21,7 @@ async function expectInviteLink(page: Page) {
   // none, so the load state resolves to `List`). Since freenet/river#509 the
   // no-room screen has four states; the link survives all of them via
   // `NoRoomFooter`, and `rooms-loading-state.spec.ts` covers the other three.
-  await expect(page.getByText("Welcome to River")).toBeVisible({
+  await expect(page.getByText("Welcome to FreeTalk")).toBeVisible({
     timeout: 5_000,
   });
 

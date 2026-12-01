@@ -569,7 +569,7 @@ pub(crate) fn select_display_name(
     raw: impl FnOnce() -> String,
 ) -> String {
     if awaiting_state {
-        return "Loading room\u{2026}".to_string();
+        return "Loading board\u{2026}".to_string();
     }
     decrypted.unwrap_or_else(raw)
 }
@@ -831,7 +831,7 @@ impl RoomData {
                 .chars()
                 .take(8)
                 .collect();
-            format!("Room {prefix}")
+            format!("Board {prefix}")
         } else {
             self.display_name()
         }
@@ -1884,17 +1884,19 @@ impl RoomData {
 
         // Only allow rotation for private rooms
         if !self.is_private() {
-            return Err("Cannot rotate secret for public room".to_string());
+            return Err("Cannot rotate secret for public board".to_string());
         }
 
         // Only the room owner can rotate secrets. Rotation also DERIVES the
         // new secret from the owner's seed and signs the record, so the
         // private key is required on top of the ownership check.
         let Some(self_sk) = self.signing_key().cloned() else {
-            return Err("No local signing key for this room; cannot rotate the secret".to_string());
+            return Err(
+                "No local signing key for this board; cannot rotate the secret".to_string(),
+            );
         };
         if self.owner_vk != self_sk.verifying_key() {
-            return Err("Only room owner can rotate secrets".to_string());
+            return Err("Only board owner can rotate secrets".to_string());
         }
 
         // Get current version and increment. Bail on overflow so we don't
@@ -6718,11 +6720,11 @@ mod tests {
         let mut rng = rand::thread_rng();
         let vk = SigningKey::generate(&mut rng).verifying_key();
         let waiting = test_minimal_room_data(vk);
-        assert_eq!(waiting.display_name(), "Loading room\u{2026}");
+        assert_eq!(waiting.display_name(), "Loading board\u{2026}");
         let text = waiting.display_name_for_text();
-        assert!(text.starts_with("Room "), "{text}");
+        assert!(text.starts_with("Board "), "{text}");
         assert!(!text.contains("Loading"), "{text}");
-        assert_eq!(text.chars().count(), "Room ".len() + 8);
+        assert_eq!(text.chars().count(), "Board ".len() + 8);
     }
 
     /// The callers whose output leaves the screen or is not a rail row must
@@ -6766,10 +6768,10 @@ mod tests {
         let public_room = test_minimal_room_data(SigningKey::generate(&mut rng).verifying_key());
         // A stand-in state (no state from the network yet) is not named
         // "Default Room Name".
-        assert_eq!(public_room.display_name(), "Loading room\u{2026}");
+        assert_eq!(public_room.display_name(), "Loading board\u{2026}");
         assert_eq!(
             select_display_name(true, Some("Real".into()), || "raw".into()),
-            "Loading room\u{2026}"
+            "Loading board\u{2026}"
         );
         assert_eq!(
             select_display_name(false, Some("Real".into()), || "raw".into()),

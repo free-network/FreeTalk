@@ -52,7 +52,7 @@ pub(super) fn notify_dialog(room: &Room, mode: NotificationMode, k: &Kit, layer:
     .child(group.build(k).key("notify-mode-options"))
     .child(
         label(
-            "Applies to this room and syncs across your devices.",
+            "Applies to this board and syncs across your devices.",
             st::SMALL,
             p.text_muted,
         )

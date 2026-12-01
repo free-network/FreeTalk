@@ -18,11 +18,11 @@ test.describe("Rooms rail", () => {
     const rail = page.getByTestId("rooms-rail");
 
     const brand = rail.getByTestId("rail-brand");
-    await expect(brand).toContainText("River");
+    await expect(brand).toContainText("FreeTalk");
     expect((await brand.locator("img").boundingBox())!.width).toBeCloseTo(30, 0);
 
     // Still a heading, now in sentence case and not shouted.
-    const heading = rail.getByRole("heading", { name: "Rooms", exact: true });
+    const heading = rail.getByRole("heading", { name: "Boards", exact: true });
     await expect(heading).toBeVisible();
     expect(await heading.evaluate((el) => getComputedStyle(el).textTransform)).toBe("none");
 
@@ -88,9 +88,9 @@ test.describe("Rooms rail on a phone", () => {
     // FreeTalk: the rail is the `#/rooms` page, where waitForApp leaves the app.
     await openRoomList(page);
     const rail = page.getByTestId("rooms-rail");
-    await expect(rail.getByTestId("rail-brand-mobile")).toContainText("River");
+    await expect(rail.getByTestId("rail-brand-mobile")).toContainText("FreeTalk");
     await expect(rail.getByTestId("rail-brand-mobile").locator("img")).toBeVisible();
-    await expect(rail.getByRole("heading", { name: "Rooms", exact: true })).toBeVisible();
-    await expect(rail.getByText("Rooms", { exact: true })).toHaveCount(1);
+    await expect(rail.getByRole("heading", { name: "Boards", exact: true })).toBeVisible();
+    await expect(rail.getByText("Boards", { exact: true })).toHaveCount(1);
   });
 });

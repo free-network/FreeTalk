@@ -217,7 +217,7 @@ fn secrets_by_version_are_in_version_order() {
 
 /// A public room owned by `owner`, and an invitation into it from the owner.
 fn public_room_and_invitation(owner: &SigningKey) -> (ChatRoomStateV1, Invitation) {
-    let plan = new_room(owner.clone(), "Open room", "Olive", false).unwrap();
+    let plan = new_room(owner.clone(), "Open board", "Olive", false).unwrap();
     let room = LiveRoom::new(stored(&plan.room));
     let (inv, _) = invitation(&room, WEB_APP).unwrap();
     (plan.room.room_state, inv)
@@ -573,16 +573,14 @@ fn an_invitation_whose_membership_is_for_another_room_is_refused() {
     // Names one room, grants membership in another.
     inv.room = SigningKey::from_bytes(&[52; 32]).verifying_key();
     let why = invitation_refusal(&inv).unwrap();
-    assert!(why.contains("different room"), "{why}");
+    assert!(why.contains("different board"), "{why}");
     assert!(decode_invitation(&inv.to_encoded_string().unwrap()).is_err());
 }
 
 #[test]
 fn the_invitation_message_is_the_web_uis_and_cleans_the_room_name() {
     let msg = invitation_message("Book club", "http://x/?invitation=abc");
-    assert!(
-        msg.starts_with("You've been invited to join the chat room \"Book club\"!\n\nTo join:\n")
-    );
+    assert!(msg.starts_with("You've been invited to join the board \"Book club\"!\n\nTo join:\n"));
     assert!(msg.contains("1. Install Freenet from https://freenet.org\n"));
     assert!(msg.contains("2. Open this link:\nhttp://x/?invitation=abc\n\n"));
     assert!(msg.contains("for you only"));
@@ -613,14 +611,14 @@ fn the_invitation_message_is_the_web_uis_and_cleans_the_room_name() {
     assert_eq!(plain_room_name("a\u{200D}b"), "a\u{200D}b");
     for hidden in ["\u{202E}\u{200B}", "\u{2028}", "   ", ""] {
         assert_eq!(plain_room_name(hidden), "");
-        assert_eq!(room_name_or_standin(hidden), "this chat room");
-        assert!(invitation_message(hidden, "l").contains("\"this chat room\""));
+        assert_eq!(room_name_or_standin(hidden), "this board");
+        assert!(invitation_message(hidden, "l").contains("\"this board\""));
     }
     // The cut is on a character, not a byte, and a name of nothing visible gets the stand-in.
     assert_eq!(plain_room_name(&"\u{e9}".repeat(500)).chars().count(), 80);
     assert!(invitation_message(&"x".repeat(500), "l").len() < 700);
-    assert!(invitation_message("  ", "l").contains("\"this chat room\""));
-    assert!(invitation_message("\u{202E}\u{200B}", "l").contains("\"this chat room\""));
+    assert!(invitation_message("  ", "l").contains("\"this board\""));
+    assert!(invitation_message("\u{202E}\u{200B}", "l").contains("\"this board\""));
 }
 
 #[test]

@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 pub const RIVER_WEB_APP: &str = "Dr6q4B1SQYXSzMNdf8Z9pjqZayagAVQuBwNeDcCYF243";
 
 /// The name the approval page shows (labelled there as unverified).
-pub const CLIENT_NAME: &str = "River desktop app";
+pub const CLIENT_NAME: &str = "FreeTalk desktop app";
 
 /// The first freenet-core release with app grants. A node that answers the grant routes with
 /// 404 or 405 ([`GrantOutcome::Unsupported`]) is older than this.
@@ -178,13 +178,13 @@ fn request_grant_paced(
                 sleep(pacing.pause);
             }
             429 | 503 => {
-                return GrantOutcome::Unreachable("Freenet isn't ready for River yet".into());
+                return GrantOutcome::Unreachable("Freenet isn't ready for FreeTalk yet".into());
             }
             status => return GrantOutcome::Refused(refusal(status, &reply.body)),
         }
     };
     let Some(created) = parse_created(&created.body, authority) else {
-        return GrantOutcome::Refused("Freenet sent an answer River doesn't understand.".into());
+        return GrantOutcome::Refused("Freenet sent an answer FreeTalk doesn't understand.".into());
     };
     // The request is answerable for `expires_in_secs`; past that (and a margin for a slow
     // answer) the node has forgotten it, whatever it says.
@@ -230,7 +230,7 @@ fn request_grant_paced(
                 return match token_field(&reply.body) {
                     Some(t) => GrantOutcome::Approved(GrantToken::new(t)),
                     None => GrantOutcome::Refused(
-                        "Freenet approved River but sent no token. Try again.".into(),
+                        "Freenet approved FreeTalk but sent no token. Try again.".into(),
                     ),
                 };
             }
@@ -326,13 +326,13 @@ fn refusal(status: u16, body: &str) -> String {
         // connection with a loopback `Host`). Said plainly, since a node on another machine
         // lands here.
         Some(r) if status == 403 && r.starts_with("loopback") => format!(
-            "Freenet refused River's request ({status}: {r}). Freenet only gives River its \
+            "Freenet refused FreeTalk's request ({status}: {r}). Freenet only gives FreeTalk its \
              permission over a connection from the same computer. To use a node on another \
-             machine, reach it through an SSH tunnel and give River the tunnel's address on \
+             machine, reach it through an SSH tunnel and give FreeTalk the tunnel's address on \
              this computer, such as localhost:7509."
         ),
-        Some(r) => format!("Freenet refused River's request ({status}: {r})."),
-        None => format!("Freenet refused River's request ({status})."),
+        Some(r) => format!("Freenet refused FreeTalk's request ({status}: {r})."),
+        None => format!("Freenet refused FreeTalk's request ({status})."),
     }
 }
 
@@ -637,9 +637,9 @@ mod tests {
         assert_eq!(
             outcome,
             GrantOutcome::Refused(
-                "Freenet refused River's request (403: loopback only). Freenet only gives \
-                 River its permission over a connection from the same computer. To use a node \
-                 on another machine, reach it through an SSH tunnel and give River the \
+                "Freenet refused FreeTalk's request (403: loopback only). Freenet only gives \
+                 FreeTalk its permission over a connection from the same computer. To use a node \
+                 on another machine, reach it through an SSH tunnel and give FreeTalk the \
                  tunnel's address on this computer, such as localhost:7509."
                     .into()
             )
@@ -647,7 +647,7 @@ mod tests {
         let (outcome, _, _) = run(vec![Ok((403, r#"{"error":"forbidden"}"#))]);
         assert_eq!(
             outcome,
-            GrantOutcome::Refused("Freenet refused River's request (403: forbidden).".into())
+            GrantOutcome::Refused("Freenet refused FreeTalk's request (403: forbidden).".into())
         );
     }
 

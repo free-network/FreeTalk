@@ -33,7 +33,7 @@ pub fn preflight(binary: &Path, version: Version) -> Result<(), String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("the new River does not run on this computer: {e}"))?;
+        .map_err(|e| format!("the new FreeTalk does not run on this computer: {e}"))?;
     let deadline = Instant::now() + PREFLIGHT_DEADLINE;
     let status = loop {
         match child.try_wait() {
@@ -42,7 +42,7 @@ pub fn preflight(binary: &Path, version: Version) -> Result<(), String> {
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("the new River did not answer a version check in time".into());
+                return Err("the new FreeTalk did not answer a version check in time".into());
             }
         }
     };
@@ -52,7 +52,7 @@ pub fn preflight(binary: &Path, version: Version) -> Result<(), String> {
     }
     if !status.success() || said.trim() != format!("river {version}") {
         return Err(format!(
-            "the new River did not report version {version} (it said {:?})",
+            "the new FreeTalk did not report version {version} (it said {:?})",
             said.trim()
         ));
     }

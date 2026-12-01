@@ -137,7 +137,7 @@ pub fn EditRoomModal() -> Element {
                     class: "relative z-10 w-full max-w-md mx-4 bg-panel rounded-xl shadow-xl border border-border max-h-[90vh] overflow-y-auto",
                     div {
                         class: "p-6",
-                        h1 { class: "text-[16px] font-semibold text-text mb-4", "Room Details" }
+                        h1 { class: "text-[16px] font-semibold text-text mb-4", "Board Details" }
 
                         // A key-less owner gets the read-only modal. Say why,
                         // rather than leaving every control unexplainedly
@@ -147,7 +147,7 @@ pub fn EditRoomModal() -> Element {
                             p {
                                 "data-testid": "edit-room-no-key-notice",
                                 class: "mb-4 px-3 py-2 rounded-lg bg-warning-bg border-l-[3px] border-warning text-text text-sm",
-                                "This device doesn't hold your key for this room, so you can't change its settings here."
+                                "This device doesn't hold your key for this board, so you can't change its settings here."
                             }
                         }
 
@@ -207,13 +207,13 @@ pub fn EditRoomModal() -> Element {
                                 field: ConfigField::MaxNicknameSize,
                             }
                             NumericConfigField {
-                                label: "Max Room Name Size",
+                                label: "Max Board Name Size",
                                 value: config.max_room_name,
                                 config: config.clone(),
                                 field: ConfigField::MaxRoomName,
                             }
                             NumericConfigField {
-                                label: "Max Room Description Size",
+                                label: "Max Board Description Size",
                                 value: config.max_room_description,
                                 config: config.clone(),
                                 field: ConfigField::MaxRoomDescription,
@@ -228,7 +228,7 @@ pub fn EditRoomModal() -> Element {
                                 label {
                                     class: "block text-sm font-medium text-text-muted mb-1",
                                     title: "Ed25519 public key (Curve25519 elliptic curve)",
-                                    "Room Public Key"
+                                    "Board Public Key"
                                 }
                                 div {
                                     class: "flex items-center gap-2",
@@ -246,7 +246,7 @@ pub fn EditRoomModal() -> Element {
                                     CopyButton {
                                         value: bs58::encode(room_data.owner_vk.as_bytes()).into_string(),
                                         testid: "room-public-key-copy-button",
-                                        label: "Copy room public key",
+                                        label: "Copy board public key",
                                     }
                                 }
                             }
@@ -273,7 +273,7 @@ pub fn EditRoomModal() -> Element {
                                         }
                                     }
                                     p { class: "mt-1 text-[13px] text-text-muted",
-                                        "Anyone with this link can read the room. They cannot post until they join."
+                                        "Anyone with this link can read the board. They cannot post until they join."
                                     }
                                     ShortLinkCopy { owner_vk: room_data.owner_vk }
                                 }
@@ -320,9 +320,9 @@ pub fn EditRoomModal() -> Element {
                                 let is_owner = gate.is_owner;
                                 let can_rotate = gate.can_edit;
                                 let rotate_title = if can_rotate {
-                                    "Rotate room secret now (e.g., after suspecting a leak). The delegate also rotates automatically when the member set changes."
+                                    "Rotate board secret now (e.g., after suspecting a leak). The delegate also rotates automatically when the member set changes."
                                 } else {
-                                    "This device doesn't hold your key for this room, so it can't rotate the secret."
+                                    "This device doesn't hold your key for this board, so it can't rotate the secret."
                                 };
                                 let secret_version = room_data.room_state.secrets.current_version;
                                 let owner_vk = room_data.owner_vk;
@@ -418,9 +418,9 @@ pub fn EditRoomModal() -> Element {
                                 p {
                                     class: "text-[15px] text-text mb-3",
                                     if *user_is_owner.read() {
-                                        "Warning: You are the owner of this room. Leaving will permanently delete it for you. Other members might retain access if they have the contract key, but coordination will be lost."
+                                        "Warning: You are the owner of this board. Leaving will permanently delete it for you. Other members might retain access if they have the contract key, but coordination will be lost."
                                     } else {
-                                        "Are you sure you want to leave this room? This action cannot be undone."
+                                        "Are you sure you want to leave this board? This action cannot be undone."
                                     }
                                 }
                                 div {
@@ -489,7 +489,7 @@ pub fn EditRoomModal() -> Element {
                                     "data-testid": "edit-room-leave-button",
                                     class: "px-4 py-2 border border-danger text-danger hover:bg-error-bg rounded-lg transition-colors",
                                     onclick: move |_| show_leave_confirmation.set(true),
-                                    "Leave Room"
+                                    "Leave Board"
                                 }
                             }
                         }
@@ -655,18 +655,19 @@ fn RoomDescriptionField(config: Configuration, is_owner: bool) -> Element {
             description: sealed_desc,
         };
 
-        let refusal = sign_and_apply_configuration(owner_key, new_config, "Room description").err();
+        let refusal =
+            sign_and_apply_configuration(owner_key, new_config, "Board description").err();
         crate::util::defer(move || config_error.set(refusal));
     };
 
     rsx! {
         div { class: "mb-4",
-            label { class: "block text-sm font-medium text-text-muted mb-2", "Room Description" }
+            label { class: "block text-sm font-medium text-text-muted mb-2", "Board Description" }
             textarea {
                 "data-testid": "room-description-input",
                 class: "w-full px-3 py-2 bg-surface border border-border rounded-xl text-text placeholder-text-muted focus:outline-none focus:border-text-muted disabled:opacity-50 disabled:cursor-not-allowed resize-y",
                 rows: "3",
-                placeholder: "Optional room description",
+                placeholder: "Optional board description",
                 value: "{description}",
                 readonly: !is_owner,
                 disabled: !is_owner,
@@ -841,7 +842,7 @@ fn MaxMembersField(
             }
             if is_full {
                 p { class: "text-xs text-danger mb-1",
-                    "Room is full — new members will be rejected."
+                    "Board is full — new members will be rejected."
                 }
             }
             if is_owner {

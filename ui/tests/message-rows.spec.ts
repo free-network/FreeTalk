@@ -327,8 +327,8 @@ test.describe("Message headers", () => {
     const ownerTag = history.getByTestId("message-author-owner-tag").first();
     await expect(ownerTag).toBeVisible({ timeout: 15_000 });
     await expect(ownerTag).toHaveText(/owner/i);
-    await expect(ownerTag).toHaveAttribute("title", "Room Owner");
-    await expect(ownerTag).toHaveAttribute("aria-label", "Room Owner");
+    await expect(ownerTag).toHaveAttribute("title", "Board Owner");
+    await expect(ownerTag).toHaveAttribute("aria-label", "Board Owner");
     // Only on the owner's own header.
     const ownerNames = await history.getByTestId("message-author-owner-tag").evaluateAll((tags) =>
       tags.map((t) => t.parentElement!.querySelector('[data-testid="message-author-name"]')!.textContent),

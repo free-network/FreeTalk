@@ -917,7 +917,7 @@ fn render_pending_subscription_state() -> Element {
     rsx! {
         div {
             class: "text-center py-4",
-            p { class: "mb-4 text-text", "Preparing to subscribe to room" }
+            p { class: "mb-4 text-text", "Preparing to subscribe to board" }
             div { class: "w-full h-2 bg-surface rounded-full overflow-hidden",
                 div { class: "h-full bg-[var(--color-link)] animate-pulse w-1/2" }
             }
@@ -930,7 +930,7 @@ fn render_subscribing_state() -> Element {
     rsx! {
         div {
             class: "text-center py-4",
-            p { class: "mb-4 text-text", "Subscribing to room" }
+            p { class: "mb-4 text-text", "Subscribing to board" }
             div { class: "w-full h-2 bg-surface rounded-full overflow-hidden",
                 div { class: "h-full bg-[var(--color-link)] animate-pulse w-2/3" }
             }
@@ -950,7 +950,7 @@ fn render_error_state(
     rsx! {
         div {
             class: "bg-error-bg border-l-[3px] border-danger rounded-lg p-4",
-            p { class: "mb-4 text-text", "Failed to retrieve room: {error}" }
+            p { class: "mb-4 text-text", "Failed to retrieve board: {error}" }
             div {
                 class: "flex gap-3",
                 button {
@@ -1137,7 +1137,7 @@ fn check_membership_status(inv: &Invitation, current_rooms: &Rooms) -> (bool, bo
 /// the URL parameter still present) doesn't re-open it.
 fn render_already_member(inv: Invitation, invitation: Signal<Option<Invitation>>) -> Element {
     rsx! {
-        p { class: "text-text mb-4", "You are already a member of this room with your current key." }
+        p { class: "text-text mb-4", "You are already a member of this board with your current key." }
         button {
             class: "px-4 py-2 bg-surface hover:bg-surface-hover border border-border-hover text-text font-medium rounded-lg transition-colors",
             onmounted: move |cx| {
@@ -1160,7 +1160,7 @@ fn render_restore_access_option(
     invitation: Signal<Option<Invitation>>,
 ) -> Element {
     rsx! {
-        p { class: "text-text mb-2", "This invitation is for a member that already exists in the room." }
+        p { class: "text-text mb-2", "This invitation is for a member that already exists on the board." }
         p { class: "text-text-muted mb-4", "If you lost access to your previous key, you can use this invitation to restore access with your current key." }
         div {
             class: "flex gap-3",
@@ -1242,11 +1242,11 @@ fn render_new_invitation(inv: Invitation, invitation: Signal<Option<Invitation>>
     let accept_disabled = invitation_accept_disabled(&nickname.read(), refusal.as_ref());
 
     rsx! {
-        p { class: "text-[15px] text-text mb-2", "You have been invited to join a new room." }
+        p { class: "text-[15px] text-text mb-2", "You have been invited to join a new board." }
         p { class: "text-[13px] text-text-muted mb-4",
             "Choose "
             span { class: "text-text font-medium", "your own display name" }
-            " (not the room's name). It's what other members will see when you send messages:"
+            " (not the board's name). It's what other members will see when you send messages:"
         }
 
         div { class: "mb-4",

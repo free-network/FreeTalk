@@ -547,7 +547,7 @@ fn the_update_switch_is_a_named_switch_and_the_toggle_is_unchanged() {
         .find(|e| e.key.as_deref() == Some("settings-auto"))
         .expect("the switch");
     assert_eq!(sw.role, "switch");
-    assert_eq!(sw.label.as_deref(), Some("Update River automatically"));
+    assert_eq!(sw.label.as_deref(), Some("Update FreeTalk automatically"));
     press(&mut rt, "settings-auto");
     assert!(!rt.state.chat.update.auto);
 }
@@ -606,7 +606,7 @@ fn a_node_note_marks_the_connection_section_and_the_update_notice_comes_first() 
     for size in [WINDOW_SIZE, NARROW_SCENE_SIZE] {
         let mut s = connected();
         s.chat.update.node_note =
-            Some("Freenet updated itself from 0.2.158 to 0.2.160 while River was open.".into());
+            Some("Freenet updated itself from 0.2.158 to 0.2.160 while FreeTalk was open.".into());
         s.chat.settings.open();
         let rt = render(s, size);
         assert!(
@@ -897,7 +897,7 @@ fn the_previews_preference_keeps_its_key_and_format() {
 #[test]
 fn the_notifications_section_points_to_the_rooms_bell_and_has_no_global_switch() {
     let rt = render(notifications_at(12 * 60, false, None), WINDOW_SIZE);
-    assert!(shows(&rt, "set from the bell in that room's header"));
+    assert!(shows(&rt, "set from the bell in that board's header"));
     // Three switches for do not disturb, one for previews and the room list's quick row:
     // nothing that turns every notification on or off as a whole.
     let switches = rt
@@ -1023,7 +1023,7 @@ fn graphics_is_in_appearance_only_where_the_shell_offers_it_and_reaches_the_shel
         find(&rt, key);
     }
     let note = find(&rt, "settings-graphics-note").text.unwrap();
-    assert!(note.contains("next time River starts") && note.contains("slower"));
+    assert!(note.contains("next time FreeTalk starts") && note.contains("slower"));
     assert_eq!(
         find(&rt, "settings-graphics-status").text.as_deref(),
         Some("Drawing on the GPU")
@@ -1079,7 +1079,7 @@ fn without_a_tray_there_is_no_tray_control_and_closing_is_explained() {
     press(&mut rt, "settings");
     press(&mut rt, "settings-section-background");
     assert!(rt.find("background-close-to-tray").is_none());
-    assert!(shows(&rt, "closing the window quits River"));
+    assert!(shows(&rt, "closing the window quits FreeTalk"));
     assert!(shows(&rt, "there is no tray"));
     assert!(rt.find("background-quit").is_some(), "Quit stays reachable");
     // Login still works without a tray.
@@ -1421,7 +1421,7 @@ fn the_export_dialog_names_the_room_it_is_for() {
     assert!(
         texts(&rt)
             .iter()
-            .any(|t| t.contains(&name) && t.starts_with("Room:")),
+            .any(|t| t.contains(&name) && t.starts_with("Board:")),
         "the dialog shows {name:?}: {:?}",
         texts(&rt)
     );
@@ -1452,7 +1452,7 @@ fn rooms_with_the_same_or_no_name_are_told_apart() {
     for l in &labels[..3] {
         assert!(texts(&rt).iter().any(|t| t == l), "row {l:?} is shown");
     }
-    assert!(labels[2].starts_with("Unnamed room"));
+    assert!(labels[2].starts_with("Unnamed board"));
     // A unique name stays as it is.
     let mut solo = rooms.clone();
     solo.truncate(1);
@@ -1463,7 +1463,7 @@ fn rooms_with_the_same_or_no_name_are_told_apart() {
     // The dialog uses the same label.
     let key = rooms[1].key.clone();
     press(&mut rt, &format!("settings-export-{key}"));
-    assert!(shows(&rt, &format!("Room: {}", labels[1])));
+    assert!(shows(&rt, &format!("Board: {}", labels[1])));
 }
 
 #[test]
@@ -1540,7 +1540,7 @@ fn identity_buttons_are_disabled_with_a_reason_for_the_example_rooms() {
     press(&mut rt, "settings");
     press(&mut rt, "settings-section-identity");
     assert!(rt.find("settings-identity-unavailable").is_some());
-    assert!(shows(&rt, "example rooms"));
+    assert!(shows(&rt, "example boards"));
     let key = rt.state.chat.rooms()[0].key.clone();
     press(&mut rt, &format!("settings-export-{key}"));
     assert!(is_open(&rt), "a disabled button does nothing");

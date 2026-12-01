@@ -21,7 +21,7 @@ $repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..\..')
 
 $info = (Get-Item $Exe).VersionInfo
 Write-Host "ProductName=$($info.ProductName) ProductVersion=$($info.ProductVersion) FileVersion=$($info.FileVersion) CompanyName=$($info.CompanyName)"
-if ($info.ProductName -ne 'River') { throw "$Exe has ProductName '$($info.ProductName)', expected 'River' (is the build.rs version resource missing?)" }
+if ($info.ProductName -ne 'FreeTalk') { throw "$Exe has ProductName '$($info.ProductName)', expected 'FreeTalk' (is the build.rs version resource missing?)" }
 if ($info.ProductVersion -ne $Version) { throw "$Exe has ProductVersion '$($info.ProductVersion)', expected '$Version'" }
 
 # The self-update runs a new river.exe with --version and reads its stdout through a pipe
@@ -47,17 +47,17 @@ New-Item -ItemType Directory -Path $dir | Out-Null
 Copy-Item $Exe (Join-Path $dir 'river.exe')
 Copy-Item (Join-Path $repoRoot 'LICENSE') (Join-Path $dir 'LICENSE.txt')
 @"
-River $Version for Windows (x86_64)
+FreeTalk $Version for Windows (x86_64)
 
-Run river.exe to start. River finds the Freenet node on this computer, or offers to
+Run river.exe to start. FreeTalk finds the Freenet node on this computer, or offers to
 install it.
 
-New users do not need River in the browser first: this preview sets up River's
+New users do not need FreeTalk in the browser first: this preview sets up FreeTalk's
 storage on your Freenet node itself. The first time, the app asks Freenet for
 permission: press the button in the app to open a page in your browser, on your
-Freenet node's own address (not River), and choose Allow there.
-If you already used River in your web browser, rooms from an earlier version show
-up here after you open River in the browser once.
+Freenet node's own address (not FreeTalk), and choose Allow there.
+If you already used FreeTalk in your web browser, boards from an earlier version show
+up here after you open FreeTalk in the browser once.
 
 Source: https://github.com/freenet/river
 "@ | Set-Content -Path (Join-Path $dir 'README.txt') -Encoding utf8

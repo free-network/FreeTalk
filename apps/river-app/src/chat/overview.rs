@@ -395,9 +395,9 @@ pub(super) fn overview_dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
         "You are all caught up.".to_owned()
     } else {
         let rooms = if rows.len() == 1 {
-            "1 room".to_owned()
+            "1 board".to_owned()
         } else {
-            format!("{} rooms", rows.len())
+            format!("{} boards", rows.len())
         };
         let mentions = match sum.mentions {
             0 => String::new(),
@@ -443,7 +443,7 @@ pub(super) fn overview_dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
     )
     .child(
         label(
-            "Muted rooms are left out. Rooms set to mentions and replies only count just those.",
+            "Muted boards are left out. Boards set to mentions and replies only count just those.",
             st::SMALL,
             p.text_muted,
         )

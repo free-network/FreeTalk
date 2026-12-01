@@ -106,7 +106,7 @@ fn resolve(base: &str, base_origin: &Origin, location: &str) -> Result<String, S
         ));
     }
     Err(format!(
-        "redirect from {base} to an address River will not follow"
+        "redirect from {base} to an address FreeTalk will not follow"
     ))
 }
 

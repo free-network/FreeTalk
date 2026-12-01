@@ -75,7 +75,7 @@ impl Backend {
             (n.title.clone(), n.body.clone())
         };
         let mut note = notify_rust::Notification::new();
-        note.appname("River")
+        note.appname("FreeTalk")
             .summary(&title)
             .body(&body)
             // The icon theme's name for it, which the .desktop file's `Icon=river` installs.

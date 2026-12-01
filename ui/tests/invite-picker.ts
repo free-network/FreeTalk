@@ -7,7 +7,7 @@ export function nonSelfMemberRows(page: Page): Locator {
 }
 
 export function pickerHeading(page: Page): Locator {
-  return page.getByRole("heading", { name: /invite .+ to another room/i });
+  return page.getByRole("heading", { name: /invite .+ to another board/i });
 }
 
 // Every example room lists a member other than the local user (the deputy, the impostor).

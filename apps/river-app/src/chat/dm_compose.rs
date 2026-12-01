@@ -50,7 +50,7 @@ const COLUMN_MAX_W: f32 = 60.0 + 604.0 + 24.0;
 pub const ANSWER_WAIT: Duration = Duration::from_secs(20);
 
 /// What a thread's composer says when a send has not been answered for [`ANSWER_WAIT`].
-pub const NO_ANSWER: &str = "River has not answered yet. The message may still go out: look for it \
+pub const NO_ANSWER: &str = "FreeTalk has not answered yet. The message may still go out: look for it \
      above before you send it again.";
 
 /// A send asked for and not answered yet, in one thread.
@@ -217,7 +217,7 @@ impl Chat {
     pub fn dm_block(&self) -> Option<String> {
         let (room_key, peer) = self.dm.open_key()?;
         let Some(room) = self.rooms().iter().find(|r| r.key == room_key) else {
-            return Some("This room is no longer here.".to_owned());
+            return Some("This board is no longer here.".to_owned());
         };
         if let Some(why) = &room.send_block {
             return Some(why.clone());
@@ -478,7 +478,7 @@ impl Chat {
         let Some(r) = self.rooms().iter().find(|r| r.key == room) else {
             self.reply_notices.insert(
                 NO_ROOM.to_owned(),
-                "A reply typed into a notification was not sent, and could not be kept: that room is no longer here."
+                "A reply typed into a notification was not sent, and could not be kept: that board is no longer here."
                     .to_owned(),
             );
             return Err(ReplyRefusal::NoRoom);
@@ -506,7 +506,7 @@ impl Chat {
         } else if self.dm.compose.has_unanswered(&key, &text) {
             Some((
                 ReplyRefusal::Blocked,
-                "River has not answered for an identical message, which may still go out. \
+                "FreeTalk has not answered for an identical message, which may still go out. \
                  Send it from the conversation if you still want it sent"
                     .to_owned(),
             ))

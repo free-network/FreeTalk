@@ -218,7 +218,7 @@ pub(super) fn badge(chat: &Chat) -> Option<El> {
     // In a window too small for the level, say what is drawn instead.
     let help = if drawn < percent {
         format!(
-            "Zoom is {percent}% but the window is too small for it, so River shows {drawn}%. \
+            "Zoom is {percent}% but the window is too small for it, so FreeTalk shows {drawn}%. \
              Press to reset ({reset})."
         )
     } else {

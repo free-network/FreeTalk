@@ -84,7 +84,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Room management commands
+    /// Board (room) management commands
     Room {
         #[command(subcommand)]
         command: room::RoomCommands,

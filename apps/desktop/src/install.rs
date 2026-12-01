@@ -122,7 +122,7 @@ pub fn install(
     if asset.ends_with(".tar.gz") {
         progress(InstallStep::Installing);
         let dest = binary_install_path().ok_or("couldn't find your home directory")?;
-        let marker = marker_path().ok_or("couldn't find a folder for River's data")?;
+        let marker = marker_path().ok_or("couldn't find a folder for FreeTalk's data")?;
         install_and_record(&extract_freenet(bytes)?, &dest, &marker)
     } else if asset.ends_with(".dmg") {
         progress(InstallStep::Installing);
@@ -153,14 +153,14 @@ fn install_and_record(binary: &[u8], dest: &Path, marker: &Path) -> Result<(), S
     if install_binary(binary, dest)? == Placed::AlreadyThere {
         return Err(if dest.is_file() {
             format!(
-                "Freenet appeared at {} while River was downloading it, so River left that \
+                "Freenet appeared at {} while FreeTalk was downloading it, so FreeTalk left that \
                  copy alone. Choose Try again to start it.",
                 dest.display()
             )
         } else {
             // A dangling symlink, or a directory: neither runs, and River won't remove it.
             format!(
-                "{} already exists but isn't a program River can run. Remove it, then try \
+                "{} already exists but isn't a program FreeTalk can run. Remove it, then try \
                  again.",
                 dest.display()
             )
@@ -321,13 +321,13 @@ fn copy_app_from(mount: &Path, dest_dir: &Path) -> Result<(), String> {
         return Err(if dest.is_dir() {
             // Most likely installed another way while River was downloading.
             format!(
-                "Freenet appeared at {} while River was downloading it, so River left it \
+                "Freenet appeared at {} while FreeTalk was downloading it, so FreeTalk left it \
                  alone. Choose Try again to start it.",
                 dest.display()
             )
         } else {
             format!(
-                "{} already exists but isn't an app River can open. Remove it, then try \
+                "{} already exists but isn't an app FreeTalk can open. Remove it, then try \
                  again.",
                 dest.display()
             )

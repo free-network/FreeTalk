@@ -35,7 +35,7 @@ async function openPickerAndReadTitle(page: Page, row: Locator): Promise<string>
   await openShareInvitePicker(page);
 
   const headingText = ((await pickerHeading(page).textContent()) || "").trim();
-  const match = headingText.match(/^Invite (.+) to another room$/);
+  const match = headingText.match(/^Invite (.+) to another board$/);
   expect(match, `picker header didn't match the expected format: "${headingText}"`).not.toBeNull();
   return match![1];
 }
@@ -56,12 +56,12 @@ async function closePickerAndMemberInfo(page: Page) {
 // Each candidate row is a button with aria-label
 // "Select room <name> as the invite destination".
 async function readCandidateRoomNames(page: Page): Promise<string[]> {
-  const rows = page.locator('button[aria-label^="Select room"]');
+  const rows = page.locator('button[aria-label^="Select board"]');
   const count = await rows.count();
   const names: string[] = [];
   for (let i = 0; i < count; i++) {
     const aria = (await rows.nth(i).getAttribute("aria-label")) || "";
-    const m = aria.match(/^Select room (.+) as the invite destination$/);
+    const m = aria.match(/^Select board (.+) as the invite destination$/);
     if (m) names.push(m[1]);
   }
   return names;
@@ -69,9 +69,9 @@ async function readCandidateRoomNames(page: Page): Promise<string[]> {
 
 // Select the first destination room and return its name.
 async function pickFirstCandidate(page: Page): Promise<string> {
-  const row = page.locator('button[aria-label^="Select room"]').first();
+  const row = page.locator('button[aria-label^="Select board"]').first();
   const aria = (await row.getAttribute("aria-label")) || "";
-  const name = aria.match(/^Select room (.+) as the invite destination$/)?.[1];
+  const name = aria.match(/^Select board (.+) as the invite destination$/)?.[1];
   expect(name, `unexpected candidate label "${aria}"`).toBeTruthy();
   await row.click();
   await expect(row).toHaveAttribute("aria-pressed", "true");
@@ -104,7 +104,7 @@ test.describe("Invite-via-DM picker (structured-Invite variant)", () => {
     // Selecting a candidate row enables the Send button. Candidate rows
     // carry aria-pressed; before selection none are pressed.
     const candidateRow = page
-      .locator('button[aria-label^="Select room"]')
+      .locator('button[aria-label^="Select board"]')
       .first();
     await expect(candidateRow).toHaveAttribute("aria-pressed", "false");
 
@@ -370,7 +370,7 @@ test.describe("Invite-via-DM picker (structured-Invite variant)", () => {
     // First session: open the picker, pick a candidate room.
     await openPickerAndReadTitle(page, nonSelf.nth(0));
     const firstCandidate = page
-      .locator('button[aria-label^="Select room"]')
+      .locator('button[aria-label^="Select board"]')
       .first();
     await firstCandidate.click();
     await expect(firstCandidate).toHaveAttribute("aria-pressed", "true");
@@ -381,7 +381,7 @@ test.describe("Invite-via-DM picker (structured-Invite variant)", () => {
     // should be pre-selected and Send must start disabled.
     await openPickerAndReadTitle(page, nonSelf.nth(1));
     await expect(
-      page.locator('button[aria-label^="Select room"][aria-pressed="true"]'),
+      page.locator('button[aria-label^="Select board"][aria-pressed="true"]'),
     ).toHaveCount(0);
     await expect(sendButton(page)).toBeDisabled();
   });

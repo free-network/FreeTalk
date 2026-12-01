@@ -56,8 +56,8 @@ use crate::chat::model::Pending;
 pub const BODY_CAP: usize = MAX_DM_CIPHERTEXT_BYTES - 256;
 
 /// What the sender is told when the room did not keep the message.
-pub const NOT_KEPT: &str = "The room didn't keep this message. You or the person you wrote to may \
-     no longer be listed as a member of the room. Send a message in the room first, then send \
+pub const NOT_KEPT: &str = "The board didn't keep this message. You or the person you wrote to may \
+     no longer be listed as a member of the board. Send a message on the board first, then send \
      this again.";
 
 /// Why a direct message was refused before anything was queued. The words never quote the
@@ -96,7 +96,7 @@ impl Refusal {
             Refusal::TooLong { bytes } => too_long(*bytes),
             Refusal::SelfMessage => "You can't send a direct message to yourself.".to_owned(),
             Refusal::NotMember => {
-                "That person is not a member of this room now, so they can't be sent a direct \
+                "That person is not a member of this board now, so they can't be sent a direct \
                  message."
                     .to_owned()
             }
@@ -209,7 +209,7 @@ pub fn applied(room: &LiveRoom, message: &AuthorizedDirectMessage) -> Result<Liv
     }
     let mut next = room.clone();
     next.apply_delta(delta(room, message))
-        .map_err(|e| Refusal::Refused(format!("The room refused it: {e}")))?;
+        .map_err(|e| Refusal::Refused(format!("The board refused it: {e}")))?;
     if landed(&next, message) {
         Ok(next)
     } else {

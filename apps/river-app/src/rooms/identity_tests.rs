@@ -149,7 +149,7 @@ fn an_export_is_refused_without_the_key_or_without_any_membership_record() {
     keyless.self_sk = None;
     assert_eq!(
         export_token(&LiveRoom::new(keyless)).unwrap_err(),
-        "Cannot export: the signing key for this room is not stored here."
+        "Cannot export: the signing key for this board is not stored here."
     );
 }
 
@@ -241,7 +241,7 @@ fn the_web_ui_still_exports_and_imports_with_the_same_type() {
     // The warning and the replace rule this app copies.
     assert!(web.contains("This token contains your private key. Treat it like a password"));
     assert!(web.contains("Importing will REPLACE it"));
-    assert!(web.contains("Close any other tabs or devices open to this room first."));
+    assert!(web.contains("Close any other tabs or devices open to this board first."));
     assert!(web.contains("Invalid token: {}"));
     assert!(web.contains("Copy to Clipboard"));
 }
@@ -335,7 +335,7 @@ fn a_record_for_another_owner_is_refused() {
         &other,
     );
     let err = parse_token(&e.to_armored_string()).unwrap_err();
-    assert!(err.contains("different room owner"), "{err}");
+    assert!(err.contains("different board owner"), "{err}");
 }
 
 #[test]
@@ -509,7 +509,7 @@ fn a_slot_that_is_gone_left_unreadable_or_another_rooms_is_never_written() {
     for current in [None, Some(Vec::new())] {
         let r = slot_with_identity(current.as_deref(), &e).unwrap();
         assert!(
-            matches!(&r, ImportWrite::Refuse(why) if why.contains("no longer in River's storage")),
+            matches!(&r, ImportWrite::Refuse(why) if why.contains("no longer in FreeTalk's storage")),
             "{r:?}"
         );
     }
@@ -527,7 +527,7 @@ fn a_slot_that_is_gone_left_unreadable_or_another_rooms_is_never_written() {
     let theirs = encode_new_room(&other.room).unwrap();
     let r = slot_with_identity(Some(&theirs), &e).unwrap();
     assert!(
-        matches!(&r, ImportWrite::Refuse(why) if why.contains("different room")),
+        matches!(&r, ImportWrite::Refuse(why) if why.contains("different board")),
         "{r:?}"
     );
 }
@@ -560,7 +560,7 @@ fn adding_a_room_goes_over_nothing_or_a_tombstone_and_never_over_a_room() {
     match add_room(Some(&theirs), &room, &e) {
         ImportWrite::Refuse(why) => assert_eq!(
             why,
-            "You already have this room. Import again and choose to replace your identity in it."
+            "You already have this board. Import again and choose to replace your identity in it."
         ),
         other => panic!("{other:?}"),
     }
@@ -727,7 +727,7 @@ fn a_record_whose_inviter_is_nowhere_is_refused_once_the_room_is_known() {
     // The room does not list the inviter: refused, final.
     let r = new_room(&e, &w.state, w.key).err().unwrap();
     assert!(
-        r.why.contains("can't be checked against the room") && !r.retry,
+        r.why.contains("can't be checked against the board") && !r.retry,
         "{r:?}"
     );
     // And a replace over a stored room that does not list them.
@@ -759,7 +759,7 @@ fn an_empty_chain_is_accepted_when_the_room_shows_the_inviter_and_refused_when_n
     forged.authorized_member.signature = record(&w.owner, &w.owner, &w.member).signature;
     let r = new_room(&forged, &state, w.key).err().unwrap();
     assert!(
-        r.why.contains("not signed by the member the room lists"),
+        r.why.contains("not signed by the member the board lists"),
         "{}",
         r.why
     );
@@ -772,7 +772,7 @@ fn an_empty_chain_is_accepted_when_the_room_shows_the_inviter_and_refused_when_n
     // Not listed at all: cannot be shown.
     let r = new_room(&e, &w.state, w.key).err().unwrap();
     assert!(
-        r.why.contains("can't be checked against the room"),
+        r.why.contains("can't be checked against the board"),
         "{}",
         r.why
     );
@@ -801,7 +801,7 @@ fn a_chain_with_a_missing_or_unsigned_link_is_refused() {
     .err()
     .unwrap();
     assert!(
-        r.why.contains("can't be checked against the room"),
+        r.why.contains("can't be checked against the board"),
         "{}",
         r.why
     );
@@ -813,7 +813,7 @@ fn a_chain_with_a_missing_or_unsigned_link_is_refused() {
     e.invite_chain = vec![link];
     let err = parse_token(&e.to_armored_string()).unwrap_err();
     assert!(
-        err.contains("not signed by the room's owner") || err.contains("Invalid"),
+        err.contains("not signed by the board's owner") || err.contains("Invalid"),
         "{err}"
     );
 }
@@ -827,7 +827,7 @@ fn a_chain_member_for_another_owner_is_refused() {
     e.authorized_member = record(&w.owner, &mid, &w.member);
     e.invite_chain = vec![record(&other, &other, &mid)];
     let err = parse_token(&e.to_armored_string()).unwrap_err();
-    assert!(err.contains("different room owner"), "{err}");
+    assert!(err.contains("different board owner"), "{err}");
 }
 
 #[test]

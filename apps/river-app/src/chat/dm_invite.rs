@@ -42,8 +42,8 @@ use crate::rooms::work::WorkState;
 pub const ANSWER_WAIT: Duration = Duration::from_secs(20);
 
 /// What a card says when its Accept has not been answered for [`ANSWER_WAIT`].
-pub const NO_ANSWER: &str = "River has not answered yet. The join may still start: look at the \
-     room list before you press Accept again.";
+pub const NO_ANSWER: &str = "FreeTalk has not answered yet. The join may still start: look at the \
+     board list before you press Accept again.";
 
 /// What a card offers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -318,7 +318,7 @@ pub(super) fn card(
         c = c.child(
             row()
                 .gap(6.0)
-                .child(label("Room:", st::SMALL, p.text_muted))
+                .child(label("Board:", st::SMALL, p.text_muted))
                 .child(
                     label(room.to_owned(), st::SMALL_STRONG, p.text)
                         .key(format!("dm-invite-room-{key}"))
@@ -369,8 +369,8 @@ pub(super) fn card(
         CardState::New | CardState::Refused(_) | CardState::Silent => {
             c = c.child(say(
                 format!(
-                    "Sent by {sender}. Accepting joins this room as a new member with a \
-                     generated nickname, which you can change in the room."
+                    "Sent by {sender}. Accepting joins this board as a new member with a \
+                     generated nickname, which you can change on the board."
                 ),
                 "from",
                 p.text_muted,
@@ -387,7 +387,7 @@ pub(super) fn card(
         }
         CardState::Failed(why) => {
             c = c.child(say(
-                format!("Joining failed. {why} Use Try again in the room list."),
+                format!("Joining failed. {why} Use Try again in the board list."),
                 "failed",
                 p.danger,
             ));
@@ -402,7 +402,7 @@ pub(super) fn card(
             let open = target.to_owned();
             c = c.child(
                 row().w_full().justify_end().child(
-                    Button::new("Open room")
+                    Button::new("Open board")
                         .variant(ButtonVariant::Ghost)
                         .on_press(move |s: &mut RiverApp| s.chat.select(&open))
                         .build(k)

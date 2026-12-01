@@ -437,7 +437,7 @@ fn nobody_may_ban_themselves_or_whoever_they_joined_through() {
         .push(AuthorizedMemberInfo::new(info, w.owner()));
     let room = w.room(state, &w.bo);
     match gate(&room, id(&w.bo), id(&w.ann)) {
-        Some(BanOffer::Withheld(why)) => assert!(why.contains("joined the room through")),
+        Some(BanOffer::Withheld(why)) => assert!(why.contains("joined the board through")),
         other => panic!("{other:?}"),
     }
     assert!(build(&room, id(&w.ann), at(TIME)).is_err());
@@ -500,7 +500,7 @@ fn at_the_ban_cap_the_preview_says_what_the_contract_then_does() {
     let first = build(&w.room(state.clone(), w.owner()), id(&w.cy), at(TIME)).unwrap();
     assert!(
         first.displaced.is_empty(),
-        "room under its cap lifts nothing"
+        "board under its cap lifts nothing"
     );
     let state = contract_apply(&w, &state, first.delta());
     assert_eq!(state.bans.0.len(), 1);
@@ -530,7 +530,7 @@ fn at_the_ban_cap_the_preview_says_what_the_contract_then_does() {
     );
     assert_eq!(
         lifted_notice(std::slice::from_ref(&cy), 1),
-        format!("The room keeps at most 1 bans, so the ban on {cy} was lifted.")
+        format!("The board keeps at most 1 bans, so the ban on {cy} was lifted.")
     );
     // Under the cap nothing is lifted, so nothing is said.
     let roomy = w.room(capped(&w, 10), w.owner());
@@ -649,7 +649,7 @@ fn a_ban_the_node_took_but_the_room_does_not_show_stays_unconfirmed_and_says_why
     assert!(
         view.notices[0]
             .text
-            .starts_with("Your ban of Bo: Freenet took it, but the room here doesn't show it."),
+            .starts_with("Your ban of Bo: Freenet took it, but the board here doesn't show it."),
         "{}",
         view.notices[0].text
     );
@@ -676,7 +676,7 @@ fn a_settled_ban_that_lifted_another_says_so_in_a_notice() {
     let cy = room.nickname(id(&w.cy), None);
     assert_eq!(
         view.notices[0].text,
-        format!("Your ban: The room keeps at most 1 bans, so the ban on {cy} was lifted.")
+        format!("Your ban: The board keeps at most 1 bans, so the ban on {cy} was lifted.")
     );
     // Discardable.
     let entry = view.notices[0].entry;
@@ -723,7 +723,7 @@ fn a_waiting_ban_the_other_device_already_made_is_dropped_and_a_gone_member_is_s
     assert!(next(&mut o, &pruned).is_none());
     let view = o.view(&pruned, &minutes);
     assert_eq!(view.notices.len(), 1);
-    assert!(view.notices[0].text.contains("no longer in the room"));
+    assert!(view.notices[0].text.contains("no longer on the board"));
 }
 
 #[test]
@@ -1360,7 +1360,7 @@ fn a_non_owners_ban_in_a_room_that_turned_private_says_the_owner_must_rotate() {
     assert!(
         notices[0]
             .text
-            .contains("is banned. This room is now private, so only the owner can change its secret; ask the owner to rotate it."),
+            .contains("is banned. This board is now private, so only the owner can change its secret; ask the owner to rotate it."),
         "{}",
         notices[0].text
     );

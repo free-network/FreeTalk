@@ -109,9 +109,9 @@ fn hidden_char_refusal(what: &str, s: &str) -> Option<String> {
 /// create dialog checks before it creates a room.
 pub fn create_refusal(name: &str, nickname: &str) -> Option<String> {
     if name.trim().is_empty() {
-        return Some("Give the room a name.".into());
+        return Some("Give the board a name.".into());
     }
-    if let Some(r) = hidden_char_refusal("room name", name) {
+    if let Some(r) = hidden_char_refusal("board name", name) {
         return Some(r);
     }
     if let Some(r) = hidden_char_refusal("nickname", nickname) {
@@ -240,7 +240,7 @@ pub fn new_room(
     let state = state.normalized(&params)?;
     state
         .verify(&state, &params)
-        .map_err(|e| format!("The new room is not valid: {e}"))?;
+        .map_err(|e| format!("The new board is not valid: {e}"))?;
     let mut put_state = Vec::new();
     ciborium::ser::into_writer(&state, &mut put_state).map_err(|e| e.to_string())?;
     Ok(NewRoomPlan {
@@ -277,7 +277,7 @@ pub fn invitation(room: &LiveRoom, web_app: &str) -> Result<(Invitation, String)
 pub fn mint_invitation(room: &LiveRoom) -> Result<Invitation, String> {
     let Some(inviter) = &room.stored.self_sk else {
         return Err(
-            "This computer doesn't hold your key for this room, so it can't make an invitation."
+            "This computer doesn't hold your key for this board, so it can't make an invitation."
                 .into(),
         );
     };
@@ -354,7 +354,7 @@ pub fn invitation_refusal(invitation: &Invitation) -> Option<String> {
     // The membership it grants must be in the room it names.
     if invitation.invitee.member.owner_member_id != MemberId::from(&invitation.room) {
         return Some(
-            "This invitation is damaged: the membership it grants is for a different room than \
+            "This invitation is damaged: the membership it grants is for a different board than \
              the one it names."
                 .into(),
         );
@@ -379,7 +379,7 @@ pub fn plain_room_name(name: &str) -> String {
 pub fn room_name_or_standin(name: &str) -> String {
     let plain = plain_room_name(name);
     if plain.is_empty() {
-        "this chat room".to_owned()
+        "this board".to_owned()
     } else {
         plain
     }
@@ -392,7 +392,7 @@ pub fn room_name_or_standin(name: &str) -> String {
 pub fn invitation_message(room_name: &str, link: &str) -> String {
     let name = room_name_or_standin(room_name);
     format!(
-        "You've been invited to join the chat room \"{name}\"!\n\n\
+        "You've been invited to join the board \"{name}\"!\n\n\
          To join:\n\
          1. Install Freenet from https://freenet.org\n\
          2. Open this link:\n\
@@ -417,7 +417,7 @@ pub fn decode_invitation(pasted: &str) -> Result<Invitation, String> {
     if pasted.len() > MAX_INVITE_PASTE_LEN {
         return Err(
             "That is too long to be an invite code (the limit is about 12 KB of pasted \
-             text, all of it counted; a private room with a very large number of secret \
+             text, all of it counted; a private board with a very large number of secret \
              versions may not fit)."
                 .into(),
         );
@@ -459,7 +459,7 @@ const FALLBACK_NICKNAME: &str = "Member";
 /// Why `nickname` can't be used to join, before the room is read.
 pub fn join_refusal(nickname: &str) -> Option<String> {
     if nickname.trim().is_empty() {
-        return Some("Choose a nickname for this room.".into());
+        return Some("Choose a nickname for this board.".into());
     }
     if nickname.len() > river_core::room_state::member_info::NICKNAME_CEILING {
         return Some("That nickname is too long.".into());
@@ -507,7 +507,7 @@ pub fn join(
     let config = &state.configuration.configuration;
     if config.owner_member_id != owner_id {
         return Err(JoinRefusal::final_(
-            "Freenet gave back a room that isn't the one this invitation is for.",
+            "Freenet gave back a board that isn't the one this invitation is for.",
         ));
     }
     if let Some(reason) = nickname_refusal(nickname.len(), config) {
@@ -565,7 +565,7 @@ pub fn join(
     let mut adding = Vec::new();
     if !already {
         if state.members.members.len() >= config.max_members {
-            return Err(JoinRefusal::for_now("This room is full."));
+            return Err(JoinRefusal::for_now("This board is full."));
         }
         adding.push(invitation.invitee.clone());
         // The invite chain the room lacks, only for a new member: a member already in the room
@@ -597,7 +597,7 @@ pub fn join(
     if let Some(delta) = &delta {
         joined
             .apply_delta(&ChatRoomStateV1::default(), &params, &Some(delta.clone()))
-            .map_err(|e| JoinRefusal::for_now(format!("The room won't take you: {e}")))?;
+            .map_err(|e| JoinRefusal::for_now(format!("The board won't take you: {e}")))?;
     }
     let admitted = me == owner_id || joined.members.members.iter().any(|m| m.member.id() == me);
     let kept = already
@@ -608,7 +608,7 @@ pub fn join(
             .any(|m| m.id() == join_id);
     if !admitted || !kept {
         return Err(JoinRefusal::final_(
-            "The room won't take you. You may have been banned, or the invitation may no longer \
+            "The board won't take you. You may have been banned, or the invitation may no longer \
              be valid.",
         ));
     }

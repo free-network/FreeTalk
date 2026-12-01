@@ -48,7 +48,7 @@ use crate::rooms::outbox::Action;
 pub const ANSWER_WAIT: Duration = Duration::from_secs(20);
 
 /// What the thread says when an ask has not been answered for [`ANSWER_WAIT`].
-pub const NO_ANSWER: &str = "River has not answered yet. The deletion may still go ahead: look \
+pub const NO_ANSWER: &str = "FreeTalk has not answered yet. The deletion may still go ahead: look \
      for the messages above before you ask again.";
 
 /// Why the open thread's deletion is off.
@@ -74,10 +74,10 @@ impl Block {
     /// The words, for `name` (the peer, as the thread shows them).
     pub fn text(&self, name: &str) -> String {
         match self {
-            Block::RoomGone => "This room is no longer here.".to_owned(),
+            Block::RoomGone => "This board is no longer here.".to_owned(),
             Block::UpdateRequired => UPDATE_REQUIRED_PURGE.to_owned(),
             Block::Room(why) => why.clone(),
-            Block::NotLoaded => "Waiting for this room to load from Freenet.".to_owned(),
+            Block::NotLoaded => "Waiting for this board to load from Freenet.".to_owned(),
             Block::Under => "Deleting their messages\u{2026}".to_owned(),
             Block::NotTaken => {
                 "A deletion in this conversation was not taken. Retry or discard it first."
@@ -571,8 +571,8 @@ pub(super) fn confirm_dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
     .child(
         label(
             format!(
-                "This deletes {count} {name} sent you in this room. They are removed from \
-                 the room itself, so {name} no longer sees them in the conversation either, \
+                "This deletes {count} {name} sent you on this board. They are removed from \
+                 the board itself, so {name} no longer sees them in the conversation either, \
                  and this cannot be undone."
             ),
             st::BODY,
@@ -597,10 +597,10 @@ pub(super) fn confirm_dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
     )
     .child(
         label(
-            "Each deleted message is recorded in the room so that it stays deleted. A \
-             room records at most 1000 deleted messages for you. If this device is offline \
+            "Each deleted message is recorded on the board so that it stays deleted. A \
+             board records at most 1000 deleted messages for you. If this device is offline \
              when another of your devices deletes at the same time, some messages may \
-             reappear until River is opened here again.",
+             reappear until FreeTalk is opened here again.",
             st::SMALL,
             p.text_muted,
         )

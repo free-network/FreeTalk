@@ -847,7 +847,7 @@ fn an_unreadable_room_list_is_left_alone_and_said() {
     let WorkState::Failed { why, retry } = state(&w) else {
         panic!("failed");
     };
-    assert!(!retry && why.contains("room list"), "{why}");
+    assert!(!retry && why.contains("board list"), "{why}");
     assert!(w.next_request(false, Instant::now()).is_none());
 }
 
@@ -1289,7 +1289,7 @@ fn an_unreadable_meta_after_the_tombstone_is_said_and_the_room_stays_gone() {
         panic!("failed");
     };
     assert!(!retry);
-    assert!(why.contains("You left the room"), "{why}");
+    assert!(why.contains("You left the board"), "{why}");
     // The room's key holds the tombstone: a read lists nothing for it, and the failed row
     // does not hide a room rejoined since.
     assert!(!w.leaving(&owner));
@@ -1388,7 +1388,7 @@ fn a_failed_leave_says_unsent_messages_were_discarded() {
         panic!("failed");
     };
     assert!(
-        why.contains("Unsent messages for this room were discarded"),
+        why.contains("Unsent messages for this board were discarded"),
         "{why}"
     );
 }
@@ -1446,7 +1446,7 @@ fn trying_a_leave_again_over_a_room_joined_since_changes_nothing() {
         panic!("refused");
     };
     assert!(!retry);
-    assert!(why.contains("joined this room again"), "{why}");
+    assert!(why.contains("joined this board again"), "{why}");
     // Nothing was stored.
     assert!(w.next_request(false, Instant::now()).is_none());
 }
@@ -1606,7 +1606,7 @@ mod importing {
         let (why, retry) = failed(&w);
         assert_eq!(
             why,
-            "You already have this room. Import again and choose to replace your identity in it."
+            "You already have this board. Import again and choose to replace your identity in it."
         );
         assert!(!retry);
         assert!(w.next_request(false, Instant::now()).is_none());
@@ -1653,7 +1653,7 @@ mod importing {
             expect_read(&mut w, &slot_key(&world));
             assert!(w.on_delegate(&read_answer(&slot_key(&world), held, 2)));
             let (why, retry) = failed(&w);
-            assert!(why.contains("no longer in River's storage"), "{why}");
+            assert!(why.contains("no longer in FreeTalk's storage"), "{why}");
             assert!(!retry);
             assert!(
                 w.next_request(false, Instant::now()).is_none(),
@@ -1704,7 +1704,7 @@ mod importing {
         ciborium::ser::into_writer(&ciborium::Value::Text("Tombstone".into()), &mut tomb).unwrap();
         assert!(w.on_delegate(&read_answer(&slot_key(&world), Some(tomb), 2)));
         let (why, retry) = failed(&w);
-        assert!(why.contains("no longer in River's storage"), "{why}");
+        assert!(why.contains("no longer in FreeTalk's storage"), "{why}");
         assert!(!retry);
         assert!(
             w.next_request(false, Instant::now()).is_none(),
@@ -1816,7 +1816,7 @@ mod importing {
         }
         assert_eq!(read, earlier);
         let (why, retry) = failed(&w);
-        assert!(why.contains("couldn't find this room"), "{why}");
+        assert!(why.contains("couldn't find this board"), "{why}");
         assert!(retry);
         assert!(w.next_request(false, Instant::now()).is_none());
     }
@@ -1974,7 +1974,7 @@ mod importing {
         let world = world();
         let mut w = Work::default();
         w.import_identity(&token(&world), true, &|_| true);
-        assert_eq!(w.views()[0].what, "Replacing your ID in a room");
+        assert_eq!(w.views()[0].what, "Replacing your ID on a board");
         let mut w = Work::default();
         w.import_identity(&token(&world), false, &|_| false);
         assert_eq!(w.views()[0].what, "Importing your ID");
@@ -2887,7 +2887,7 @@ fn a_joins_reading_of_earlier_keys_is_bounded() {
     let WorkState::Failed { why, retry } = state(&w) else {
         panic!("not failed");
     };
-    assert!(why.contains("couldn't find this room"), "{why}");
+    assert!(why.contains("couldn't find this board"), "{why}");
     assert!(retry);
 }
 
@@ -2998,7 +2998,7 @@ fn the_walk_stops_at_its_budget_and_try_again_starts_a_new_one() {
     };
     assert!(why.contains("too long"), "{why}");
     // It says what helps: the web UI carries rooms past a generation this app can't read.
-    assert!(why.contains("open River in your browser"), "{why}");
+    assert!(why.contains("open FreeTalk in your browser"), "{why}");
     assert!(w.retry(view.id));
     let later = t0 + WALK_BUDGET + Duration::from_secs(1);
     assert!(w.next_request(false, later).is_some(), "a new budget");
@@ -3375,7 +3375,7 @@ fn an_order_that_cannot_be_stored_is_said_and_is_no_longer_pending() {
         panic!("failed");
     };
     assert!(!retry);
-    assert!(why.contains("room order was not saved"), "{why}");
+    assert!(why.contains("board order was not saved"), "{why}");
     assert_eq!(w.pending_order(), None, "the store's word stands");
 }
 

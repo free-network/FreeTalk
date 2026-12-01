@@ -146,7 +146,7 @@ impl Rig {
             released_at: NOW - 100,
             expires_at: NOW + 100_000,
             min_supported: "0.1.0".into(),
-            notes: format!("River {version}"),
+            notes: format!("FreeTalk {version}"),
             artifacts,
         }
         .canonical_bytes();

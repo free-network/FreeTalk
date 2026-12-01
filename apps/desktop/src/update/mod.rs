@@ -326,7 +326,7 @@ impl Updater {
     fn platform(&self) -> Result<&'static str, String> {
         self.installer
             .platform_key()
-            .ok_or_else(|| "River has no update for this platform".to_string())
+            .ok_or_else(|| "FreeTalk has no update for this platform".to_string())
     }
 
     /// The key manifests must verify against under `st`: the one the highest-version update-key
@@ -340,7 +340,7 @@ impl Updater {
             keyrecord::Effective::Damaged => Err(keyrecord::DAMAGED.into()),
             keyrecord::Effective::Key(key) => Ok(key),
             keyrecord::Effective::Compiled if is_placeholder(&self.cfg.pubkey) => {
-                Err("this build of River has no update key, so it cannot update itself".into())
+                Err("this build of FreeTalk has no update key, so it cannot update itself".into())
             }
             keyrecord::Effective::Compiled => Ok(self.cfg.pubkey),
         }
@@ -480,7 +480,9 @@ impl Updater {
             // fetched under (another River kept a rotation or a withdrawal during a slow
             // fetch): verify it again before any floor moves.
             manifest::verify_and_parse(&manifest, &signature, &self.key(st)?).map_err(|r| {
-                format!("{r}; River's update key may have changed during the check, so try again")
+                format!(
+                    "{r}; FreeTalk's update key may have changed during the check, so try again"
+                )
             })?;
             let trust = self.trust(st);
             let verdict = manifest::evaluate(
@@ -738,7 +740,7 @@ impl Updater {
         )
         .map_err(|r| r.to_string())?;
         let Verdict::Available(offer) = verdict else {
-            return Err("the downloaded update is no longer newer than this River".into());
+            return Err("the downloaded update is no longer newer than this FreeTalk".into());
         };
         if offer.version.to_string() != staged.version {
             return Err("the downloaded update is not the one its manifest names".into());
@@ -775,7 +777,7 @@ impl Updater {
         let Some(expected) = self.install_sha.lock().unwrap().clone() else {
             platform::remove_any(&prepared);
             return Err(
-                "River has not finished noting what is installed; try again in a moment".into(),
+                "FreeTalk has not finished noting what is installed; try again in a moment".into(),
             );
         };
         // Recorded before the swap, so a River killed between the swap and the record cannot
@@ -817,7 +819,7 @@ impl Updater {
                 return Err(e);
             }
             return Err(format!(
-                "{e}. River is no longer at {}; a copy of it is at {}",
+                "{e}. FreeTalk is no longer at {}; a copy of it is at {}",
                 install_path.display(),
                 previous.display()
             ));
@@ -855,7 +857,7 @@ impl Updater {
                 return Err(self
                     .restore_probation(
                         &applied.probation,
-                        &format!("the new River would not start: {e}"),
+                        &format!("the new FreeTalk would not start: {e}"),
                     )
                     .0);
             }
@@ -867,14 +869,14 @@ impl Updater {
                 return Ok(());
             }
             match child.try_wait() {
-                Ok(Some(status)) => break format!("the new River exited at once ({status})"),
+                Ok(Some(status)) => break format!("the new FreeTalk exited at once ({status})"),
                 Ok(None) => {}
-                Err(e) => break format!("couldn't watch the new River: {e}"),
+                Err(e) => break format!("couldn't watch the new FreeTalk: {e}"),
             }
             if std::time::Instant::now() >= deadline {
                 let _ = child.kill();
                 let _ = child.wait();
-                break "the new River did not start in time".to_string();
+                break "the new FreeTalk did not start in time".to_string();
             }
             std::thread::sleep(Duration::from_millis(50));
         };
@@ -893,14 +895,14 @@ impl Updater {
         let (message, restored) = match &outcome {
             Ok(()) => (
                 format!(
-                    "River {} did not start ({why}), so River went back to {}.",
+                    "FreeTalk {} did not start ({why}), so FreeTalk went back to {}.",
                     p.to, p.from
                 ),
                 true,
             ),
             Err(e) => (
                 format!(
-                    "River {} did not start ({why}), and the previous version could not be \
+                    "FreeTalk {} did not start ({why}), and the previous version could not be \
                      restored: {e}. A copy is at {}.",
                     p.to,
                     p.previous.display()
@@ -1072,14 +1074,14 @@ impl Lock {
                         .and_then(|t| t.elapsed().ok())
                         .is_some_and(|age| age > LOCK_STALE);
                     if !stale {
-                        return Err("another River is updating right now".into());
+                        return Err("another FreeTalk is updating right now".into());
                     }
                     let _ = fs::remove_file(path);
                 }
                 Err(e) => return Err(io("couldn't lock the update", e)),
             }
         }
-        Err("another River is updating right now".into())
+        Err("another FreeTalk is updating right now".into())
     }
 }
 

@@ -321,7 +321,7 @@ fn main() {
             assert!(
                 app.work_seen
                     .iter()
-                    .any(|l| l.contains("from an earlier version of River")),
+                    .any(|l| l.contains("from an earlier version of FreeTalk")),
                 "the list said nothing about carrying rooms over: {:?}",
                 app.work_seen
             );

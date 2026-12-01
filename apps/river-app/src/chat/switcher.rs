@@ -410,7 +410,7 @@ pub(super) fn switcher_dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
     let hits = chat.switcher_hits();
     let sel = chat.switcher_selected(&hits);
     let input = TextInput::new(&sw.query)
-        .placeholder("Jump to a room or member")
+        .placeholder("Jump to a board or member")
         .width(None)
         .on_edit(|s: &mut RiverApp| &mut s.chat.switcher.as_mut().expect("open").query)
         .on_change(|s: &mut RiverApp, _| s.chat.switcher_edited())
@@ -429,7 +429,7 @@ pub(super) fn switcher_dialog(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
     let mut list = col().key("switcher-results").w_full().gap(2.0);
     if hits.is_empty() {
         list = list.child(
-            label("No matching room or member", st::BODY, p.text_muted)
+            label("No matching board or member", st::BODY, p.text_muted)
                 .key("switcher-empty")
                 .px(12.0)
                 .py(10.0),
@@ -467,10 +467,10 @@ fn result_row(chat: &Chat, hit: &Hit, i: usize, selected: bool, p: &Palette) -> 
             let Some(room) = chat.rooms().iter().find(|r| &r.key == key) else {
                 // Hits are built from these same rooms in this frame, so a row is never
                 // dangling; draw nothing rather than panic if that ever changes.
-                debug_assert!(false, "a switcher hit names a room that is gone");
+                debug_assert!(false, "a switcher hit names a board that is gone");
                 return el().key(format!("switcher-row-{i}"));
             };
-            (room.name.clone(), None, "Room", chat.unread_of(room))
+            (room.name.clone(), None, "Board", chat.unread_of(room))
         }
         Target::Member(uid) => {
             let Some(m) = chat.room().and_then(|r| r.member_by_uid(uid)) else {

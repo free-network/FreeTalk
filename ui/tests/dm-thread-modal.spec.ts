@@ -156,7 +156,7 @@ test.describe("DM thread modal (Phase 3 structure)", () => {
     await expect(
       page.getByRole("button", { name: /close picker/i }),
     ).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByText(/invite .+ to another room/i)).toBeVisible();
+    await expect(page.getByText(/invite .+ to another board/i)).toBeVisible();
   });
 
   // Sending is the modal's primary purpose, so Send is the composer box's

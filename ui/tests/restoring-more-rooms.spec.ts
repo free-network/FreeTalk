@@ -32,12 +32,12 @@ test.describe("Restoring more rooms note", { tag: "@chromium-only" }, () => {
 
     await callRiverTest(page, "setRoomsLoadStateKeepingRooms", "migrating");
     await expect(note).toBeVisible({ timeout: 5_000 });
-    await expect(note.getByText("Restoring more rooms", { exact: true })).toBeVisible();
+    await expect(note.getByText("Restoring more boards", { exact: true })).toBeVisible();
     await expect(note.locator('[data-testid="room-list-restoring-dots"].small-dots')).toBeVisible();
     // Screen readers hear it through the always-mounted live region.
     const status = page.getByTestId("room-list-restoring-status");
     await expect(status).toHaveAttribute("role", "status");
-    await expect(status).toHaveText("Restoring more rooms");
+    await expect(status).toHaveText("Restoring more boards");
     // The list itself still shows, unchanged, and the full-size empty-list
     // state does not.
     await expect(rows).toHaveCount(roomCount);

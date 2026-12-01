@@ -63,22 +63,22 @@ pub fn classify(env: &Environment<'_>) -> Support {
         );
     }
     if (env.var)("FLATPAK_ID").is_some() || (env.exists)("/.flatpak-info") {
-        return external("River is installed with Flatpak. Update it with `flatpak update`.");
+        return external("FreeTalk is installed with Flatpak. Update it with `flatpak update`.");
     }
     if (env.var)("SNAP").is_some() || path.starts_with("/snap/") {
-        return external("River is installed with Snap. It updates with `snap refresh`.");
+        return external("FreeTalk is installed with Snap. It updates with `snap refresh`.");
     }
     if path.starts_with("/nix/store/") {
-        return external("River is managed by Nix. Update it through your Nix configuration.");
+        return external("FreeTalk is managed by Nix. Update it through your Nix configuration.");
     }
     if path.contains("/.cargo/bin/") {
-        return external("River was installed by cargo. Update it with `cargo install` again.");
+        return external("FreeTalk was installed by cargo. Update it with `cargo install` again.");
     }
     if path.starts_with("/home/linuxbrew/") || path.contains("/.linuxbrew/") {
-        return external("River was installed by Homebrew. Update it with `brew upgrade`.");
+        return external("FreeTalk was installed by Homebrew. Update it with `brew upgrade`.");
     }
     if SYSTEM_PREFIXES.iter().any(|p| path.starts_with(p)) {
-        return external("River was installed by your package manager, which updates it.");
+        return external("FreeTalk was installed by your package manager, which updates it.");
     }
     let in_cargo_tree = exe
         .components()
@@ -90,11 +90,11 @@ pub fn classify(env: &Environment<'_>) -> Support {
         return external("This is a development build, which is not updated automatically.");
     }
     let Some(dir) = exe.parent() else {
-        return Support::Unsupported("River can't tell where it is installed.".into());
+        return Support::Unsupported("FreeTalk can't tell where it is installed.".into());
     };
     if !dir_is_writable(dir) {
         return Support::Unsupported(format!(
-            "River can't write to {}, so it can't update itself there. Download the new \
+            "FreeTalk can't write to {}, so it can't update itself there. Download the new \
              version from github.com/freenet/river/releases.",
             dir.display()
         ));
@@ -144,7 +144,7 @@ impl Installer for LinuxInstaller {
 
     fn support(&self) -> Support {
         if self.exe.as_os_str().is_empty() {
-            return Support::Unsupported("River can't tell where it is installed.".into());
+            return Support::Unsupported("FreeTalk can't tell where it is installed.".into());
         }
         classify(&Environment {
             exe: &self.exe,
@@ -166,18 +166,19 @@ impl Installer for LinuxInstaller {
             .prefix(".river-update-")
             .suffix(".new")
             .tempfile_in(dir)
-            .map_err(|e| format!("couldn't write beside the installed River: {e}"))?;
+            .map_err(|e| format!("couldn't write beside the installed FreeTalk: {e}"))?;
         unpack_binary(artifact, tmp.as_file_mut())?;
         tmp.as_file().sync_all().map_err(|e| e.to_string())?;
         // The new file takes the installed one's permission bits (a group-readable install
         // stays so). It is refused if it would belong to someone else, which a rename over it
         // would silently change; extended attributes are not carried over.
         let installed = fs::metadata(install_path)
-            .map_err(|e| format!("couldn't read the installed River: {e}"))?;
+            .map_err(|e| format!("couldn't read the installed FreeTalk: {e}"))?;
         let mine = tmp.as_file().metadata().map_err(|e| e.to_string())?;
         if installed.uid() != mine.uid() || installed.gid() != mine.gid() {
             return Err(
-                "the installed River belongs to another user, so River will not replace it".into(),
+                "the installed FreeTalk belongs to another user, so FreeTalk will not replace it"
+                    .into(),
             );
         }
         let mode = installed.permissions().mode() & 0o7777;
@@ -202,7 +203,7 @@ impl Installer for LinuxInstaller {
         expected_sha256: Option<&str>,
     ) -> Result<String, String> {
         let sha = copy_atomically(install_path, previous, 0o755)
-            .map_err(|e| format!("couldn't keep a copy of the current River: {e}"))?;
+            .map_err(|e| format!("couldn't keep a copy of the current FreeTalk: {e}"))?;
         // What is installed must be what this River started as; if another River or a package
         // manager changed it meanwhile, the copy would be mislabelled as the previous version.
         if let Some(expected) = expected_sha256
@@ -211,14 +212,14 @@ impl Installer for LinuxInstaller {
             let _ = fs::remove_file(previous);
             let _ = fs::remove_file(prepared);
             return Err(
-                "the installed River changed while this one was running, so River will not \
+                "the installed FreeTalk changed while this one was running, so FreeTalk will not \
                  replace it"
                     .into(),
             );
         }
         fs::rename(prepared, install_path).map_err(|e| {
             let _ = fs::remove_file(prepared);
-            format!("couldn't replace the installed River: {e}")
+            format!("couldn't replace the installed FreeTalk: {e}")
         })?;
         Ok(sha)
     }
@@ -229,16 +230,16 @@ impl Installer for LinuxInstaller {
             .ok_or("the install path has no directory")?;
         let staged = dir.join(format!(".river-restore-{}", std::process::id()));
         let sha = copy_atomically(previous, &staged, 0o755)
-            .map_err(|e| format!("couldn't read the previous River: {e}"))?;
+            .map_err(|e| format!("couldn't read the previous FreeTalk: {e}"))?;
         if sha != sha256 {
             let _ = fs::remove_file(&staged);
             return Err(
-                "the kept copy of the previous River has changed, so it was not restored".into(),
+                "the kept copy of the previous FreeTalk has changed, so it was not restored".into(),
             );
         }
         fs::rename(&staged, install_path).map_err(|e| {
             let _ = fs::remove_file(&staged);
-            format!("couldn't restore the previous River: {e}")
+            format!("couldn't restore the previous FreeTalk: {e}")
         })
     }
 
@@ -330,7 +331,7 @@ fn unpack_binary(file: fs::File, out: &mut fs::File) -> Result<(), String> {
             continue;
         }
         if found {
-            return Err("the download holds more than one River binary".into());
+            return Err("the download holds more than one FreeTalk binary".into());
         }
         found = true;
         let mut written = 0u64;
@@ -344,19 +345,19 @@ fn unpack_binary(file: fs::File, out: &mut fs::File) -> Result<(), String> {
             }
             written += n as u64;
             if written > MAX_UNPACKED {
-                return Err("the River binary in the download is implausibly large".into());
+                return Err("the FreeTalk binary in the download is implausibly large".into());
             }
             out.write_all(&buf[..n])
-                .map_err(|e| format!("couldn't write the new River: {e}"))?;
+                .map_err(|e| format!("couldn't write the new FreeTalk: {e}"))?;
         }
         if written == 0 {
-            return Err("the River binary in the download is empty".into());
+            return Err("the FreeTalk binary in the download is empty".into());
         }
     }
     if found {
         Ok(())
     } else {
-        Err("the download holds no River binary".into())
+        Err("the download holds no FreeTalk binary".into())
     }
 }
 
@@ -370,7 +371,7 @@ fn preflight(binary: &Path, version: Version) -> Result<(), String> {
             .stderr(Stdio::null())
             .spawn()
     })
-    .map_err(|e| format!("the new River does not run on this computer: {e}"))?;
+    .map_err(|e| format!("the new FreeTalk does not run on this computer: {e}"))?;
     let deadline = Instant::now() + PREFLIGHT_DEADLINE;
     let status = loop {
         match child.try_wait() {
@@ -379,7 +380,7 @@ fn preflight(binary: &Path, version: Version) -> Result<(), String> {
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("the new River did not answer a version check in time".into());
+                return Err("the new FreeTalk did not answer a version check in time".into());
             }
         }
     };
@@ -389,7 +390,7 @@ fn preflight(binary: &Path, version: Version) -> Result<(), String> {
     }
     if !status.success() || said.trim() != format!("river {version}") {
         return Err(format!(
-            "the new River did not report version {version} (it said {:?})",
+            "the new FreeTalk did not report version {version} (it said {:?})",
             said.trim()
         ));
     }
@@ -588,7 +589,7 @@ pub(crate) mod tests {
             (
                 "no binary",
                 vec![("other", b"x".to_vec())],
-                "no River binary",
+                "no FreeTalk binary",
             ),
             (
                 "two binaries",
@@ -647,7 +648,7 @@ pub(crate) mod tests {
                 &dir.path().join("river"),
             )
             .unwrap_err();
-        assert!(err.contains("no River binary"), "{err}");
+        assert!(err.contains("no FreeTalk binary"), "{err}");
     }
 
     #[test]

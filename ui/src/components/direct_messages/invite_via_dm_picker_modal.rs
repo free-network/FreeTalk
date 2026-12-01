@@ -296,7 +296,7 @@ pub fn InviteViaDmPickerModal() -> Element {
             .and_then(|(_, room)| candidates_for_send.iter().find(|c| c.room_vk == room))
         else {
             crate::util::defer(move || {
-                send_error.set(Some("Pick a room to invite them to first.".into()));
+                send_error.set(Some("Pick a board to invite them to first.".into()));
             });
             return;
         };
@@ -318,7 +318,7 @@ pub fn InviteViaDmPickerModal() -> Element {
             error!("invite-via-DM: candidate room data missing");
             crate::util::defer(move || {
                 send_error.set(Some(
-                    "The room you picked is no longer loaded. Try again.".into(),
+                    "The board you picked is no longer loaded. Try again.".into(),
                 ));
             });
             return;
@@ -414,7 +414,7 @@ pub fn InviteViaDmPickerModal() -> Element {
                     h2 { class: "flex-1 min-w-0 text-[16px] font-semibold text-text",
                         "Invite "
                         span { class: "font-bold", "{peer_label_value}" }
-                        " to another room"
+                        " to another board"
                     }
                     button {
                         class: format!(
@@ -430,7 +430,7 @@ pub fn InviteViaDmPickerModal() -> Element {
                 div { class: "flex-1 overflow-y-auto px-5 py-4 space-y-3",
                     if candidates_value.is_empty() {
                         p { class: "text-[13px] text-text-muted",
-                            "You aren't a member of any other rooms. Create or join one, then come back here."
+                            "You aren't a member of any other boards. Create or join one, then come back here."
                         }
                     } else {
                         p { class: "text-[13px] text-text-muted",
@@ -443,7 +443,7 @@ pub fn InviteViaDmPickerModal() -> Element {
                         // rooms get a lock icon.
                         div { class: "space-y-1",
                             label { class: "text-[13px] text-text-muted block",
-                                "Which room?"
+                                "Which board?"
                             }
                             for room in candidates_value.iter() {
                                 CandidateRow {
@@ -467,7 +467,7 @@ pub fn InviteViaDmPickerModal() -> Element {
                             }
                             textarea {
                                 class: "w-full px-3 py-2 bg-surface border border-border rounded-xl text-[15px] text-text resize-none min-h-[3rem] max-h-32",
-                                placeholder: "e.g. \"Thought you'd enjoy this room\"",
+                                placeholder: "e.g. \"Thought you'd enjoy this board\"",
                                 value: "{personal_message_value}",
                                 disabled: any_pending,
                                 oninput: move |e| {
@@ -521,7 +521,7 @@ fn CandidateRow(
     let candidate_member_count = candidate.member_count;
     let candidate_is_private = candidate.is_private;
 
-    let aria = format!("Select room {} as the invite destination", candidate_label);
+    let aria = format!("Select board {} as the invite destination", candidate_label);
     let select_class = if is_selected {
         "border-accent bg-accent/10"
     } else if any_pending {
@@ -542,8 +542,8 @@ fn CandidateRow(
             if candidate_is_private {
                 span {
                     class: "flex-shrink-0 text-text-muted",
-                    title: "Private room (members-only, end-to-end encrypted)",
-                    "aria-label": "Private room",
+                    title: "Private board (members-only, end-to-end encrypted)",
+                    "aria-label": "Private board",
                     Icon { width: 12, height: 12, icon: FaLock }
                 }
             }
@@ -607,14 +607,14 @@ async fn drive_send(
 
     match send_structured_dm(current_room, target_peer, body).await {
         SendDmOutcome::Sent => Ok(()),
-        SendDmOutcome::RoomGone => Err("The room you're DM'ing in is no longer loaded.".into()),
+        SendDmOutcome::RoomGone => Err("The board you're DM'ing in is no longer loaded.".into()),
         SendDmOutcome::RecipientNotMember => {
-            Err("The recipient is no longer a member of this room.".into())
+            Err("The recipient is no longer a member of this board.".into())
         }
         SendDmOutcome::SelfDm => Err("Cannot send a DM to yourself.".into()),
         SendDmOutcome::SenderMissingRejoin => Err(
-            "You're not currently in this room's member list and no rejoin \
-             credentials are stored locally. Reload the room or re-accept your \
+            "You're not currently on this board's member list and no rejoin \
+             credentials are stored locally. Reload the board or re-accept your \
              invitation before sending an invite DM."
                 .into(),
         ),
@@ -627,12 +627,12 @@ async fn drive_send(
             e
         )),
         SendDmOutcome::SilentDrop => Err(
-            "Invite couldn't be added to the room (your member entry may be \
-             missing). Try posting a message in the room first, then retry."
+            "Invite couldn't be added to the board (your member entry may be \
+             missing). Try posting a message on the board first, then retry."
                 .into(),
         ),
         SendDmOutcome::IdentityUnavailable => Err(
-            "This device doesn't hold your key for the room you're DM'ing in, so the \
+            "This device doesn't hold your key for the board you're DM'ing in, so the \
              invite can't be sent from here."
                 .into(),
         ),

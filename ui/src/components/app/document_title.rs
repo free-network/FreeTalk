@@ -18,7 +18,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::VisibilityState;
 
-const APP_NAME: &str = "River";
+const APP_NAME: &str = "FreeTalk";
 
 /// Global signal tracking whether the document is currently visible. The read
 /// rule's re-check effects (`conversation.rs`, `dm_thread_modal.rs`) subscribe

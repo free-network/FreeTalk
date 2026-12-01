@@ -266,14 +266,14 @@ pub(super) fn first_run_card(chat: &super::Chat, p: &Palette, k: &Kit) -> Option
             .border(1.0, p.line)
             .child(
                 rune_kit::Checkbox::new(on)
-                    .label("Start River when I log in")
+                    .label("Start FreeTalk when I log in")
                     .on_toggle(|s: &mut RiverApp| s.chat.toggle_first_run_login())
                     .build(k)
                     .key("first-run-login"),
             )
             .child(
                 label(
-                    "River starts in the tray. You can change this in Settings.",
+                    "FreeTalk starts in the tray. You can change this in Settings.",
                     st::SMALL,
                     p.text_muted,
                 )
@@ -309,17 +309,17 @@ pub(super) fn background_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El
         rows.push(setting_row(
             "background-close-to-tray-row",
             label(
-                "Keep River running when the window is closed",
+                "Keep FreeTalk running when the window is closed",
                 st::BODY,
                 p.text,
             ),
             Some(note(
-                "River stays in the tray, so notifications keep coming.",
+                "FreeTalk stays in the tray, so notifications keep coming.",
                 "background-close-to-tray-note",
                 p,
             )),
             Switch::new(b.close_to_tray)
-                .label("Keep River running when the window is closed")
+                .label("Keep FreeTalk running when the window is closed")
                 .hide_label()
                 .on_toggle(|s: &mut RiverApp| s.chat.toggle_close_to_tray())
                 .build(k)
@@ -329,18 +329,18 @@ pub(super) fn background_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El
     }
     rows.push(setting_row(
         "background-start-at-login-row",
-        label("Start River when I log in", st::BODY, p.text),
+        label("Start FreeTalk when I log in", st::BODY, p.text),
         Some(note(
             if b.tray {
-                "River starts hidden in the tray."
+                "FreeTalk starts hidden in the tray."
             } else {
-                "River starts with its window open: there is no tray."
+                "FreeTalk starts with its window open: there is no tray."
             },
             "background-start-at-login-note",
             p,
         )),
         Switch::new(b.start_at_login)
-            .label("Start River when I log in")
+            .label("Start FreeTalk when I log in")
             .hide_label()
             .on_toggle(|s: &mut RiverApp| s.chat.toggle_start_at_login())
             .build(k)
@@ -362,13 +362,13 @@ pub(super) fn background_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El
     }
     let quit_help = if b.tray {
         format!(
-            "Quit River with this button, {}, or the tray icon's menu. If the icon goes missing, \
-             starting River again shows its window.",
+            "Quit FreeTalk with this button, {}, or the tray icon's menu. If the icon goes missing, \
+             starting FreeTalk again shows its window.",
             super::shortcuts::shown("Mod+Q", cfg!(target_os = "macos"))
         )
     } else {
         "GNOME shows a tray only with its AppIndicator extension installed. Without a tray, \
-         closing the window quits River."
+         closing the window quits FreeTalk."
             .to_owned()
     };
     // Quit River ends the app, so it is set apart from the switches and drawn as a danger button.
@@ -385,7 +385,7 @@ pub(super) fn background_section(chat: &super::Chat, p: &Palette, k: &Kit) -> El
             )
             .child(rune::row().child(dk::danger_outline_button_tx(
                 k,
-                "Quit River",
+                "Quit FreeTalk",
                 "background-quit",
                 |_: &mut RiverApp, tx: &mut rune::Tx| tx.quit(),
             ))),
@@ -424,9 +424,9 @@ pub(super) fn graphics_row(chat: &super::Chat, p: &Palette, k: &Kit) -> Option<E
         .gap(8.0)
         .child(label("Graphics", st::BODY, p.text))
         .child(note(
-            "How River draws its window. Use the CPU if the window shows garbage or goes blank \
+            "How FreeTalk draws its window. Use the CPU if the window shows garbage or goes blank \
              on an old graphics card; it is slower than the GPU. A change applies the next time \
-             River starts. Automatic uses the CPU only when the computer's only graphics \
+             FreeTalk starts. Automatic uses the CPU only when the computer's only graphics \
              adapter is a software one.",
             "settings-graphics-note",
             p,

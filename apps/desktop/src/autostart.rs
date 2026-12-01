@@ -210,15 +210,15 @@ fn check_exe(exe: &Path) -> Result<(), String> {
     let text = exe.to_string_lossy();
     if text.ends_with(" (deleted)") {
         return Err(
-            "River's program file was replaced while it runs. Restart River, then try again."
+            "FreeTalk's program file was replaced while it runs. Restart FreeTalk, then try again."
                 .into(),
         );
     }
     if text.contains("/AppTranslocation/") {
-        return Err("River is running from a temporary macOS location. Move it to Applications, then try again.".into());
+        return Err("FreeTalk is running from a temporary macOS location. Move it to Applications, then try again.".into());
     }
     if text.chars().any(char::is_control) {
-        return Err("River's program path has characters a login item cannot hold.".into());
+        return Err("FreeTalk's program path has characters a login item cannot hold.".into());
     }
     Ok(())
 }
@@ -309,7 +309,7 @@ pub fn desktop_entry(exe: &Path) -> String {
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
-         Name=River\n\
+         Name=FreeTalk\n\
          Comment=Decentralized group chat on Freenet\n\
          Exec={} {BACKGROUND_FLAG}\n\
          Icon=river\n\

@@ -5767,7 +5767,7 @@ fn a_replace_queued_behind_a_leave_leaves_the_room_left() {
     session.wait_until("the replace is refused", || {
         session.last_work().iter().any(|w| {
             matches!(&w.state, WorkState::Failed { why, retry: false }
-                if why.contains("no longer in River's storage"))
+                if why.contains("no longer in FreeTalk's storage"))
         })
     });
     assert!(tombstoned(&node, &a), "the leave stands");
@@ -7002,7 +7002,7 @@ fn trying_a_failed_leave_again_never_tombstones_a_room_joined_since() {
     session.list(Action::RetryWork { id });
     session.wait_until("the retry is refused", || {
         session.last_work().iter().any(|w| {
-            matches!(&w.state, WorkState::Failed { why, retry: false } if why.contains("joined this room again"))
+            matches!(&w.state, WorkState::Failed { why, retry: false } if why.contains("joined this board again"))
         })
     });
     // The rejoined room is intact and shown again.
@@ -7448,7 +7448,7 @@ fn a_direct_message_the_session_cannot_take_is_answered_with_why_and_leaves_noth
     let answers = take(&mut rooms, send_dm("nope", &peer, "x", 4));
     assert_eq!(
         answers,
-        vec![(4, Err("This room is no longer here.".to_owned()))]
+        vec![(4, Err("This board is no longer here.".to_owned()))]
     );
     rooms.complete = false;
     assert!(take(&mut rooms, send_dm("nope", &peer, "x", 5)).is_empty());
@@ -7556,7 +7556,7 @@ fn rooms_updates_for_a_direct_message_print_no_text() {
         room: "r".into(),
         peer: "p".into(),
         ticket: 9,
-        result: Err("The room refused it".into()),
+        result: Err("The board refused it".into()),
     };
     let shown = format!("{update:?}");
     assert!(shown.contains("DmSend") && shown.contains("9"));
@@ -9915,7 +9915,7 @@ mod deleting_their_messages {
         // A room that is gone says so; one that may only be unread yet waits.
         assert_eq!(
             take_purge(&mut rooms, purge("nope", &peer, &tokens, 5)),
-            vec![(5, Err("This room is no longer here.".to_owned()))]
+            vec![(5, Err("This board is no longer here.".to_owned()))]
         );
         rooms.complete = false;
         assert!(take_purge(&mut rooms, purge("nope", &peer, &tokens, 6)).is_empty());
@@ -9929,7 +9929,7 @@ mod deleting_their_messages {
         assert_eq!(
             answers,
             vec![
-                (6, Err("This room is no longer here.".to_owned())),
+                (6, Err("This board is no longer here.".to_owned())),
                 (
                     7,
                     Err(crate::rooms::outbox::Blocked::NoKey.reason().to_owned())
@@ -9956,7 +9956,7 @@ mod deleting_their_messages {
             p.pending
                 .failed
                 .as_deref()
-                .is_some_and(|w| w.contains("newer version of River"))
+                .is_some_and(|w| w.contains("newer version of FreeTalk"))
         );
         // Its messages are still shown, and it is not sent while River is ahead.
         assert_eq!(snap.threads[0].messages.len(), 1);
@@ -10316,7 +10316,7 @@ mod rekey {
         assert!(
             work_lines(&session)
                 .iter()
-                .any(|l| l.contains("from an earlier version of River")),
+                .any(|l| l.contains("from an earlier version of FreeTalk")),
             "{:?}",
             work_lines(&session)
         );

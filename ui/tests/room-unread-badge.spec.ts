@@ -313,7 +313,7 @@ test.describe("Unseen arrivals versus the viewport (A07)", () => {
       await openRoomAtBottom(page, "Team Chat Room");
       await setTabVisibility(page, "hidden");
       await expect(page, "premise: the hidden title counts the other rooms").toHaveTitle(
-        /^\(\d+\) River - Team Chat Room$/,
+        /^\(\d+\) FreeTalk - Team Chat Room$/,
       );
       const before = await hiddenTitleCount(page);
 
@@ -321,7 +321,7 @@ test.describe("Unseen arrivals versus the viewport (A07)", () => {
       expect(await onScreen(page, "arrival in a hidden tab"), "premise: the arrival is on screen").toBe(true);
       expect(await belowView(page, "arrival in a hidden tab"), "premise: all of the arrival is on screen").toBeLessThanOrEqual(0);
       await expect(page, "an arrival seen only in a hidden tab was marked read").toHaveTitle(
-        `(${before + 1}) River - Team Chat Room`,
+        `(${before + 1}) FreeTalk - Team Chat Room`,
       );
       // `toHaveTitle` passes on its first matching poll, which can precede a
       // mark; `hiddenTitleCount` settles first.

@@ -87,7 +87,7 @@ fn connecting_shows_the_chat_screen() {
     }
     assert!(shows(&rt, "Town Square"));
     // Example rooms say so, and do not claim a connection.
-    assert!(shows(&rt, "Example rooms, not connected to Freenet"));
+    assert!(shows(&rt, "Example boards, not connected to Freenet"));
     assert!(!shows(&rt, "Connected"));
     assert!(
         rt.find("notifications").is_none(),
@@ -604,7 +604,7 @@ fn a_message_typed_in_a_node_room_goes_to_the_node_and_is_not_added_here() {
 
 #[test]
 fn a_room_the_user_cannot_send_in_says_why_and_takes_nothing() {
-    let reason = "You have been banned from sending messages in this room.";
+    let reason = "You have been banned from sending messages on this board.";
     let mut rt = node_rooms(|rooms| {
         for r in rooms {
             r.send_block = Some(reason.into());
@@ -1022,7 +1022,7 @@ fn an_empty_list_asks_for_an_update_when_river_has_moved_on() {
     chat.issues.store_missing = true;
     chat.issues.update_required = true;
     let hint = super::view::no_rooms_hint(&chat);
-    assert!(hint.contains("newer version of River"), "{hint}");
+    assert!(hint.contains("newer version of FreeTalk"), "{hint}");
     assert!(hint.contains("Update this app"), "{hint}");
 }
 
@@ -1535,8 +1535,8 @@ fn the_owner_and_you_are_tagged() {
     let mut rt = render(connected(), WINDOW_SIZE);
     open_member(&mut rt, "Maya Chen");
     assert!(rt.find("member-tag-owner").is_some());
-    assert!(shows(&rt, "Room Owner"));
-    assert!(shows(&rt, "N/A (Room Owner)"));
+    assert!(shows(&rt, "Board Owner"));
+    assert!(shows(&rt, "N/A (Board Owner)"));
     assert!(rt.find("member-tag-impersonation").is_none());
     key(&mut rt, Key::Escape);
     open_member(&mut rt, "Sam Rivers");
@@ -1639,7 +1639,7 @@ fn a_name_that_imitates_the_owner_is_warned_about() {
             "member {uid}"
         );
         if warned {
-            assert!(shows(&rt, "NOT the room owner"));
+            assert!(shows(&rt, "NOT the board owner"));
             assert!(shows(&rt, "Resembles:"));
         }
         key(&mut rt, Key::Escape);
@@ -2187,10 +2187,10 @@ fn without_a_nickname_the_field_starts_empty_and_says_so() {
 fn a_room_you_cannot_write_in_says_why_before_save_and_sends_nothing() {
     for (block, mutate) in [
         (
-            "You have been banned from sending messages in this room.",
+            "You have been banned from sending messages on this board.",
             (|r: &mut super::Room| {
                 r.send_block =
-                    Some("You have been banned from sending messages in this room.".into())
+                    Some("You have been banned from sending messages on this board.".into())
             }) as fn(&mut super::Room),
         ),
         (
@@ -2337,7 +2337,7 @@ fn the_bell_opens_the_dialog_with_the_three_modes_and_the_current_one_checked() 
     }
     assert!(shows(
         &rt,
-        "Applies to this room and syncs across your devices."
+        "Applies to this board and syncs across your devices."
     ));
     // The default, mentions and replies only, is checked: exactly the second radio.
     let checked: Vec<bool> = (0..3)
@@ -2721,7 +2721,7 @@ fn a_public_rooms_details_show_the_web_uis_link_and_a_private_room_shows_none() 
             "{room}"
         );
         assert!(rt.find("details-public-link-copy").is_some(), "{room}");
-        assert!(shows(&rt, "Anyone with this link can read the room."));
+        assert!(shows(&rt, "Anyone with this link can read the board."));
     }
     let mut rt = render(from_node(PRIVATE_ROOM), WINDOW_SIZE);
     press(&mut rt, "room-title");
@@ -2760,7 +2760,7 @@ fn a_member_sees_what_matters_first_and_the_rest_is_folded_away() {
     press(&mut rt, "room-title");
     // The owner by name, the member count and the message size in plain words.
     assert!(shows(&rt, "Maya Chen"));
-    assert!(!shows(&rt, "Room Owner"));
+    assert!(!shows(&rt, "Board Owner"));
     assert!(shows(&rt, "6 of 200 members (not counting the owner)"));
     assert!(shows(&rt, "Up to 1000 bytes each"));
     // No "Description" label over the description (the fold is closed, so the byte limit's
@@ -2821,11 +2821,11 @@ fn technical_details_say_what_each_identifier_is_for_and_can_be_copied() {
     let mut rt = render(from_node("town-square"), WINDOW_SIZE);
     press(&mut rt, "room-title");
     press(&mut rt, "details-technical-toggle");
-    assert!(shows(&rt, "Room ID"));
+    assert!(shows(&rt, "Board ID"));
     assert!(shows(&rt, "Contract ID"));
     assert!(shows(
         &rt,
-        "give it to anyone who needs to refer to this room"
+        "give it to anyone who needs to refer to this board"
     ));
     assert!(shows(&rt, "address on the Freenet network"));
     let d = &rt.state.chat.room().unwrap().details;
@@ -3059,11 +3059,11 @@ fn the_owner_name_opens_the_owners_dialog() {
     press(&mut rt, "room-title");
     // The link is the owner's name, not a generic label.
     assert!(shows(&rt, "Maya Chen"));
-    assert!(!shows(&rt, "Room Owner"));
+    assert!(!shows(&rt, "Board Owner"));
     press(&mut rt, "details-owner-open");
     assert!(rt.find("room-details-dialog").is_none());
     assert!(rt.find("member-info-dialog").is_some());
-    assert!(shows(&rt, "Room Owner"));
+    assert!(shows(&rt, "Board Owner"));
 }
 
 #[test]
@@ -3181,11 +3181,11 @@ fn the_dialog_shows_a_change_on_its_way_and_closes_when_the_room_has_it() {
     // The node refuses it: said with Retry and Discard, and the dialog stays.
     rt.state.chat.edit_rooms(pending(
         "Book Club",
-        Some("Not saved. Freenet refused it: the room is full."),
+        Some("Not saved. Freenet refused it: the board is full."),
     ));
     redraw_now(&mut rt);
     assert!(rt.find("room-details-dialog").is_some());
-    assert!(shows(&rt, "the room is full"));
+    assert!(shows(&rt, "the board is full"));
     assert!(rt.find("details-retry").is_some());
     assert!(rt.find("details-discard").is_some());
     press(&mut rt, "details-retry");
@@ -3220,8 +3220,8 @@ fn values_the_room_would_refuse_are_said_and_not_saved() {
     let mut rt = render(from_node(OWNED), WINDOW_SIZE);
     press(&mut rt, "room-title");
     for (typed, said) in [
-        ("", "Give the room a name."),
-        ("   ", "Give the room a name."),
+        ("", "Give the board a name."),
+        ("   ", "Give the board a name."),
     ] {
         rt.state
             .chat
@@ -3268,7 +3268,7 @@ fn values_the_room_would_refuse_are_said_and_not_saved() {
         .name
         .replace_text("n".repeat(101));
     redraw_now(&mut rt);
-    assert!(shows(&rt, "Max Room Name Size"));
+    assert!(shows(&rt, "Max Board Name Size"));
     press(&mut rt, "details-save");
     assert!(rt.state.chat.outgoing.is_empty());
 }
@@ -3611,12 +3611,12 @@ fn the_dialog_says_what_the_room_would_refuse() {
         f.limits[2].replace_text("1000");
         f.description.replace_text("d".repeat(501));
     });
-    assert!(shows(&rt, "Max Room Description Size"));
+    assert!(shows(&rt, "Max Board Description Size"));
     set(&mut rt, &|f| {
         f.description.replace_text("short");
         f.limits[5].replace_text("3");
     });
-    assert!(shows(&rt, "Max Room Name Size"));
+    assert!(shows(&rt, "Max Board Name Size"));
     assert!(save_dimmed(&rt));
     assert!(rt.state.chat.outgoing.is_empty());
 }
@@ -4351,12 +4351,12 @@ fn the_apps_title_has_the_room_and_a_count_only_once_known_to_be_unfocused() {
     s.chat.select(EMPTY_ROOM);
     let name = s.chat.room().unwrap().name.clone();
     // No focus event yet: treated as focused, so no prefix on a window that has focus.
-    assert_eq!(s.window_title(4), format!("River - {name}"));
+    assert_eq!(s.window_title(4), format!("FreeTalk - {name}"));
     s.focus_changed(false);
-    assert_eq!(s.window_title(4), format!("(4) River - {name}"));
-    assert_eq!(s.window_title(0), format!("River - {name}"));
+    assert_eq!(s.window_title(4), format!("(4) FreeTalk - {name}"));
+    assert_eq!(s.window_title(0), format!("FreeTalk - {name}"));
     s.focus_changed(true);
-    assert_eq!(s.window_title(4), format!("River - {name}"));
+    assert_eq!(s.window_title(4), format!("FreeTalk - {name}"));
 }
 
 /// Mark the open room's newest message of mine as on its way, failed, or unreadable.
@@ -4529,7 +4529,7 @@ fn a_deputy_has_a_tag_on_their_messages_and_a_shield_in_the_list() {
     };
     assert_eq!(
         tip(&rt, jonas).as_deref(),
-        Some("Deputy (appointed by the room owner). Can ban you.")
+        Some("Deputy (appointed by the board owner). Can ban you.")
     );
     assert_eq!(
         tip(&rt, elena).as_deref(),
@@ -4556,7 +4556,7 @@ fn a_deputys_dialog_has_the_tag_and_who_deputized_them() {
     assert!(rt.find("member-tag-deputy").is_some());
     assert!(shows(&rt, "Deputy"));
     assert!(shows(&rt, "Deputized by:"));
-    assert!(shows(&rt, "the room owner"));
+    assert!(shows(&rt, "the board owner"));
     // The appointer opens their own dialog.
     press(&mut rt, "member-appointer-0");
     assert_eq!(rt.state.chat.member_modal, Some(uid_of(&rt, "Maya Chen")));
@@ -5030,7 +5030,7 @@ fn the_details_dialog_offers_leave_room_to_a_member_and_to_the_owner() {
     for room in ["town-square", OWNED] {
         let rt = details_open(room);
         assert!(rt.find("details-leave").is_some(), "{room}");
-        assert!(shows(&rt, "Leave room"));
+        assert!(shows(&rt, "Leave board"));
         // Nothing is asked until it is pressed.
         assert!(rt.find("details-leave-confirm").is_none());
     }
@@ -5043,7 +5043,7 @@ fn pressing_leave_room_asks_with_the_web_uis_wording_and_sends_nothing() {
     assert!(details(&rt).leaving);
     assert!(shows(
         &rt,
-        "Are you sure you want to leave this room? This action cannot be undone."
+        "Are you sure you want to leave this board? This action cannot be undone."
     ));
     // The signing key going with the room is said.
     assert!(shows(&rt, "signing key"));
@@ -5060,7 +5060,7 @@ fn the_owner_is_warned_that_leaving_deletes_the_room_for_them() {
     press(&mut rt, "details-leave");
     assert!(shows(
         &rt,
-        "Warning: You are the owner of this room. Leaving will permanently delete it for you."
+        "Warning: You are the owner of this board. Leaving will permanently delete it for you."
     ));
     assert!(shows(
         &rt,
@@ -5141,7 +5141,7 @@ fn an_owner_whose_details_are_blocked_is_still_warned_as_the_owner() {
     let mut rt = render(s, WINDOW_SIZE);
     press(&mut rt, "room-title");
     press(&mut rt, "details-leave");
-    assert!(shows(&rt, "You are the owner of this room"));
+    assert!(shows(&rt, "You are the owner of this board"));
     assert!(shows(&rt, "owner cannot get ownership back"));
 }
 
@@ -5227,7 +5227,7 @@ fn a_private_room_ban_says_the_secret_changes() {
     rt.state.chat.edit_rooms(|r| r[0].private = true);
     redraw(&mut rt);
     press(&mut rt, "member-ban");
-    assert!(shows(&rt, "also changes the room's secret"));
+    assert!(shows(&rt, "also changes the board's secret"));
 }
 
 #[test]
@@ -5378,7 +5378,7 @@ fn the_confirmation_says_whose_ban_the_room_would_lift_and_refuses_one_it_would_
     );
     assert!(shows(
         &rt,
-        "This will lift the ban on Maya because the room keeps at most 3 bans."
+        "This will lift the ban on Maya because the board keeps at most 3 bans."
     ));
     // The ban is still allowed.
     sent(&mut rt);
@@ -5683,7 +5683,7 @@ fn a_reply_from_a_notification_sends_what_the_composer_would_and_leaves_the_scre
 #[test]
 fn a_refused_reply_is_kept_as_that_rooms_draft_and_touches_nothing_else() {
     use super::ReplyRefusal;
-    let reason = "You have been banned from sending messages in this room.";
+    let reason = "You have been banned from sending messages on this board.";
     let mut rt = node_rooms(|rooms| {
         rooms[1].details.limits.max_message_size = 40;
         rooms[2].send_block = Some(reason.into());
@@ -5771,7 +5771,7 @@ fn a_refused_reply_to_the_open_room_survives_leaving_it_and_never_joins_a_reply_
             .is_err()
     );
     let said = rt.state.chat.reply_notices(&keys[0])[0].1.to_owned();
-    assert!(said.contains("leave this room and come back"), "{said}");
+    assert!(said.contains("leave this board and come back"), "{said}");
     // The reply in progress and its text are untouched.
     assert!(matches!(rt.state.chat.mode, super::Mode::Reply(_)));
     assert_eq!(rt.state.chat.composer.text, "mine");

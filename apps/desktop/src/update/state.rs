@@ -118,7 +118,7 @@ pub fn try_load(data_dir: &Path) -> Result<State, String> {
         let bak = data_dir.join(format!("{STATE_FILE}.bak"));
         let _ = fs::copy(&file, &bak);
         format!(
-            "River's update notes ({}) are damaged, so River will not update itself until they \
+            "FreeTalk's update notes ({}) are damaged, so FreeTalk will not update itself until they \
              are removed. A copy was kept as {}.",
             file.display(),
             bak.display()
@@ -189,8 +189,8 @@ fn open_lock(data_dir: &Path) -> Result<fs::File, String> {
 
 fn busy(data_dir: &Path) -> String {
     format!(
-        "the update notes are busy: another River, or an update, may be using them. Wait a \
-         moment and try again. If it stays busy, a River or updater process ({}) is still \
+        "the update notes are busy: another FreeTalk, or an update, may be using them. Wait a \
+         moment and try again. If it stays busy, a FreeTalk or updater process ({}) is still \
          running or is hung; close it.",
         lock_path(data_dir).display()
     )

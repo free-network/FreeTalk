@@ -219,16 +219,16 @@ fn dialogs(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
         match kind {
             DialogKind::Create => (
                 "create-room",
-                "Create a room",
-                "You own the room you create. People join it with an invitation from a member.",
-                "Create room",
+                "Create a board",
+                "You own the board you create. People join it with an invitation from a member.",
+                "Create board",
                 |s| s.chat.submit_create(),
             ),
             DialogKind::Join => (
                 "join-room",
-                "Join a room",
+                "Join a board",
                 "Paste the invite code or link someone sent you.",
-                "Join room",
+                "Join board",
                 |s| s.chat.submit_join(),
             ),
             DialogKind::Import => unreachable!("handled above"),
@@ -254,21 +254,21 @@ fn dialogs(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
             body = body
                 .child(field(
                     "room-name",
-                    "Room name",
-                    "Room name",
+                    "Board name",
+                    "Board name",
                     &chat.form.name,
                     |s| &mut s.chat.form.name,
                 ))
                 .child(field(
                     "room-nickname",
                     "Your nickname",
-                    "Your nickname in this room",
+                    "Your nickname on this board",
                     &chat.form.nickname,
                     |s| &mut s.chat.form.nickname,
                 ))
                 .child(
                     Checkbox::new(chat.form.private)
-                        .label("Private room")
+                        .label("Private board")
                         .description("Messages and names are encrypted for members only.")
                         .on_toggle(|s: &mut RiverApp| s.chat.form.private = !s.chat.form.private)
                         .build(k)
@@ -301,7 +301,7 @@ fn dialogs(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
                     // An invitation carries no room name, only the owner's key.
                     let id: String = room.chars().take(8).collect();
                     body = body.child(note(format!(
-                        "This invitation is for a new room, not one you have (room id {id}…). \
+                        "This invitation is for a new board, not one you have (board id {id}…). \
                          Choose the nickname you will have there."
                     )));
                 }
@@ -314,7 +314,7 @@ fn dialogs(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
                 JoinPreview::Have { name, .. } => {
                     body = body.child(note(format!(
                         "You already have “{}” in your list, but you are not a current member \
-                         of it. This invitation is not used for it; open the room to see why.",
+                         of it. This invitation is not used for it; open the board to see why.",
                         crate::rooms::create::room_name_or_standin(name)
                     )));
                 }
@@ -326,7 +326,7 @@ fn dialogs(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
                 body = body.child(field(
                     "join-nickname",
                     "Your nickname",
-                    "Your nickname in this room",
+                    "Your nickname on this board",
                     &chat.form.nickname,
                     |s| &mut s.chat.form.nickname,
                 ));
@@ -373,7 +373,7 @@ fn dialogs(chat: &Chat, k: &Kit, layer: &mut Vec<El>) {
             chat.form.join,
             JoinPreview::Member { .. } | JoinPreview::Have { .. }
         ) {
-        "Open room"
+        "Open board"
     } else {
         submit_label
     };
@@ -507,7 +507,7 @@ fn rooms(chat: &Chat, logo: Option<&Pixels>, narrow: bool, p: &Palette, k: &Kit)
         .gap(10.0)
         .center_y()
         .child(mark)
-        .child(label("River", st::BRAND, p.text))
+        .child(label("FreeTalk", st::BRAND, p.text))
         .child(spacer())
         .child(
             icon_button("settings", "Settings", &icons::GEAR, p)
@@ -527,17 +527,17 @@ fn rooms(chat: &Chat, logo: Option<&Pixels>, narrow: bool, p: &Palette, k: &Kit)
         .pt(14.0)
         .pb(6.0)
         .center_y()
-        .child(label("Rooms", st::SECTION, p.text_muted))
+        .child(label("Boards", st::SECTION, p.text_muted))
         .child(spacer())
         .children(super::zoom::badge(chat))
         .child(if chat.can_change_rooms() {
-            icon_button("create-room", "Create room", &icons::PLUS, p)
-                .help("Create room")
+            icon_button("create-room", "Create board", &icons::PLUS, p)
+                .help("Create board")
                 .hover(p.surface_hover)
                 .cursor(rune::Cursor::Pointer)
                 .on_press(|s: &mut RiverApp| s.chat.open_dialog(DialogKind::Create))
         } else {
-            not_yet(icon_button("create-room", "Create room", &icons::PLUS, p))
+            not_yet(icon_button("create-room", "Create board", &icons::PLUS, p))
         });
     let width = if narrow { ROOMS_NARROW_W } else { ROOMS_W };
     let mut list = col().key("room-list").gap(2.0).px(10.0).pb(10.0);
@@ -635,7 +635,7 @@ fn work_row(w: &WorkView, p: &Palette, k: &Kit) -> El {
             r = r
                 .child(
                     label(
-                        "Saved. It will show in your rooms in a moment.",
+                        "Saved. It will show in your boards in a moment.",
                         st::SMALL,
                         p.text_muted,
                     )
@@ -708,15 +708,15 @@ pub(super) fn connection_pill(source: Source, remote: bool, p: &Palette) -> Pill
     match source {
         Source::Example => Pill {
             dot: p.text_muted,
-            text: "Example rooms, not connected to Freenet".into(),
+            text: "Example boards, not connected to Freenet".into(),
             color: p.text_muted,
-            tip: "These are example rooms. River is not connected to Freenet.".into(),
+            tip: "These are example boards. FreeTalk is not connected to Freenet.".into(),
         },
         Source::Node(LinkStatus::Loading) => Pill {
             dot: p.warning,
             text: named("Connecting..."),
             color: p.text_muted,
-            tip: "Showing your stored rooms while River catches up with Freenet.".into(),
+            tip: "Showing your stored boards while FreeTalk catches up with Freenet.".into(),
         },
         Source::Node(LinkStatus::Live) => Pill {
             dot: p.success,
@@ -728,7 +728,7 @@ pub(super) fn connection_pill(source: Source, remote: bool, p: &Palette) -> Pill
             dot: p.error,
             text: named("Disconnected"),
             color: p.danger,
-            tip: "Connection to Freenet lost. The rooms shown are as last seen. River is reconnecting."
+            tip: "Connection to Freenet lost. The boards shown are as last seen. FreeTalk is reconnecting."
                 .into(),
         },
     }
@@ -802,8 +802,8 @@ fn source_status(chat: &Chat, p: &Palette, k: &Kit) -> El {
     if issues.update_required {
         notes.push((
             "update-required",
-            "A newer version of River is out. Update this app to send messages and to create \
-             or join rooms. Until then it only shows your rooms. Download the new version \
+            "A newer version of FreeTalk is out. Update this app to send messages and to create \
+             or join boards. Until then it only shows your boards. Download the new version \
              from github.com/freenet/river/releases."
                 .into(),
         ));
@@ -821,7 +821,7 @@ fn source_status(chat: &Chat, p: &Palette, k: &Kit) -> El {
         notes.push((
             "not-following",
             format!(
-                "Not getting new messages yet for: {}. River keeps trying.",
+                "Not getting new messages yet for: {}. FreeTalk keeps trying.",
                 issues.not_following.join(", ")
             ),
         ));
@@ -830,11 +830,11 @@ fn source_status(chat: &Chat, p: &Palette, k: &Kit) -> El {
         0 => {}
         1 => notes.push((
             "unreadable",
-            "One of your rooms couldn't be read on this computer.".into(),
+            "One of your boards couldn't be read on this computer.".into(),
         )),
         n => notes.push((
             "unreadable",
-            format!("{n} of your rooms couldn't be read on this computer."),
+            format!("{n} of your boards couldn't be read on this computer."),
         )),
     }
     for (key, note) in notes {
@@ -955,24 +955,26 @@ fn room_row(room: &Room, unread_count: usize, selected: bool, width: f32, p: &Pa
 /// What the empty room list says, by where the rooms come from.
 pub(super) fn no_rooms_hint(chat: &Chat) -> &'static str {
     match chat.source {
-        Source::Example => "Create a room, or enter an invite code to join one.",
+        Source::Example => "Create a board, or enter an invite code to join one.",
         // River has moved to a newer delegate or room contract: this build writes nothing.
         Source::Node(_) if chat.issues.update_required => {
-            "A newer version of River is out. Update this app to create or join rooms: download \
+            "A newer version of FreeTalk is out. Update this app to create or join boards: download \
              it from github.com/freenet/river/releases."
         }
         // Checking River's version before setting up its storage on a node River never ran on.
-        Source::Node(_) if chat.issues.setting_up => "Setting up River's storage on this computer…",
+        Source::Node(_) if chat.issues.setting_up => {
+            "Setting up FreeTalk's storage on this computer…"
+        }
         // The node has no chat delegate under the key this build carries, though River
         // registered it: the node refused or lost it.
         Source::Node(_) if chat.issues.store_missing => {
-            "River couldn't set up its storage on this computer's Freenet, so it can't show or \
-             save rooms. Restart Freenet and then this app. If it keeps happening, update this \
+            "FreeTalk couldn't set up its storage on this computer's Freenet, so it can't show or \
+             save boards. Restart Freenet and then this app. If it keeps happening, update this \
              app."
         }
         Source::Node(_) => {
-            "Create a room, or enter an invite code to join one. Rooms you create or join in \
-             River in your browser, on this computer, show up here too."
+            "Create a board, or enter an invite code to join one. Boards you create or join in \
+             FreeTalk in your browser, on this computer, show up here too."
         }
     }
 }
@@ -985,7 +987,7 @@ fn no_rooms(chat: &Chat, p: &Palette) -> El {
         .h_full()
         .center()
         .gap(8.0)
-        .child(label("No rooms yet", st::TITLE, p.text))
+        .child(label("No boards yet", st::TITLE, p.text))
         .child(
             label(hint, st::BODY, p.text_secondary)
                 .key("no-rooms-hint")
@@ -1249,7 +1251,7 @@ fn member_row(room: &Room, m: &Member, imitations: &Imitations, p: &Palette) -> 
             icon(&icons::CROWN, 14.0)
                 .color(p.text_muted)
                 .label("Owner")
-                .help("Room owner"),
+                .help("Board owner"),
         );
     } else if let Some(tooltip) = m.deputy_tooltip() {
         // The web UI's member-list shield: an icon after the name, the tooltip saying who

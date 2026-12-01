@@ -395,7 +395,7 @@ fn member_display_parts(member: &MemberDisplay) -> MemberDisplayParts {
         tags.push(MemberTag::new(
             "👑",
             "member-list-owner",
-            "Room Owner".into(),
+            "Board Owner".into(),
         ));
     }
     if member.is_self {
@@ -930,9 +930,9 @@ pub(crate) fn self_removing_ban_reason(
     }
     Some(if banner == target {
         "You can't ban yourself. The ban would remove you, and everyone you \
-         invited, from the room."
+         invited, from the board."
     } else {
-        "You can't ban a member you joined the room through. A ban also removes \
+        "You can't ban a member you joined the board through. A ban also removes \
          everyone the banned member invited, so this one would remove you, and \
          everyone you invited, along with them."
     })
@@ -941,8 +941,8 @@ pub(crate) fn self_removing_ban_reason(
 /// Why a viewer with ban authority but too deep in the invite tree is not
 /// offered Ban (the contract would drop the ban).
 pub(crate) const ISSUER_TOO_DEEP_REASON: &str =
-    "Bans only take effect from members at most four invites below the room \
-     owner (fewer in rooms with a very small member limit). You joined further \
+    "Bans only take effect from members at most four invites below the board \
+     owner (fewer in boards with a very small member limit). You joined further \
      down, so a ban from you would have no effect. Ask a moderator closer to \
      the owner.";
 
@@ -1075,7 +1075,7 @@ impl DeputyBadge {
 
         let mut parts: Vec<String> = Vec::new();
         if has(&Appointer::Owner) {
-            parts.push("the room owner".to_string());
+            parts.push("the board owner".to_string());
         }
         if has(&Appointer::You) {
             parts.push("you".to_string());
@@ -1121,7 +1121,7 @@ impl DeputyBadge {
         self.deputized_by
             .iter()
             .map(|a| match a {
-                Appointer::Owner => "the room owner".to_string(),
+                Appointer::Owner => "the board owner".to_string(),
                 Appointer::You => "you".to_string(),
                 Appointer::Member(name) => name.clone(),
             })
@@ -2010,7 +2010,7 @@ fn ExportIdentityModal(is_active: Signal<bool>) -> Element {
                     // rather than inventing a new UI state.
                     let Some(self_sk) = room_data.signing_key().cloned() else {
                         token_text.set(
-                            "Cannot export: the signing key for this room is not stored here."
+                            "Cannot export: the signing key for this board is not stored here."
                                 .to_string(),
                         );
                         return;
@@ -2795,7 +2795,7 @@ pub fn ImportIdentityModal(is_active: Signal<bool>) -> Element {
                 if !rooms_load_is_authoritative(load_state, saw_failure, recovery) {
                     crate::util::defer(move || {
                         error_msg.set(Some(
-                            "Still finishing loading your rooms — please wait a moment and \
+                            "Still finishing loading your boards — please wait a moment and \
                              try again."
                                 .to_string(),
                         ));
@@ -2920,7 +2920,7 @@ pub fn ImportIdentityModal(is_active: Signal<bool>) -> Element {
                     div {
                         "data-testid": "import-identity-replace-warning",
                         class: "mt-3 text-sm text-text bg-warning-bg border-l-[3px] border-warning rounded-lg p-3",
-                        "This room already has an identity. Importing will REPLACE it \u{2014} you'll lose access to your current identity for this room unless you've exported it first."
+                        "This board already has an identity. Importing will REPLACE it \u{2014} you'll lose access to your current identity for this board unless you've exported it first."
                     }
                     // Multi-tab reversal caveat (freenet/river#420): another
                     // session still on the old identity can write it back and undo
@@ -2928,7 +2928,7 @@ pub fn ImportIdentityModal(is_active: Signal<bool>) -> Element {
                     div {
                         "data-testid": "import-identity-replace-multitab-warning",
                         class: "mt-2 text-sm text-text bg-warning-bg border-l-[3px] border-warning rounded-lg p-3",
-                        "Close any other tabs or devices open to this room first. A session still using the old identity can write it back and undo the switch."
+                        "Close any other tabs or devices open to this board first. A session still using the old identity can write it back and undo the switch."
                     }
                     div { class: "flex justify-end gap-3 mt-4",
                         button {
@@ -2960,7 +2960,7 @@ pub fn ImportIdentityModal(is_active: Signal<bool>) -> Element {
                             div {
                                 "data-testid": "import-identity-load-failed",
                                 class: "mt-3 text-sm text-warning-text",
-                                "Some rooms didn't finish loading, so importing is paused to avoid overwriting one. Retry loading your rooms to continue."
+                                "Some boards didn't finish loading, so importing is paused to avoid overwriting one. Retry loading your boards to continue."
                             }
                             div { class: "flex justify-end mt-2",
                                 button {
@@ -2969,7 +2969,7 @@ pub fn ImportIdentityModal(is_active: Signal<bool>) -> Element {
                                     onclick: move |_| {
                                         crate::components::app::chat_delegate::retry_rooms_load();
                                     },
-                                    "Retry loading rooms"
+                                    "Retry loading boards"
                                 }
                             }
                         } else if journal_gate
@@ -2987,7 +2987,7 @@ pub fn ImportIdentityModal(is_active: Signal<bool>) -> Element {
                             div {
                                 "data-testid": "import-identity-migration-incomplete",
                                 class: "mt-3 text-sm text-warning-text",
-                                "Some rooms from an earlier version of River may not have finished moving over. Importing now could overwrite one of them. River keeps trying on each load; import anyway only if you know the room is not one of them."
+                                "Some boards from an earlier version of FreeTalk may not have finished moving over. Importing now could overwrite one of them. FreeTalk keeps trying on each load; import anyway only if you know the board is not one of them."
                             }
                             div { class: "flex justify-end mt-2",
                                 button {
@@ -3010,7 +3010,7 @@ pub fn ImportIdentityModal(is_active: Signal<bool>) -> Element {
                             div {
                                 "data-testid": "import-identity-migration-unresolved",
                                 class: "mt-3 text-sm text-warning-text",
-                                "Rooms from an earlier version of River on this node haven't answered yet. Importing now could replace the identity one of them brings back. River keeps checking on each load; import anyway only if you know the room is not one of them."
+                                "Boards from an earlier version of FreeTalk on this node haven't answered yet. Importing now could replace the identity one of them brings back. FreeTalk keeps checking on each load; import anyway only if you know the board is not one of them."
                             }
                             div { class: "flex justify-end mt-2",
                                 button {
@@ -3026,7 +3026,7 @@ pub fn ImportIdentityModal(is_active: Signal<bool>) -> Element {
                             div {
                                 "data-testid": "import-identity-loading-rooms",
                                 class: "mt-3 text-[13px] text-text-muted",
-                                "Loading your rooms. The import will be available in a moment."
+                                "Loading your boards. The import will be available in a moment."
                             }
                         }
                     }
@@ -4170,7 +4170,7 @@ mod tests {
         // chip — all three call `DeputyBadge::tooltip`.
         assert_eq!(
             shield.tooltip,
-            "Deputy (appointed by the room owner). Can ban you."
+            "Deputy (appointed by the board owner). Can ban you."
         );
 
         // On the viewer's OWN row the ban clause is dropped: "can they ban
@@ -4182,7 +4182,7 @@ mod tests {
         let parts = member_display_parts(&display);
         assert_eq!(
             parts.tags.iter().find(|t| t.glyph == "🛡").unwrap().tooltip,
-            "Deputy (appointed by the room owner)"
+            "Deputy (appointed by the board owner)"
         );
     }
 
@@ -4298,7 +4298,7 @@ mod tests {
             "Bob\u{00BB}, the room owner, \u{00AB}Carol",
             "Bob\u{FF02}, the room owner, \u{FF02}Carol",
             "Bob and you and the room owner",
-            ") . Can ban you. Deputy (appointed by the room owner",
+            ") . Can ban you. Deputy (appointed by the board owner",
         ] {
             let mut rng = rand::thread_rng();
             let owner_sk = SigningKey::generate(&mut rng);
@@ -4384,7 +4384,7 @@ mod tests {
 
         assert_eq!(
             phrase(vec![Appointer::Owner]),
-            "Deputy (appointed by the room owner)"
+            "Deputy (appointed by the board owner)"
         );
         assert_eq!(phrase(vec![Appointer::You]), "Deputy (appointed by you)");
         assert_eq!(
@@ -4397,11 +4397,11 @@ mod tests {
         );
         assert_eq!(
             phrase(vec![Appointer::Owner, member("Eve")]),
-            "Deputy (appointed by the room owner and another member)"
+            "Deputy (appointed by the board owner and another member)"
         );
         assert_eq!(
             phrase(vec![Appointer::Owner, Appointer::You]),
-            "Deputy (appointed by the room owner and you)"
+            "Deputy (appointed by the board owner and you)"
         );
         assert_eq!(
             phrase(vec![
@@ -4410,7 +4410,7 @@ mod tests {
                 member("Eve"),
                 member("Mallory"),
             ]),
-            "Deputy (appointed by the room owner, you and 2 other members)"
+            "Deputy (appointed by the board owner, you and 2 other members)"
         );
     }
 
@@ -4947,7 +4947,7 @@ mod tests {
         assert_eq!(global.can_ban_viewer, Some(true));
         assert_eq!(
             global.tooltip(),
-            "Deputy (appointed by the room owner). Can ban you."
+            "Deputy (appointed by the board owner). Can ban you."
         );
 
         // 1b. Deputy of a strict ancestor of the viewer → badge, named after
@@ -5059,7 +5059,7 @@ mod tests {
             .get(&viewer_id)
             .expect("a deputy viewer sees the shield on their own row");
         assert_eq!(own.can_ban_viewer, None);
-        assert_eq!(own.tooltip(), "Deputy (appointed by the room owner)");
+        assert_eq!(own.tooltip(), "Deputy (appointed by the board owner)");
     }
 
     /// The room owner's OWN view. `viewer_relevant_deputizer_set` gives the
@@ -5401,7 +5401,7 @@ mod tests {
         // And the tooltip, which is the flat surface a reader actually sees,
         // names no member at all.
         assert!(
-            !badge.tooltip().contains("the room owner"),
+            !badge.tooltip().contains("the board owner"),
             "a nickname of `room owner` forged an owner appointment in the \
              tooltip: {}",
             badge.tooltip()
@@ -5833,7 +5833,7 @@ mod tests {
             "the confirm dialog must show the multi-tab reversal warning (#420)"
         );
         assert!(
-            prod.contains("Close any other tabs or devices open to this room first"),
+            prod.contains("Close any other tabs or devices open to this board first"),
             "the multi-tab warning must tell the user to close other sessions first"
         );
     }
@@ -6209,7 +6209,7 @@ mod tests {
              remedy clause (a crown in the member list, not a shield) is \
              chosen from this role"
         );
-        assert!(owner_hit.tooltip().contains("is NOT the room owner"));
+        assert!(owner_hit.tooltip().contains("is NOT the board owner"));
     }
 
     /// A room where an ATTACKER (a strict ancestor of the viewer, so a

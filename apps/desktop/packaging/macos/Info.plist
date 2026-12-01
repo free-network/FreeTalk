@@ -6,8 +6,8 @@
 -->
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>River</string>
-    <key>CFBundleDisplayName</key><string>River</string>
+    <key>CFBundleName</key><string>FreeTalk</string>
+    <key>CFBundleDisplayName</key><string>FreeTalk</string>
     <key>CFBundleIdentifier</key><string>org.freenet.FreeTalk</string>
     <key>CFBundleExecutable</key><string>river</string>
     <key>CFBundleIconFile</key><string>River</string>

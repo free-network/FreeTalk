@@ -36,7 +36,7 @@ impl LogHost for DesktopLog {
     }
 
     fn open_log_folder(&self) -> Result<(), String> {
-        let path = self.path().ok_or("River keeps no log file")?;
+        let path = self.path().ok_or("FreeTalk keeps no log file")?;
         let dir = path.parent().ok_or("the log has no folder")?;
         let mut cmd = opener(dir);
         // This process may have no console (a Windows release build, a launcher), and a child

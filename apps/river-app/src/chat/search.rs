@@ -602,7 +602,7 @@ pub(super) fn search_panel(
     let found = chat.search_results();
     let sel = chat.search_selected(&found.hits);
     let input = TextInput::new(&s.query)
-        .placeholder("Search this room")
+        .placeholder("Search this board")
         .width(None)
         .on_edit(|s: &mut RiverApp| &mut s.chat.search.as_mut().expect("open").query)
         .on_change(|s: &mut RiverApp, _| s.chat.search_edited())
@@ -677,7 +677,7 @@ pub(super) fn search_panel(
     let panel = col()
         .key("search-panel")
         .role("search")
-        .label("Search this room")
+        .label("Search this board")
         .w_full()
         .px(16.0)
         .py(if compact { 6.0 } else { 10.0 })

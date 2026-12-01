@@ -23,7 +23,7 @@ async function setLoadState(page: Page, state: RoomsLoadState) {
   await callRiverTest(page, "setRoomsLoadState", state);
 }
 
-const WELCOME = "Welcome to River";
+const WELCOME = "Welcome to FreeTalk";
 
 for (const { label, viewport, isMobile } of [
   // The mobile case is the reported bug…
@@ -55,7 +55,7 @@ for (const { label, viewport, isMobile } of [
       // mode violation rather than a signal.
       const loading = page.getByTestId("conversation-rooms-loading");
       await expect(loading).toBeVisible({ timeout: 5_000 });
-      await expect(loading.getByText("Loading your rooms", { exact: true })).toBeVisible();
+      await expect(loading.getByText("Loading your boards", { exact: true })).toBeVisible();
 
       // The two surfaces read one shared state, so the rail must agree. This
       // is also the first browser coverage #397's rail states have ever had —
@@ -99,7 +99,7 @@ for (const { label, viewport, isMobile } of [
 
       const migrating = page.getByTestId("conversation-rooms-migrating");
       await expect(migrating).toBeVisible({ timeout: 5_000 });
-      await expect(migrating.getByText("Migrating your rooms", { exact: true })).toBeVisible();
+      await expect(migrating.getByText("Migrating your boards", { exact: true })).toBeVisible();
       await expect(page.getByTestId("room-list-migrating")).toHaveCount(1);
       await expect(migrating.getByTestId("conversation-rooms-migrating-dots")).toBeVisible();
       await expect(page.getByTestId("room-list-migrating-dots")).toHaveCount(1);
@@ -118,7 +118,7 @@ for (const { label, viewport, isMobile } of [
 
       const failed = page.getByTestId("conversation-rooms-error");
       await expect(failed).toBeVisible({ timeout: 5_000 });
-      await expect(failed.getByText(/Couldn.t load your rooms/)).toBeVisible();
+      await expect(failed.getByText(/Couldn.t load your boards/)).toBeVisible();
       await expect(page.getByTestId("room-list-error")).toHaveCount(1);
       await expect(
         page.getByTestId("conversation-rooms-retry-button")

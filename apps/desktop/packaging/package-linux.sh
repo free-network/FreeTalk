@@ -42,19 +42,19 @@ install -m 0644 "$HERE/linux/org.freenet.FreeTalk.desktop" "$DIR/org.freenet.Fre
 install -m 0644 "$HERE/icons/river.png" "$DIR/river.png"
 install -m 0644 "$REPO_ROOT/LICENSE" "$DIR/LICENSE"
 cat > "$DIR/README.txt" <<EOF
-River $VERSION for Linux ($ARCH)
+FreeTalk $VERSION for Linux ($ARCH)
 
-Run ./river to start. River finds the Freenet node on this computer, or offers to
+Run ./river to start. FreeTalk finds the Freenet node on this computer, or offers to
 install it.
 
-New users do not need River in the browser first: this preview sets up River's
+New users do not need FreeTalk in the browser first: this preview sets up FreeTalk's
 storage on your Freenet node itself. The first time, the app asks Freenet for
 permission: press the button in the app to open a page in your browser, on your
-Freenet node's own address (not River), and choose Allow there.
-If you already used River in your web browser, rooms from an earlier version show
-up here after you open River in the browser once.
+Freenet node's own address (not FreeTalk), and choose Allow there.
+If you already used FreeTalk in your web browser, boards from an earlier version show
+up here after you open FreeTalk in the browser once.
 
-To add River to your applications menu:
+To add FreeTalk to your applications menu:
 
   mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/512x512/apps
   cp river ~/.local/bin/
@@ -68,10 +68,10 @@ entry, which had another name and would show River twice:
 
   rm -f ~/.local/share/applications/river.desktop
 
-River needs libxkbcommon and libwayland-client (installed on most desktops) and a
+FreeTalk needs libxkbcommon and libwayland-client (installed on most desktops) and a
 GPU driver with Vulkan support. It also loads libfontconfig.so.1 (package libfontconfig1
 on Debian and Ubuntu, fontconfig on Fedora and Arch) to find your system fonts; without it
-River still starts, with fewer fonts to fall back on.
+FreeTalk still starts, with fewer fonts to fall back on.
 
 Source: https://github.com/freenet/river
 EOF

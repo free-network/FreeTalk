@@ -51,7 +51,7 @@ for (const scheme of ["light", "dark"] as const) {
         // FreeTalk: the rail and the member list are pages of their own.
         await openRoomList(page);
         const rail = page.getByTestId("rooms-rail");
-        await expectContrast(page, rail.getByRole("heading", { name: "Rooms", exact: true }), 4.5, "the Rooms heading");
+        await expectContrast(page, rail.getByRole("heading", { name: "Boards", exact: true }), 4.5, "the Rooms heading");
         const rooms = page.getByTestId("room-list");
         await expectContrast(page, rooms.getByRole("button", { name: "Your Private Room" }), 4.5, "the open room");
         await expectContrast(page, rooms.getByRole("button", { name: "Team Chat Room" }).locator("span").first(), 4.5, "a closed room");

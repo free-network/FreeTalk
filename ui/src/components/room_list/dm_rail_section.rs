@@ -702,7 +702,7 @@ fn build_archived_rows(
             let meta = room_meta.get(room);
             let room_name = meta
                 .map(|m| m.room_name.clone())
-                .unwrap_or_else(|| "(unknown room)".to_string());
+                .unwrap_or_else(|| "(unknown board)".to_string());
             let peer_nickname = meta
                 .and_then(|m| m.nicknames.get(peer).cloned())
                 .unwrap_or_else(|| short_member_id(peer));
@@ -1583,7 +1583,7 @@ mod tests {
 
         let rows = build_archived_rows(&hidden, &room_meta, &last_any_ts);
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].room_name, "(unknown room)");
+        assert_eq!(rows[0].room_name, "(unknown board)");
     }
 
     /// Codex P2 fix: a thread whose `last_any_ts` is strictly newer

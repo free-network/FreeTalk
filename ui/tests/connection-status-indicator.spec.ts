@@ -185,11 +185,11 @@ test.describe("Connection status indicator on desktop (Bug #5)", () => {
     page,
   }) => {
     // Initial load has `CURRENT_ROOM = None` — the conversation panel
-    // renders "Welcome to River". The indicator must still be visible.
+    // renders "Welcome to FreeTalk". The indicator must still be visible.
     await page.goto("/");
     await waitForApp(page);
 
-    await expect(page.getByText("Welcome to River")).toBeVisible({
+    await expect(page.getByText("Welcome to FreeTalk")).toBeVisible({
       timeout: 5_000,
     });
 
@@ -243,7 +243,7 @@ test.describe.skip("Connection status indicator on mobile (Bug #5)", () => {
     await page.goto("/");
     await waitForApp(page);
 
-    await expect(page.getByText("Welcome to River")).toBeVisible({
+    await expect(page.getByText("Welcome to FreeTalk")).toBeVisible({
       timeout: 5_000,
     });
 
@@ -259,7 +259,7 @@ test.describe.skip("Connection status indicator on mobile (Bug #5)", () => {
 
     // Confirm we're looking at the inline (not left-rail) copy: it sits
     // inside the Welcome-screen heading's container, NOT the Rooms rail.
-    const welcomeScreen = page.locator("h1", { hasText: "Welcome to River" }).locator("..");
+    const welcomeScreen = page.locator("h1", { hasText: "Welcome to FreeTalk" }).locator("..");
     await expect(visibleConnectionPill(welcomeScreen)).toHaveCount(1);
     await expect(visibleConnectionPill(page.locator(ROOMS_RAIL))).toHaveCount(0);
   });
@@ -272,7 +272,7 @@ test.describe.skip("Connection status indicator on mobile (Bug #5)", () => {
     await page.goto("/");
     await waitForApp(page);
 
-    await expect(page.getByText("Welcome to River")).toBeVisible({
+    await expect(page.getByText("Welcome to FreeTalk")).toBeVisible({
       timeout: 5_000,
     });
 

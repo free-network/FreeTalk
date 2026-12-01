@@ -101,7 +101,7 @@ fn plain(p: &Path) -> PathBuf {
 pub fn classify(env: &Environment<'_>) -> Support {
     let exe = plain(env.exe);
     if exe.as_os_str().is_empty() {
-        return Support::Unsupported("River can't tell where it is installed.".into());
+        return Support::Unsupported("FreeTalk can't tell where it is installed.".into());
     }
     let parts: Vec<String> = exe
         .components()
@@ -130,18 +130,18 @@ pub fn classify(env: &Environment<'_>) -> Support {
         .any(|p| p.starts_with("temp1_") || p.ends_with(".zip"));
     if in_temp || in_zip {
         return Support::Unsupported(
-            "River is running from inside the zip or from a temporary folder, so it can't \
+            "FreeTalk is running from inside the zip or from a temporary folder, so it can't \
              update itself. Extract the zip to a folder of your own on this computer (not one \
              that OneDrive or another service syncs) and run river.exe from there."
                 .into(),
         );
     }
     let Some(dir) = exe.parent() else {
-        return Support::Unsupported("River can't tell where it is installed.".into());
+        return Support::Unsupported("FreeTalk can't tell where it is installed.".into());
     };
     if !dir_is_writable(dir) {
         return Support::Unsupported(format!(
-            "River can't write to {}, so it can't update itself there. Move river.exe to a \
+            "FreeTalk can't write to {}, so it can't update itself there. Move river.exe to a \
              folder of your own, or download the new version from \
              github.com/freenet/river/releases.",
             dir.display()
@@ -247,13 +247,14 @@ fn verify(exe: &Path, check: &Check) -> Result<(), String> {
     match signer_of(exe) {
         Ok(Some(got)) if &got == want => Ok(()),
         Ok(Some(got)) => Err(format!(
-            "the new River is signed by {got}, not by {want} like this one, so River will not \
+            "the new FreeTalk is signed by {got}, not by {want} like this one, so FreeTalk will not \
              install it"
         )),
-        Ok(None) => {
-            Err("the new River is not signed by its developer, so River will not install it".into())
-        }
-        Err(e) => Err(format!("the new River was not installed: {e}")),
+        Ok(None) => Err(
+            "the new FreeTalk is not signed by its developer, so FreeTalk will not install it"
+                .into(),
+        ),
+        Err(e) => Err(format!("the new FreeTalk was not installed: {e}")),
     }
 }
 
@@ -268,7 +269,7 @@ fn aside_path(install_path: &Path) -> Result<PathBuf, String> {
             return Ok(p);
         }
     }
-    Err("couldn't find a free name to move the old River aside".into())
+    Err("couldn't find a free name to move the old FreeTalk aside".into())
 }
 
 /// `fs::rename`, which a test can make fail from the `n`th call on this thread
@@ -286,12 +287,12 @@ fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
 fn replace_running(incoming: &Path, install_path: &Path) -> Result<PathBuf, String> {
     let aside = aside_path(install_path)?;
     retry_in_use(|| rename(install_path, &aside))
-        .map_err(|e| format!("couldn't move the running River aside: {e}"))?;
+        .map_err(|e| format!("couldn't move the running FreeTalk aside: {e}"))?;
     if let Err(e) = retry_in_use(|| rename(incoming, install_path)) {
         return match retry_in_use(|| rename(&aside, install_path)) {
-            Ok(()) => Err(format!("couldn't replace the installed River: {e}")),
+            Ok(()) => Err(format!("couldn't replace the installed FreeTalk: {e}")),
             Err(back) => Err(format!(
-                "couldn't replace the installed River ({e}), and couldn't move it back \
+                "couldn't replace the installed FreeTalk ({e}), and couldn't move it back \
                  ({back}); it is at {}",
                 aside.display()
             )),
@@ -328,7 +329,7 @@ impl Installer for WindowsInstaller {
                 Ok(Some(_)) => {}
                 Ok(None) => {
                     return Support::Unsupported(
-                        "This copy of River is not signed by its developer, so River can't \
+                        "This copy of FreeTalk is not signed by its developer, so FreeTalk can't \
                          check that an update comes from the same place. Download the new \
                          version from github.com/freenet/river/releases."
                             .into(),
@@ -336,7 +337,7 @@ impl Installer for WindowsInstaller {
                 }
                 Err(e) => {
                     return Support::Unsupported(format!(
-                        "River couldn't check its own signature ({e}), so it can't update \
+                        "FreeTalk couldn't check its own signature ({e}), so it can't update \
                          itself. It will try again at the next update check; if this keeps \
                          happening, download the new version from \
                          github.com/freenet/river/releases."
@@ -357,13 +358,13 @@ impl Installer for WindowsInstaller {
             .parent()
             .ok_or("the install path has no directory")?;
         let check = self.check(install_path)?.ok_or(
-            "this copy of River is not signed by its developer, so River can't check the update",
+            "this copy of FreeTalk is not signed by its developer, so FreeTalk can't check the update",
         )?;
         let mut tmp = tempfile::Builder::new()
             .prefix(".river-update-")
             .suffix(".exe")
             .tempfile_in(dir)
-            .map_err(|e| format!("couldn't write beside the installed River: {e}"))?;
+            .map_err(|e| format!("couldn't write beside the installed FreeTalk: {e}"))?;
         unpack_exe(artifact, tmp.as_file_mut())?;
         tmp.as_file().sync_all().map_err(|e| e.to_string())?;
         let (file, path) = tmp.keep().map_err(|e| e.to_string())?;
@@ -386,14 +387,14 @@ impl Installer for WindowsInstaller {
     ) -> Result<String, String> {
         // Reading a running exe is allowed; only writing and deleting it are not.
         let sha = copy_hashing(install_path, previous)
-            .map_err(|e| format!("couldn't keep a copy of the current River: {e}"))?;
+            .map_err(|e| format!("couldn't keep a copy of the current FreeTalk: {e}"))?;
         if let Some(expected) = expected_sha256
             && expected != sha
         {
             let _ = fs::remove_file(previous);
             let _ = fs::remove_file(prepared);
             return Err(
-                "the installed River changed while this one was running, so River will not \
+                "the installed FreeTalk changed while this one was running, so FreeTalk will not \
                  replace it"
                     .into(),
             );
@@ -429,11 +430,11 @@ impl Installer for WindowsInstaller {
             .ok_or("the install path has no directory")?;
         let staged = dir.join(format!(".river-restore-{}.exe", std::process::id()));
         let sha = copy_hashing(previous, &staged)
-            .map_err(|e| format!("couldn't read the previous River: {e}"))?;
+            .map_err(|e| format!("couldn't read the previous FreeTalk: {e}"))?;
         if sha != sha256 {
             let _ = fs::remove_file(&staged);
             return Err(
-                "the kept copy of the previous River has changed, so it was not restored".into(),
+                "the kept copy of the previous FreeTalk has changed, so it was not restored".into(),
             );
         }
         // The file being replaced may be running (a new version rolling itself back), so it is
@@ -444,7 +445,7 @@ impl Installer for WindowsInstaller {
             })
         } else {
             retry_in_use(|| fs::rename(&staged, install_path))
-                .map_err(|e| format!("couldn't restore the previous River: {e}"))
+                .map_err(|e| format!("couldn't restore the previous FreeTalk: {e}"))
         };
         if result.is_err() {
             let _ = fs::remove_file(&staged);
@@ -497,12 +498,12 @@ fn unpack_exe(file: fs::File, out: &mut fs::File) -> Result<(), String> {
             continue;
         }
         if found.is_some() {
-            return Err("the download holds more than one River binary".into());
+            return Err("the download holds more than one FreeTalk binary".into());
         }
         found = Some(i);
     }
     let Some(index) = found else {
-        return Err("the download holds no River binary".into());
+        return Err("the download holds no FreeTalk binary".into());
     };
     let mut entry = archive
         .by_index(index)
@@ -518,13 +519,13 @@ fn unpack_exe(file: fs::File, out: &mut fs::File) -> Result<(), String> {
         }
         written += n as u64;
         if written > MAX_UNPACKED {
-            return Err("the River binary in the download is implausibly large".into());
+            return Err("the FreeTalk binary in the download is implausibly large".into());
         }
         out.write_all(&buf[..n])
-            .map_err(|e| format!("couldn't write the new River: {e}"))?;
+            .map_err(|e| format!("couldn't write the new FreeTalk: {e}"))?;
     }
     if written == 0 {
-        return Err("the River binary in the download is empty".into());
+        return Err("the FreeTalk binary in the download is empty".into());
     }
     Ok(())
 }
@@ -724,7 +725,7 @@ mod tests {
             (
                 "no exe",
                 vec![("other.exe", new.clone())],
-                "no River binary",
+                "no FreeTalk binary",
             ),
             (
                 "two exes",
@@ -734,12 +735,12 @@ mod tests {
             (
                 "too deep",
                 vec![("a/b/river.exe", new.clone())],
-                "no River binary",
+                "no FreeTalk binary",
             ),
             (
                 "climbs out",
                 vec![("../river.exe", new.clone())],
-                "no River binary",
+                "no FreeTalk binary",
             ),
             ("empty", vec![("river.exe", Vec::new())], "empty"),
         ] {

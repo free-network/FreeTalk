@@ -221,8 +221,8 @@ test("an index with no rooms says public rooms will appear, and points at links"
   await start(page, "empty");
   await openFromHeader(page);
   const empty = page.getByTestId("discover-empty");
-  await expect(empty).toContainText("Public rooms will appear here soon.");
-  await expect(empty).toContainText("Have a link to a room? Open it to read and join.");
+  await expect(empty).toContainText("Public boards will appear here soon.");
+  await expect(empty).toContainText("Have a link to a board? Open it to read and join.");
   await expect(page.getByTestId("discover-error")).toHaveCount(0);
   await shot(page, `empty-${test.info().project.name}`);
 });

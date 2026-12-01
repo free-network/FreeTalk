@@ -427,10 +427,10 @@ pub fn RoomList() -> Element {
                 div { "data-testid": "rail-brand-mobile", class: "ml-2 flex items-center gap-2.5",
                     img {
                         class: "w-[30px] h-[30px]",
-                        src: asset!("/assets/river_logo.svg"),
+                        src: asset!("/assets/freetalk_logo.svg"),
                         alt: ""
                     }
-                    span { class: "text-[18px] font-bold tracking-[-0.01em] text-text", "River" }
+                    span { class: "text-[18px] font-bold tracking-[-0.01em] text-text", "FreeTalk" }
                 }
             }
             // Brand row (desktop): the dolphin and the wordmark.
@@ -439,16 +439,16 @@ pub fn RoomList() -> Element {
                 class: "hidden md:flex items-center gap-2.5 h-[60px] px-[18px] flex-shrink-0",
                 img {
                     class: "w-[30px] h-[30px]",
-                    src: asset!("/assets/river_logo.svg"),
+                    src: asset!("/assets/freetalk_logo.svg"),
                     alt: ""
                 }
-                span { class: "text-[18px] font-bold tracking-[-0.01em] text-text", "River" }
+                span { class: "text-[18px] font-bold tracking-[-0.01em] text-text", "FreeTalk" }
             }
 
             // Rooms header with create button
             div { class: "pl-[18px] pr-3 pt-3.5 pb-1.5 flex items-center justify-between",
                 h2 { class: "text-xs font-semibold text-text-muted",
-                    "Rooms"
+                    "Boards"
                 }
                 div { class: "flex items-center gap-1",
                     // Reorder-mode toggle — the touch-friendly path to room
@@ -467,8 +467,8 @@ pub fn RoomList() -> Element {
                                     "text-text-muted hover:text-text hover:bg-surface"
                                 },
                             ),
-                            title: if reorder_now { "Done reordering" } else { "Reorder rooms" },
-                            "aria-label": "Reorder rooms",
+                            title: if reorder_now { "Done reordering" } else { "Reorder boards" },
+                            "aria-label": "Reorder boards",
                             "aria-pressed": "{reorder_now}",
                             "data-testid": "reorder-rooms-toggle",
                             onclick: move |_| {
@@ -487,15 +487,15 @@ pub fn RoomList() -> Element {
                         r#type: "button",
                         "data-testid": "discover-rooms-button",
                         class: "flex items-center gap-1 px-2 min-h-10 rounded-md text-xs text-link hover:bg-surface transition-colors",
-                        title: "Discover public rooms",
+                        title: "Discover public boards",
                         onclick: move |_| crate::components::discover::open_discover(),
                         {line_icon(SEARCH_ICON_PATH, 13)}
-                        span { "Discover rooms" }
+                        span { "Discover boards" }
                     }
                     button {
                         "data-testid": "create-room-button",
                         class: "p-1 rounded-md text-text-muted hover:text-text hover:bg-surface transition-colors",
-                        title: "Create Room",
+                        title: "Create Board",
                         // Signal mutation from an event handler must be deferred
                         // (dioxus-signal-safety: direct writes here are the
                         // Firefox mobile RefCell re-entrancy crash path).
@@ -517,7 +517,7 @@ pub fn RoomList() -> Element {
                 role: "status",
                 "aria-live": "polite",
                 "data-testid": "room-list-restoring-status",
-                if restoring_more { "Restoring more rooms" }
+                if restoring_more { "Restoring more boards" }
             }
 
             // Room list
@@ -536,7 +536,7 @@ pub fn RoomList() -> Element {
                             "data-testid": "room-list-loading",
                             class: "flex flex-col items-center justify-center gap-2 py-10 px-4 text-center",
                             WaveDots { test_id: "room-list-loading-dots" }
-                            span { class: "text-sm text-text-muted", "Loading your rooms" }
+                            span { class: "text-sm text-text-muted", "Loading your boards" }
                         }
                     },
                     RoomListDisplay::Migrating => rsx! {
@@ -545,7 +545,7 @@ pub fn RoomList() -> Element {
                             "data-testid": "room-list-migrating",
                             class: "flex flex-col items-center justify-center gap-2 py-10 px-4 text-center",
                             WaveDots { test_id: "room-list-migrating-dots" }
-                            span { class: "text-sm text-text-muted", "Migrating your rooms" }
+                            span { class: "text-sm text-text-muted", "Migrating your boards" }
                             span { class: "text-xs text-text-muted opacity-70", "(one-time step after an update)" }
                         }
                     },
@@ -554,15 +554,15 @@ pub fn RoomList() -> Element {
                             key: "{ROOM_LIST_STATE_KEY}",
                             "data-testid": "room-list-empty",
                             class: "flex flex-col items-center justify-center gap-1 py-10 px-4 text-center",
-                            span { class: "text-sm text-text-muted", "No rooms yet" }
-                            span { class: "text-xs text-text-muted opacity-70", "Create a room or join one with an invite code." }
+                            span { class: "text-sm text-text-muted", "No boards yet" }
+                            span { class: "text-xs text-text-muted opacity-70", "Create a board or join one with an invite code." }
                             button {
                                 r#type: "button",
                                 "data-testid": "room-list-empty-discover",
                                 class: "mt-2 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-accent text-white hover:opacity-90 transition-opacity",
                                 onclick: move |_| crate::components::discover::open_discover(),
                                 {line_icon(SEARCH_ICON_PATH, 14)}
-                                span { "Discover rooms" }
+                                span { "Discover boards" }
                             }
                             button {
                                 r#type: "button",
@@ -571,7 +571,7 @@ pub fn RoomList() -> Element {
                                 // Clears the "nothing found" marker and sweeps
                                 // the older delegate versions again (a Retry).
                                 onclick: move |_| retry_rooms_load(),
-                                span { "Look for rooms from older versions" }
+                                span { "Look for boards from older versions" }
                             }
                         }
                     },
@@ -580,7 +580,7 @@ pub fn RoomList() -> Element {
                             key: "{ROOM_LIST_STATE_KEY}",
                             "data-testid": "room-list-error",
                             class: "flex flex-col items-center justify-center gap-3 py-10 px-4 text-center",
-                            span { class: "text-sm text-text-muted", "Couldn't load your rooms" }
+                            span { class: "text-sm text-text-muted", "Couldn't load your boards" }
                             span { class: "text-xs text-text-muted opacity-70", "Check your connection and try again." }
                             button {
                                 "data-testid": "room-list-retry-button",
@@ -735,8 +735,8 @@ pub fn RoomList() -> Element {
                                     if is_private {
                                         span {
                                             class: "flex-shrink-0 text-text-muted",
-                                            title: "Private room (members-only, end-to-end encrypted)",
-                                            "aria-label": "Private room",
+                                            title: "Private board (members-only, end-to-end encrypted)",
+                                            "aria-label": "Private board",
                                             {line_icon(LOCK_ICON_PATH, 14)}
                                         }
                                     }
@@ -778,7 +778,7 @@ pub fn RoomList() -> Element {
                                             class: "flex-shrink-0 text-danger tooltip-host--end tooltip-host--framed tooltip-host--below",
                                             test_id: "room-sync-error-marker",
                                             role: "img",
-                                            "aria-label": "Room sync failed: {report.label}",
+                                            "aria-label": "Board sync failed: {report.label}",
                                             Icon { width: 12, height: 12, icon: FaTriangleExclamation }
                                         }
                                     }
@@ -804,7 +804,7 @@ pub fn RoomList() -> Element {
                                         ),
                                         disabled: is_first,
                                         title: "Move up",
-                                        "aria-label": "Move room up",
+                                        "aria-label": "Move board up",
                                         "data-testid": "reorder-room-up",
                                         onclick: move |evt| {
                                             // Sibling of the room-open button, so a tap
@@ -835,7 +835,7 @@ pub fn RoomList() -> Element {
                                         ),
                                         disabled: is_last,
                                         title: "Move down",
-                                        "aria-label": "Move room down",
+                                        "aria-label": "Move board down",
                                         "data-testid": "reorder-room-down",
                                         onclick: move |evt| {
                                             evt.stop_propagation();
@@ -865,7 +865,7 @@ pub fn RoomList() -> Element {
                         "data-testid": "room-list-restoring-more",
                         class: "flex items-center gap-2 px-3 py-2 text-xs text-text-muted",
                         SmallDots { test_id: "room-list-restoring-dots" }
-                        span { "Restoring more rooms" }
+                        span { "Restoring more boards" }
                     }
                 }
 
