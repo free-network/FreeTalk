@@ -1,6 +1,7 @@
 # FreeTalk archive contracts (design sketch)
 
-Status: draft for discussion. Nothing here is implemented.
+Status: implemented in FreeTalk phase 6 (`docs/freetalk-plaza-port.md`,
+"Phase 6 decisions", which records where the code departs from this sketch).
 
 ## Problem
 

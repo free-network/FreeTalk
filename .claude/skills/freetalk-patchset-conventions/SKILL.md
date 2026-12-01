@@ -21,6 +21,7 @@ authorized state, deterministic summaries, signal safety).
 | Board index (control plane) | A FreeTalk contract per board, key from (owner, committed `freetalk_index_contract.wasm`); categories live there too, so pruned ones survive | `freetalk/index-core`, `ui/src/board_index/` |
 | Forum caps | `Configuration::forum()` (raises `max_recent_messages`/`max_members`; pruning is load-bearing for River's retention horizon, never remove it) | `configuration.rs` |
 | Title limit | `Configuration::max_title_size: Option<usize>` (appended last, byte-neutral); contract drops over-long/multi-line titles; readers check edited titles | `configuration.rs`, `message.rs`, `forum.rs` |
+| Archives (phase 6) | FreeTalk archive contracts per (board owner, category, segment), key from the committed `freetalk_archive_contract.wasm`; batches by the owner or index-granted archivists | `freetalk/archive-core`, `ui/src/archive/` |
 | Web app | contract `Dr6q4B1…` (`published-contract/contract-id.txt`) | links, grants |
 | Pointer records | FreeTalk's own author key `river:v1:vk:3Ah7Cwj…` | `pointer-records.toml`, `cli/src/pointer.rs` |
 | Identity tokens | export `FREETALK IDENTITY` armour, import any `-----` armour | `common/src/room_state/identity.rs` |
@@ -93,3 +94,9 @@ Old pre-port FreeTalk boards cannot migrate (different signed schema); don't try
   `example`), read by `forum::board_view_merged`, routed by
   `BoardView::room_for`; admin view `forum/restricted_admin.rs`; moves are
   reposts (`forum/repost.rs`, content type 1006).
+- Archives (phase 6): `freetalk/archive-core` (state rules, the archivist's
+  planner under the `client` feature), `ui/src/archive/` (protocol, sync,
+  `runner` archivist, `augment` reading into copies of the rooms, `example`);
+  views in `forum/archive_view.rs`; archivist grants are index records
+  (`IndexBody::ArchivistGrant`/`ArchivistRevoke`). Contract WASM and its legacy
+  list `freetalk/archive_contracts.toml` belong to the generated WASM commit.

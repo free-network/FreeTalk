@@ -1,6 +1,6 @@
 # Porting FreeTalk Plaza onto FreeTalk (River base, memvault patterns)
 
-Status: plan for discussion. Phases 0 to 5 are implemented; see their
+Status: plan for discussion. Phases 0 to 6 are implemented; see their
 "decisions" sections.
 
 FreeTalk Plaza (github.com/HostFat/FreeTalk-Plaza) is a fork of the
@@ -1005,6 +1005,140 @@ the forum does not merge them into the board); an unban in River, so a
 removed key can come back; board handover (every derived key comes from
 the board owner's secret); archives of private rooms (`freetalk-archive.md`
 phase 4).
+
+## Phase 6 decisions
+
+Phase 6 (archive segments and the archivist: `freetalk-archive.md` phases
+2 to 5) adds two crates, `freetalk/archive-core` and
+`freetalk/archive-contract`, a new contract WASM
+(`ui/public/contracts/freetalk_archive_contract.wasm`, its legacy list
+`freetalk/archive_contracts.toml`, built by `scripts/freetalk-sync-wasm.sh`
+in its own cargo invocation), and two board index record kinds (a new
+index generation, `I5`). Nothing under `common/`, `contracts/` or
+`delegates/` changed; River's room contract and chat delegate WASM are
+byte-identical (checked by co-building with the WASM commit's toolchain).
+
+- **Own crates, not the index's.** The doc's "one crate, two kinds" would
+  have put messages, members and batches beside the index's DAG and grown
+  the index WASM with River's message verification. An archive is not a
+  DAG of authority records: it is a set of River records admitted by
+  archivist batches. So `ArchiveParamsV1 { protocol, board_owner,
+  category: Option<MessageId>, segment }` (`None` holds threads at the
+  board root; a different code than the index, so no clash with its
+  parameters), segment 0 a category's index of thread headers, 1 and up
+  the segments. Protocol 1 serves every category and segment.
+- **Archivists are index grants, carried into every archive.**
+  `IndexBody::ArchivistGrant { key }` and `ArchivistRevoke { grant,
+  frontier: BTreeSet<ArchiveHead { category, segment, batch }> }`, owner
+  only (anyone else's is held and ignored, a named key may store 64,
+  `Kind::Archivist`), appended last with golden vectors. An archive never
+  reads the index: it holds copies of the owner-signed grant, revocation
+  and `CategoryRoom` records, each checked alone with
+  `IndexRecord::check(board_owner)`. Deputies are not archivists by
+  themselves (the doc's rule): the owner's client grants every index admin
+  and revokes a grant whose key is no longer an admin, with the heads of
+  the archivist's batch chains it holds as the frontier. A batch names its
+  grant, so a key re-granted after a revocation writes under the new grant;
+  the owner writes under no grant.
+- **Batches.** `ArchiveBatch { prev, grant, signer, body, signature }`,
+  signed over the domain `freetalk-archive/v1`, the board owner, category
+  and segment (not the protocol), chained per signer through `prev`.
+  Bodies: `Messages { messages: id -> (digest, len), members: id ->
+  digest }`, `Headers` (segment 0 only), `Tombstones` and `Seal { next }`
+  (segments only). Digests are 16-byte BLAKE3 of the record's CBOR. A
+  revoked grant's batch counts only at or below a frontier head; anything
+  the owner had not seen is ignored, never re-signed.
+- **What is held** is decided by one normalization of the candidate set
+  (`state.rs`): owner records an archive reads; authorized, chained
+  batches, admitted in `(chain depth, id)` order while the caps allow
+  (512 batches, 2000 messages and 2 MiB of listed message bytes per
+  segment, 4096 headers per index, 2000 tombstones); member records
+  listed by an admitted batch (lowest digest of the listed ones, so a
+  member nobody listed cannot displace one); messages listed with their
+  digest and length, not tombstoned, whose `room_owner` is the board owner
+  or a held `CategoryRoom` key of this category, and whose signature
+  verifies against the author's key through an invite chain back to that
+  room owner; then only the members those chains need; member infos by
+  `(version, signature digest)`, verified by the member's or the room
+  owner's key. Only a malformed or badly signed batch or owner record is an
+  `Err`; the rest is skipped and reported (`Ignored::{NotAuthorized,
+  Revoked, Waiting, OverCap}`), never stored. Merge is set union plus that
+  normalization; a proptest delivers a two-archivist history with a purge
+  and a revocation in random orders and partitions and requires the same
+  bytes, idempotence and summary/delta convergence. `validate_state`
+  requires the normalized, canonically encoded state.
+- **Summary and delta.** `ArchiveSummary` holds `BTreeSet`s of authority,
+  batch, member and message ids, and member infos' `(version, digest)`.
+  A delta is every missing batch and authority record (both capped), and
+  at most 512 messages with the members their chains need.
+- **The archivist** (`archive-core`'s `client` feature, never in the
+  contract) is a pure planner over the room and the archives the client
+  holds: when the room holds 80% of `max_recent_messages`, every thread
+  with a message among the oldest `count - 60%` is archived whole (River
+  prunes oldest first); Archive now archives every thread. A thread is a
+  root and everything whose parent chain reaches it (replies, River's
+  actions, polls, votes, poll changes, reposts, thread authors' hiding);
+  join events, reports (sealed to moderators) and categories (the index's)
+  are not archived. Segments fill to 1500 messages or 1.5 MiB (under the
+  contract's caps), then a `Seal` and the next segment. Revived threads
+  append to the newest segment and their header lists it. The planner is
+  idempotent (tests run it twice). On the UI it runs every 20 s on the
+  owner's client and on keys with a standing grant, for the board's room
+  and each category room the client holds (a category room's archive is
+  its category's).
+- **Purges.** Posts named by an owner's or admin's purge notice in the
+  index, and archived posts by members the room bans, are tombstoned where
+  an archive holds them; a purged root's header is marked removed. Hidden
+  and trashed posts stay in the archive and are hidden by the index's
+  moderation, as in the room (restorable).
+- **Reading.** `current_board()` adds the archived messages (byte-for-byte
+  River messages), their members and member infos to copies of the board's
+  room and of each category room before `board_view_merged` reads them,
+  memoized by a fingerprint. So edits, reactions, polls, moderation,
+  approval and paging apply across room and archive, and a pruned author
+  is named from the archive. Archived posts by members the room bans and
+  tombstoned ones are left out. `BoardView::archived` marks them (a badge
+  in thread rows and the thread view). Category indexes of every synced
+  board are fetched and subscribed; segments are fetched (GET, never
+  subscribed) only for the categories a reader opens or a thread is in,
+  and every segment on an archivist's client. A permalink to a pruned
+  thread finds its category in the headers and loads it. Answers are
+  routed through `board_index`'s delivery functions, so River's response
+  handler is unchanged. The read-only `?room=` view reads no archives.
+- **Private boards.** Archived messages stay the room's ciphertext;
+  headers' titles are River `SealedBytes` under the room's current secret
+  (kept unchanged while they open to the same text, since sealing is
+  randomized). The doc's chained secrets were not added: River already
+  keeps every secret version record in the room, a River invitation
+  carries every version its inviter holds (`collect_invitation_secrets`),
+  phase 5's invites wrap every held version, and every rotation
+  (`build_rotation_encrypted_secrets`) back-fills every held version to
+  every current member. So a member who joins later opens archived content
+  under older versions, at the latest after the next rotation, the same as
+  the room's own history. A chain in the index would matter only if River
+  dropped old versions; it remains the fallback.
+- **Example data.** The sample board's Off-topic (index-only) holds 22
+  archived threads by you and Zoe (a member the room no longer holds) over
+  three segments of 18 messages (two sealed), Rita's kept thread, and a
+  purged one; Rita's grant is revoked with her first batch as the
+  frontier, and her later batch is ignored (the admin view lists it); the
+  Staff room's archive is ciphertext with a sealed title; the Vault's index
+  is empty. The example data's forum board gets the same Off-topic
+  history. Archive now works on both (local archives).
+- **River files touched:** `ui/src/main.rs` (`mod archive;`) and
+  `ui/src/example_data.rs` (one call); nothing else.
+
+Still open after phase 6: the headless archivist. The planner and the
+archive types are in `archive-core` (`riverctl` could depend on its
+`client` feature), but `riverctl archive <board>` also needs the reader for
+FreeTalk's content types (in `ui/src/archive/reader.rs` and the forum's
+decoders), per-archive GET/PUT/UPDATE with the legacy walk, the index read
+for grants, and the category room sync job of phase 5, none of which the
+CLI has; not done. Also open: Freenet's retention of rarely read segments
+(nothing renews them); a per-signer bound on archivists' batches (two
+archivists may archive the same message twice, which costs segment space);
+the `?room=` read-only view; FreeTalk's other room records inside category
+rooms (as in phase 5).
 
 ## Open questions
 

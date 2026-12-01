@@ -58,12 +58,14 @@ After each conflict: `RUSTC_WRAPPER= cargo check -p river-core -p river-ui`.
 
 ## 3. Test the rebased hand-written commits
 
-The UI embeds the board index WASM (`include_bytes!` in `ui/src/board_index/protocol.rs`),
-which only the WASM commit adds. Put the old one in the working tree (uncommitted) first,
-or `river-ui` does not compile:
+The UI embeds the board index and archive WASMs (`include_bytes!` in
+`ui/src/board_index/protocol.rs` and `ui/src/archive/protocol.rs`), which only the WASM
+commit adds. Put the old ones in the working tree (uncommitted) first, or `river-ui` does
+not compile:
 
 ```bash
 git show $WASM:ui/public/contracts/freetalk_index_contract.wasm > ui/public/contracts/freetalk_index_contract.wasm
+git show $WASM:ui/public/contracts/freetalk_archive_contract.wasm > ui/public/contracts/freetalk_archive_contract.wasm
 (cd ui && npm ci && npm run build:css)
 nix develop -c env RUSTC_WRAPPER= cargo make test
 nix develop -c env RUSTC_WRAPPER= cargo test -p river-ui --bins
@@ -114,6 +116,12 @@ Follow the command sequence in `git show -s $WASM` exactly. Key points:
   `scripts/freetalk-add-index-migration.sh 1 I<n> "<what changed>"` (it does nothing when the
   hash is already listed); after it, if `b3sum` shows the index WASM unchanged, drop the
   new row again (only previous generations belong there). Add both files to the commit.
+- **FreeTalk's archive contract** (`ui/public/contracts/freetalk_archive_contract.wasm`,
+  phase 6) is built by the same script, in its own cargo invocation. Its legacy list is
+  `freetalk/archive_contracts.toml` (rows `A<n>`): before `sync-wasm`, with the OLD WASM
+  restored, run `scripts/freetalk-add-archive-migration.sh 1 A<n> "<what changed>"`, and
+  drop the row again if the archive WASM did not change. The file is gitignored like the
+  other contracts: add it with `git add -f`.
 - Commit with `git commit -F <(git show -s --format=%B $WASM)`.
 
 If River's `common/` changes do not affect the WASM, `sync-wasm` still re-keys (new
@@ -148,6 +156,7 @@ for c in $(git rev-list --reverse $WASM..$TIP); do git cherry-pick -X theirs $c;
 python3 scripts/freetalk-rebrand.py && git add $(git diff --name-only) && git commit -F <(git show -s --format=%B $REB)
 git checkout $TIP -- ui/public/contracts/room_contract.wasm ui/public/contracts/chat_delegate.wasm \
   cli/contracts/room_contract.wasm ui/public/contracts/freetalk_index_contract.wasm \
+  ui/public/contracts/freetalk_archive_contract.wasm freetalk/archive_contracts.toml \
   freetalk/index_contracts.toml pointer-records.toml legacy_delegates.toml \
   common/legacy_room_contracts.toml scripts/legacy-delegate-gate/manifest.txt \
   ui/src/components/app/chat_delegate.rs
@@ -156,7 +165,8 @@ git diff $TIP                             # must be empty (or rustfmt-only from 
 ```
 
 Only valid when the moved commits do not touch `common/`, `contracts/`, `delegates/`,
-`freetalk/index-core`, `freetalk/index-contract`, or the root `Cargo.toml`/`Cargo.lock`;
+`freetalk/index-core`, `freetalk/index-contract`, `freetalk/archive-core`,
+`freetalk/archive-contract`, or the root `Cargo.toml`/`Cargo.lock`;
 otherwise regenerate the WASM instead of copying it, or prove the copy right: run
 `scripts/sync-wasm.sh` with the system cargo (`freetalk-dev-env` skill) and check
 `git diff --stat ui/public/contracts/ cli/contracts/` is empty.
