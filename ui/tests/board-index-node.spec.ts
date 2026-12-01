@@ -434,4 +434,49 @@ test.describe("Board index on a node @chromium-only", () => {
     await expect(byId(mf, "forum-post-view")).toContainText("Kept by the archive");
     await member.context().close();
   });
+  test("phase 7: client 1 uploads an image; client 2 fetches it from the node", async ({ browser }) => {
+    test.skip(!board, "the first test did not create a board");
+    const owner = await freshPage(browser, APP!);
+    const of = app(owner);
+    // Right after a load the app may reopen the page it showed last.
+    await expect(async () => {
+      await openBoard(owner, board, boardName);
+      await category(of, "Smoke Cat Live").click({ timeout: 5_000 });
+      await expect(byId(of, "forum-category-header")).toContainText("Smoke Cat Live", { timeout: 5_000 });
+    }).toPass({ timeout: 120_000 });
+    await byId(of, "compose-post-button").click({ timeout: 30_000 });
+    await expect(byId(of, "compose-image-button")).toBeVisible({ timeout: 30_000 });
+    await byId(of, "compose-image-input").setInputFiles(
+      require("path").join(__dirname, "../../freetalk/file-core/examples-data/static.png"),
+    );
+    const item = byId(of, "upload-item");
+    await item.getByTestId("upload-alt-input").fill("Node smoke noise");
+    await item.getByTestId("upload-start").click();
+    // Re-encoded, built, PUT; the node confirms every part.
+    await expect(item.getByTestId("upload-status")).toHaveText("Uploaded", { timeout: 120_000 });
+    const title = `Image smoke ${stamp}`;
+    await byId(of, "compose-title-input").fill(title);
+    await byId(of, "compose-send-button").click();
+    await owner.waitForTimeout(15_000);
+    await owner.context().close();
+
+    // Client 2: a fresh page (the admin's origin when the admin flow ran)
+    // holds no file: it GETs it from the node.
+    const reader = await freshPage(browser, APP_2 ?? APP!);
+    const rf = app(reader);
+    await expect(async () => {
+      await reader.reload();
+      await openBoard(reader, board, boardName);
+      await category(rf, "Smoke Cat Live").click({ timeout: 10_000 });
+      await rf.locator('[data-testid^="forum-post-item-"]', { hasText: title }).click({ timeout: 30_000 });
+      const img = rf.locator('[data-testid="post-image"]');
+      await expect(img).toBeVisible({ timeout: 45_000 });
+      await expect
+        .poll(() => img.evaluate((e) => (e instanceof HTMLImageElement ? e.naturalWidth : (e as HTMLCanvasElement).width)), {
+          timeout: 30_000,
+        })
+        .toBeGreaterThan(0);
+    }).toPass({ timeout: 300_000 });
+    await reader.context().close();
+  });
 });
