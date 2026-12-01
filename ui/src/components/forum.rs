@@ -12,6 +12,7 @@
 
 pub mod about;
 pub mod admin_view;
+pub mod archive_view;
 pub mod audit;
 pub mod board_list;
 pub mod category;

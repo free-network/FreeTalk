@@ -194,6 +194,8 @@ pub fn PostsView(category_id: Option<String>, #[props(default = 1)] page: usize)
                     }
                 }
                 PostBlockNotice { board: board.clone() }
+                // Phase 6: what the list includes from the board's archive.
+                super::archive_view::ArchiveNotice { board: board.clone(), category: category.clone() }
                 // Phase 5: a restricted category (its own room).
                 if let Some(r) = category.as_ref().and_then(|c| board.restricted.get(c)).cloned() {
                     div {
@@ -397,6 +399,9 @@ pub fn PostView(
     let Some(post) = viewed.as_ref().and_then(|id| board.find(id).cloned()) else {
         return rsx! {
             div { class: "flex-1 overflow-y-auto", "data-testid": "forum-post-not-found",
+                if let Some(p) = viewed.clone() {
+                    super::archive_view::ArchivedPostLoading { board: board.clone(), post: p }
+                }
                 Empty { text: "Post not found." }
                 div { class: "text-center",
                     Link {
@@ -410,6 +415,13 @@ pub fn PostView(
         };
     };
     let (back, back_label) = back_of(&board, &post);
+    // Phase 6: a thread's category's archive (its pruned replies, revived
+    // parts) is fetched while it is open.
+    crate::archive::want(
+        &board.owner_vk,
+        super::archive_view::category_of(&board, &post.id),
+    );
+    let archived = board.archived.contains(&post.id);
     let closed = board.is_closed(&post.id);
     let late = board
         .moderation
@@ -486,6 +498,9 @@ pub fn PostView(
                         on_reply: (!closed).then_some(on_reply),
                     }
                     div { class: "flex flex-wrap items-center gap-2",
+                        if archived {
+                            span { "data-testid": "forum-thread-archived", class: "text-xs px-2 py-0.5 rounded bg-surface text-text", title: "The board pruned it; this is its signed copy from the archive", "🗄 From the archive" }
+                        }
                         if board.is_pinned(&post.id) {
                             span { "data-testid": "forum-thread-pinned", class: "text-xs px-2 py-0.5 rounded bg-surface text-text", "📌 Pinned" }
                         }

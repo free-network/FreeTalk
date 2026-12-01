@@ -176,6 +176,7 @@ pub fn AdminView() -> Element {
                 }
                 super::category_admin::CategoryLayoutEditor {}
                 super::restricted_admin::RestrictedCategories {}
+                super::archive_view::ArchiveAdmin {}
                 super::roles::RolesEditor {}
                 super::reports::ReportQueue {}
                 super::reports::ApprovalQueue {}

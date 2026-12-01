@@ -350,6 +350,9 @@ pub fn ThreadRow(
                     if post.edited {
                         span { class: "text-xs text-text-muted", "(edited)" }
                     }
+                    if board.archived.contains(&id) {
+                        span { "data-testid": "forum-thread-archived-badge", class: "text-xs text-text-muted", title: "Read from the board's archive: the board pruned it", "🗄 Archived" }
+                    }
                     super::unread::UnreadBadge { count: unread, testid: "forum-unread-badge" }
                     super::reports::ApprovalBadge { board: board.clone(), id: id.clone() }
                     if let Some((outcome, record)) = outcome {
