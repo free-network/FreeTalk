@@ -6,6 +6,7 @@ pub mod commands;
 pub mod config;
 pub mod deputies;
 pub mod error;
+pub mod freetalk;
 pub mod output;
 pub mod pointer;
 pub mod private_room;

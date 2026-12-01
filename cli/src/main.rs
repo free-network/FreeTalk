@@ -124,6 +124,11 @@ enum Commands {
         #[command(subcommand)]
         command: dm::DmCommands,
     },
+    /// FreeTalk board jobs (headless archivist, category room sync)
+    Freetalk {
+        #[command(subcommand)]
+        command: riverctl::freetalk::FreetalkCommands,
+    },
 }
 
 #[tokio::main]
@@ -220,6 +225,9 @@ async fn run() -> Result<()> {
             }
             Commands::Debug { command } => debug::execute(command, api_client, cli.format).await?,
             Commands::Dm { command } => dm::execute(command, api_client, cli.format).await?,
+            Commands::Freetalk { command } => {
+                riverctl::freetalk::execute(command, api_client, &cli.node_url, cli.format).await?
+            }
         }
     }
 

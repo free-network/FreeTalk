@@ -52,6 +52,13 @@ atty = "0.2"
 # Internal dependencies
 river-core = { version = "=0.6.0", path = "../common", features = ["ecies", "ecies-randomized", "migration", "mentions", "own-purges", "admission"] }
 freenet-stdlib = { workspace = true, features = ["net"] }
+# FreeTalk's headless archivist and category room sync (`freetalk sync`): the
+# app's planner, reader and contract keys. Path-only, like FreeTalk's other
+# crates: FreeTalk's riverctl is not published to crates.io (it already
+# builds on FreeTalk's own river-core).
+freetalk-client = { path = "../freetalk/client" }
+freetalk-index-core = { path = "../freetalk/index-core", features = ["seal"] }
+freetalk-archive-core = { path = "../freetalk/archive-core", features = ["client"] }
 freenet-scaffold = "0.2.2"
 # Sans-IO backward-probe decision driver (freenet/river#398 phase 2b): drives
 # the legacy-generation recovery search (newest-first, first real generation
@@ -107,6 +114,8 @@ fs2 = "0.4"
 ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [dev-dependencies]
+# The fixture board of the headless archivist's tests.
+freetalk-client = { path = "../freetalk/client", features = ["fixtures"] }
 freenet-test-network = "0.1.24"
 tempfile = "3"
 assert_cmd = "2"
