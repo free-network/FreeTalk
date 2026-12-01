@@ -1226,6 +1226,136 @@ Still open after this: riverctl cannot create a restricted category's room (the 
 `make_restricted` does); a cached copy across `--once` runs (so a timer
 could repair evictions too).
 
+## Leftovers decisions
+
+The leftovers of phases 2 to 5 changed the board index contract (a new
+generation, `I6` in `freetalk/index_contracts.toml`) and, because the
+archive contract carries copies of owner-signed index records, the archive
+contract (`A2`). Nothing under `common/`, `contracts/` or `delegates/`
+changed; River's room contract and chat delegate WASM are byte-identical
+(checked by co-building with the WASM commit's toolchain).
+
+- **Folds.** `IndexBody::Fold` (appended last, `Kind::Fold`, cap 256 in a
+  non-owner record's causal past) carries nothing but 2 to 64 parents.
+  `IndexState::sign_next` and `write` fold the lowest heads, 64 at a time,
+  while more than 64 remain, then sign the record on what is left; every
+  writer (freetalk-client's `write_all`, the UI's `edit_local`, `write_now`
+  and queued edits, riverctl's grants) goes through them. Signing is
+  deterministic, so two devices of one key folding the same heads write the
+  same folds. Any key with standing may fold; the storage rule is the one
+  every record follows. The phase 0 limit ("an index with more than 64
+  heads cannot be written to") is gone. Archive segments need no folds:
+  batches chain per signer through one `prev`, so an archive has no
+  head-width limit.
+- **Per-signer bound.** A non-owner record is held only if its causal past
+  holds fewer than `MAX_SIGNER_RECORDS` (1024) records by its signer. The
+  rule reads only the record's ancestry, so merge stays set union and the
+  merge laws hold exactly; it bounds everything one key writes in sequence
+  (an honest client, or a compromised one running the normal writer,
+  cites every head it holds). The materializer applies a non-owner
+  signer's first 1024 records in topological order (depth, then id) and
+  ignores the rest as `Reason::SignerCap`, the same on every peer.
+  **Width cannot be bounded in storage.** Records a key writes side by side
+  on the same parents are indistinguishable to any rule that reads only a
+  record and its ancestry, and any rule that reads the whole set either
+  drops honest records that cite a dropped one (in this DAG nearly every
+  later record descends from every earlier one) or breaks associativity
+  (a record dropped on one peer for a reason only that peer saw cannot be
+  told apart from one never seen). So a key with standing can still store
+  up to the 4096-record work bound by writing concurrently; what it writes
+  past 1024 does nothing.
+- **Revocation and compaction.** Decided: readers ignore (as before, a
+  revoked principal's records count only at or below the revocation's
+  frontier), and nothing drops them from storage, for the same reason: a
+  revocation that dropped the revoked key's later records would drop every
+  honest record citing them. The per-signer causal-past bound limits what a
+  revoked key can still add in sequence. A real compaction is a copy to a
+  fresh index generation that leaves out records nothing cites and every
+  reader ignores; the legacy walk copies whole states today, so that is
+  not done.
+- **Paged close frontiers.** `ModAction::Close` gains `pages` (left out
+  when empty): `IndexBody::ReplyPage { entries }` records (appended last,
+  sharing `Kind::FrontierPage`'s cap of 256) that must be parents of the
+  close and signed by its signer, else the close is ignored as
+  `BadFrontier`. At most 32 pages, so a close counts up to 33 × 1024
+  replies. `sign_close` (and `sign_next` for an oversized close, which is
+  what the UI's Close sends) writes the pages side by side on the folded
+  heads and the close on the pages.
+- **Paged poll closes.** A poll close is a room message, and River's forum
+  messages hold 10,000 bytes, so a close could name about 1,000 votes, not
+  the 4,096 readers allowed. `PollChange::Close` gains `pages: { set,
+  count }` and `PollChange::ClosePage { set, counted }` is appended: the
+  author's pages of the set, lowest ids first, `count` of them, add to the
+  frontier; someone else's page is ignored; a pruned page's votes stop
+  counting, as a pruned vote does. `close_changes` splits at 900 votes,
+  and the poll view sends the pages before the close.
+- **Category rooms' records.** Reports (1001) inside a restricted
+  category's room are read with the board's (with the board index's
+  epochs), their authors as the board knows them; thread authors' hiding
+  (1002) applies in the category room's own view and its "show again"
+  list is carried into the board's. The board list's badge sums River's
+  count over the board's room and the category rooms this client holds,
+  under the board's mode; `#/notifications` lists their posts as the
+  board's; River's gate notifies a thread in a followed restricted
+  category; a category room follows its board's notification mode (one
+  guarded early return in `Rooms::notification_mode`).
+- **Reports and unread.** In All mode the board's badge no longer counts
+  FreeTalk's own records (thread authors' hiding, votes, poll changes), and
+  counts reports only for the board's moderators. River's tab title still
+  counts them (River's code, untouched).
+- **Moderation on private boards.** The index carries no readable words for
+  a private board: reasons (moderation, suspensions, lifts, resolutions)
+  are sealed to the moderators' current key epoch (`Sealed::Epoch`, the
+  index core's AES-256-GCM `seal`); titles (retitle, split), purge notices,
+  warnings and the layout editor's category content to the board room's
+  River secret (`Sealed::Room`). The plan said titles to the moderators'
+  epoch too; but then members could not read a retitled thread's title,
+  so they go to the room, which every member reads anyway. A warning is
+  for the warned member, so it goes to the room too. The new fields
+  (`ModReason::sealed`, `sealed_title`, `sealed_text`,
+  `Category::sealed`) are appended last and left out when `None`; a sealed
+  category record keeps its parent readable (authority reads it) and
+  empty strings beside it. `forum::sealed` seals in the UI's one index
+  writer (`category_admin::write`) and opens on reading: titles, notices
+  and categories with the room's secrets, reasons with the moderators'
+  keyring. A member sees what moderation does (hidden posts hidden, a
+  closed thread closed, the new title) and "Reason sealed to the
+  moderators" in place of a reason. A reason with text needs the
+  moderators' epoch on this device; without it only a code can be given.
+  Moderation, roles, reports, the approval queue and the category layout
+  editor are no longer public-boards-only. Structure still shows: that
+  categories exist, their parents, groups and order, who moderates, and
+  which (opaque) post ids were acted on.
+- **Smaller items.** A moderation record's power is judged on the category
+  tree at its position (each category's parent from the winning valid
+  index category record in its causal past, else the room's:
+  `BoardPosts::room_categories`), not on the current tree. The read-only
+  `?room=` view now reads (never writes) its board's index, so moderation
+  and layout apply to visitors, and its root lists the index's home-page
+  groups. The admin view's index panel and log name a restricted category
+  without an index category record (or a private board's sealed one) as the
+  board shows it. The moderation log collapses runs of records by one
+  signer that say the same (a burst, folds) and pages at 100 rows.
+- **Example data.** The sample board: a moderator key's burst of 1030
+  concurrent records (six past its bound), folded by the owner's next
+  write, and "Megathread" closed with all of its 1,112 replies (most
+  pruned) on a page; a poll closed on a page (also on the example forum
+  board, with a 70-record burst); in the Staff room, Carol's hidden reply
+  and her report. `?private-moderation=1`: two private boards with sealed
+  moderation, one seen by an admin and one by a member. riverctl's fixture
+  board can widen its index (`HeadlessBoard::widen`).
+- **River files touched:** `ui/src/components/app/document_title.rs`
+  (`unread_candidate_messages` is `pub(crate)`), `ui/src/room_data.rs`
+  (one guarded early return in `Rooms::notification_mode`),
+  `ui/src/example_data.rs` (the big thread, the leftovers' records, the
+  `private-moderation` fixture, a poll count in a test).
+
+Still open after the leftovers: a storage bound on width (see above);
+compaction by copy-forward; the `?room=` view's archives (it reads the
+index, not the archives); River's tab title counting reports; a private
+board's category layout on the sample board (only the example-data
+fixture has one); a per-signer bound on archivists' batches.
+
 ## Open questions
 
 - **Freenet retention and size limits** for the index, segments and files.
@@ -1247,8 +1377,10 @@ could repair evictions too).
     from the board owner's secret?
 - **Index width spam (from phase 0).** A key with standing can write many
   concurrent records and fill the index up to its 4096-record bound; revoking
-  it does not remove them. This needs a deterministic per-signer cap before
-  powers are granted widely.
+  it does not remove them. Answered in part by the leftovers (a per-signer
+  bound in the causal past, and only a signer's first 1024 records apply);
+  a storage bound on width is not possible under set-union merge (see
+  "Leftovers decisions").
 - **Who may invite.** River lets members invite. Does FreeTalk need an
   "access managers only" mode, and can it be done without a River change?
 - **Upstream candidates for River:** a moderator purge enforced by the

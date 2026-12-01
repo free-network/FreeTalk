@@ -86,6 +86,13 @@ Old pre-port FreeTalk boards cannot migrate (different signed schema); don't try
   the record's position); applied in `forum/moderation.rs`, actions in
   `forum/moderate.rs`, roles in `forum/roles.rs`, the log and trash in
   `forum/audit.rs`. Example: `fixtures::add_example_moderation`.
+- Writing to the index: always `IndexState::write`/`sign_next` (they fold
+  past 64 heads and page a large close), never `IndexRecord::sign` on
+  `heads()` directly. On private boards every UI write goes through
+  `category_admin::write`, which seals words with `forum/sealed.rs`
+  (reasons to the moderators' epoch, titles/notices/warnings/categories to
+  the room); readers open them there too. Example:
+  `forum/private_example.rs` (`?private-moderation=1`).
 - Public `?room=` links: `forum/public_board.rs` (read-only forum; River's viewer stays mounted hidden and does the fetching).
 - Featured boards on the front page: `FEATURED_BOARDS` in `forum/front_page.rs`.
 - Restricted categories (phase 5): their own private River rooms, owner key
