@@ -24,3 +24,17 @@
 # rebuild (scripts/freetalk-sync-wasm.sh, run by scripts/sync-wasm.sh) in the
 # generated WASM commit (freetalk-rebase skill). Never remove one.
 #
+
+[[entry]]
+version = "A1"
+protocol = 1
+description = "Phase 6 archive, before the leftovers changed the index record types it carries"
+date = "2026-12-01"
+code_hash = "aeb8452848bfe18e8b7e67e9d0daac38fe28e74c34cc93790fcc6b122bc70413"
+
+[[entry]]
+version = "A2"
+protocol = 1
+description = "Archive carrying the leftovers' index records, before phase 7's file records"
+date = "2026-12-01"
+code_hash = "e7ab1a4310b6b323e5c9313b5919d17b483ff54bc06049ac27e31f02265aed6c"

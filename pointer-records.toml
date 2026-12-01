@@ -46,8 +46,18 @@
 # agree: an integrator takes this value from FREENET.md, so if the two ever
 # drift, the records we sign are ones nobody can verify.
 #
-# This is the SAME key that signs River's web container. Ian's decision,
-# 2026-08-18. It is safe against cross-app replay because the pointer contract
+# FreeTalk: this fork signs its pointer records with ITS OWN key, the one in
+# ~/.config/river/web-container-keys.toml (mode 600), not River's, which the
+# fork does not hold. FreeTalk's web container is signed by deploy-tool's
+# separate key in ~/.config/freetalk/, so the Ian-decision notes below
+# describe upstream River, not this fork. The pointer
+# addresses below derive from it, so FreeTalk's UI watches the fork's own
+# pointers and never River's; River's records are at addresses derived from
+# River's key (river:v1:vk:9Ebskq4y...). The app_ids stay River's: the
+# pointer contract signs over (author_vk || app_id), so the two never collide.
+#
+# Upstream River: this is the SAME key that signs River's web container. Ian's
+# decision, 2026-08-18. It is safe against cross-app replay because the pointer contract
 # signs over the whole params blob (author_vk ‖ app_id), so a record for one
 # app_id cannot be replayed into another. Two consequences worth stating rather
 # than discovering:
@@ -57,7 +67,7 @@
 #   * Rotating it changes BOTH the web container's address AND both pointer
 #     addresses, stranding integrators who baked in the author vk. Acceptable,
 #     but it couples the flag days.
-author_verifying_key = "river:v1:vk:9Ebskq4y7NvJpTQTrF1FAxU8g6bR4Rhe4TRikXba55EJ"
+author_verifying_key = "river:v1:vk:3Ah7CwjNFpMCwtKGGGBArjK63kzoz8N8uWVrnY1hgy4B"
 
 # The pointer contract's own frozen code hash. A CONSTANT, never recomputed:
 # every pointer address in the ecosystem is BLAKE3(this ‖ params), so a locally
@@ -73,18 +83,18 @@ wasm_path = "ui/public/contracts/room_contract.wasm"
 # The fixed address integrators GET. Derived from pointer_code_hash and
 # (author_verifying_key ‖ app_id); recorded here so a human can check it and
 # so the gate can catch a derivation that has drifted.
-pointer_key = "Ai4VLoC2jGdhpcB2UU8VPo3efUoxjm1Ju9VKXqRC63Az"
-version = 17
-code_hash = "1790925b248875123f8948d29a5abf472a17c143eec1f4f5db1f9dd28c1a0fda"
-state = "000000111790925b248875123f8948d29a5abf472a17c143eec1f4f5db1f9dd28c1a0fda3402048679e8f97a0785bf74ee7f787593fa5f1035ceef48098057ea0b68399326bb47fa17187ad2444af3c5ced3a7eb9dcd615acafbde67f00b11f53165ad00"
+pointer_key = "2CzSDt8AK2Y6Z42UJYLbBC66v2a4iA5sNGkMPsdK6mGo"
+version = 18
+code_hash = "7348b8713b888614adf28553068292c8976447ac5d3ff47d7105f4223e4f68ca"
+state = "000000127348b8713b888614adf28553068292c8976447ac5d3ff47d7105f4223e4f68ca15f357358b3a3f83303d2cd56c55115729513385ce90faf8213f568ca3d6b1c86994935e6663c7a1e2cfe0c5ecefdfea0b34739d0c3df93848d982fd8c3b3406"
 
 [[record]]
 app_id = "river.chat-delegate"
 wasm_path = "ui/public/contracts/chat_delegate.wasm"
-pointer_key = "6qF2H5JRPBxbKC45UtPnzdDzyfsejYFW1UwDLGDU66mu"
-version = 16
-code_hash = "3c8b153cfa419e6096620fb5316a6c99eb0229d6290cc8b76fbeedc7e25fdb31"
-state = "000000103c8b153cfa419e6096620fb5316a6c99eb0229d6290cc8b76fbeedc7e25fdb31c1266da5ea8b11b51592a288f3da31092aad714b9d65e81e5dca5de25b61737d8d970d7c75b6fefb0401c9c6a3f7a8ab8be3246ae651b0b6173ef69a3eb62c02"
+pointer_key = "CZztWZN9wzaf1Q2Vn1GSshRZPDwYwfLDbGWrekAky6aW"
+version = 17
+code_hash = "a8e59a2f3c46414ef861a0d76bbf0bbc740033a2235ef4174c5e00fd7bee3ae6"
+state = "00000011a8e59a2f3c46414ef861a0d76bbf0bbc740033a2235ef4174c5e00fd7bee3ae6fa9d47a610c0315b876d5e7e7331ca6276e39493996ea33bcd506899ade6b978c3856a3563d1736d3d3c4e6e832fee7429c982e1701bb2012aff0abb0ab90100"
 # SCOPE, and it matters most here. Resolving this pointer correctly tells you
 # the delegate's current key. It does NOT tell you that the user's secrets came
 # with it: delegate secrets only move when River's own UI has run on that user's

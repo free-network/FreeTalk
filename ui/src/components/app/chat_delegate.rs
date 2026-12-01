@@ -6817,12 +6817,17 @@ mod tests {
     ///
     /// Updated for V41 (the signature crates built optimised, which the
     /// delegate links): V41 (`110b4dff…`) is the outgoing generation.
+    ///
+    /// FreeTalk: pinned to the fork's own rebuild (titled posts, categories,
+    /// `max_title_size`). V42 (`3c8b153c…`, River's generation at the base of
+    /// the patchset) is the outgoing generation. This pin is regenerated with
+    /// the WASM on every rebase of the patchset.
     #[test]
     fn chat_delegate_wasm_is_byte_identical() {
         let bytes = include_bytes!("../../../public/contracts/chat_delegate.wasm");
         assert_eq!(
             blake3::hash(bytes).to_hex().as_str(),
-            "3c8b153cfa419e6096620fb5316a6c99eb0229d6290cc8b76fbeedc7e25fdb31",
+            "a8e59a2f3c46414ef861a0d76bbf0bbc740033a2235ef4174c5e00fd7bee3ae6",
             "chat_delegate.wasm changed, which re-keys the delegate; if the change is \
              intentional, follow .claude/rules/delegate-migration.md \
              (add-migration BEFORE rebuilding) and update this pin in the same commit"

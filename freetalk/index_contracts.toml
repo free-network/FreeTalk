@@ -24,4 +24,52 @@
 # rebuild (scripts/freetalk-sync-wasm.sh, run by scripts/sync-wasm.sh) in the
 # generated WASM commit (freetalk-rebase skill). Never remove one.
 #
-# Empty: protocol 1 is the first published index contract.
+
+[[entry]]
+version = "I1"
+protocol = 1
+description = "Category records gained an optional layout (home-page group, order, group headings); phase 1c"
+date = "2026-11-30"
+code_hash = "1b18f4577d133edf0c26e7d85dc8ce774040ede8666b90b8df4432a845aa049a"
+
+[[entry]]
+version = "I2"
+protocol = 1
+description = "Moderation records (pin, close with frontier, announce, move, merge, split, hide, trash, restore, retitle, purge notice) with reasons; phase 2"
+date = "2026-11-30"
+code_hash = "0bd9bf4c2536806ea86692dd2e8f4bfe17d9e8c059546d46766cd2ddf0bda6b7"
+
+[[entry]]
+version = "I3"
+protocol = 1
+description = "Key epochs, member notes (warnings, suspensions), report resolutions, approvals and the moderated category flag; phase 3"
+date = "2026-11-30"
+code_hash = "b9721aeb7c80ebc9bd5725c98de12b7f30872a24e85085e2a62aeaf24a8e4af1"
+
+[[entry]]
+version = "I4"
+protocol = 1
+description = "Restricted categories as their own rooms: CategoryRoom records (room owner key, access and moderator groups); phase 5"
+date = "2026-12-01"
+code_hash = "8ffd2b81f7ed7f353ee3cd070bf3c4d9b43e72d6b9e489ca27d3225f0ec0bba4"
+
+[[entry]]
+version = "I5"
+protocol = 1
+description = "Archivist grants and frontier revocations for the board's archives; phase 6"
+date = "2026-12-01"
+code_hash = "4309d42fa2ceb4d0cd0d68b7134ca4b0feffe656741fe300e3b3fe6c71ed910e"
+
+[[entry]]
+version = "I6"
+protocol = 1
+description = "Phase 6 index (archivist grants), before the leftovers: folds, the per-signer bound, paged close frontiers and sealed text for private boards"
+date = "2026-12-01"
+code_hash = "b2e627a199ff5f105ec70e80bf98796fafaf08598bf06188f2453ba2adbd7e75"
+
+[[entry]]
+version = "I7"
+protocol = 1
+description = "Leftovers index (folds, per-signer bound, paged closes, sealed text), before phase 7's file policy and denylist records"
+date = "2026-12-01"
+code_hash = "819e5629cdf86957759d14fec041e742b2316b0239de79cdcc68a46e1e61794f"
