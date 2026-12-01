@@ -554,6 +554,18 @@ pub fn build_sample_board_archived() -> (
         crate::category_rooms::example::add_main_room_parts(&mut w, &owner_sk, &carol, &general);
     // Leftovers: a thread closed with more replies than one frontier holds.
     let big = crate::forum_fixture::add_big_thread(&mut w, &alice, [&bob, &dave], &general, 12);
+    // Phase 7: images in every state (crate::files::example). Carol holds
+    // the attach images power, Dave does not; Bob denies a file.
+    crate::files::example::add_posts(
+        &mut w,
+        &crate::files::example::People {
+            owner: &owner_sk,
+            attacher: &carol,
+            plain: &dave,
+        },
+        // News (Announcements): General chat's first page is full.
+        &announcements,
+    );
     let banned_at = w.next_time_ms();
     w.finish();
     // A second apart: the room orders bans by time.
@@ -615,6 +627,12 @@ pub fn build_sample_board_archived() -> (
         &mut index,
         category_rooms.first().map(|r| (&phase5.staff, r)),
         Some(&phase5.vault),
+    );
+    // Phase 7: Carol may attach images, Bob retires one.
+    freetalk_index_core::fixtures::add_example_files(
+        &mut index,
+        &freetalk_index_core::Key(carol.verifying_key()),
+        freetalk_index_core::RecordId(crate::files::example::denied_file().0),
     );
     // Leftovers, last: a moderator's burst of concurrent records, past its
     // bound (six ignored as over the signer's bound), folded by the owner's
@@ -753,6 +771,8 @@ pub fn inject_and_open(nav: dioxus::router::Navigator) {
         let owner_vk = room.owner_vk;
         // Phase 6: its archives are local too.
         crate::archive::set_local(owner_vk, archives);
+        // Phase 7: its images, held on this device only.
+        crate::files::example::register_files();
         seed_local_examples(&room, index.general.clone());
         // Registered before ROOMS sees it, so no sync pass meets it unmarked.
         crate::local_only::mark_local_only(owner_vk);

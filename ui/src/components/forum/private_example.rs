@@ -214,6 +214,8 @@ pub fn build(viewer: Viewer) -> (RoomData, IndexState, Keys) {
             "New here!",
         )),
     );
+    // Phase 7: an image sealed to the room's secret (crate::files::example).
+    crate::files::example::add_sealed_post(&mut w, &k.owner, &general, version, &secret, &seal);
     w.finish();
 
     // The board index: Max is an admin; the moderators' epoch; then the

@@ -1337,6 +1337,18 @@ fn add_forum_content(room: &mut CreatedRoom) {
         &development,
         6,
     );
+    // Phase 7: images in every state, in Announcements
+    // (crate::files::example). The deputy may attach images (an index
+    // admin); you may only in Development, so your image here is not shown.
+    crate::files::example::add_posts(
+        &mut w,
+        &crate::files::example::People {
+            owner: &owner_sk,
+            attacher: &deputy_sk,
+            plain: &self_sk,
+        },
+        &announcements,
+    );
 
     w.finish();
 
@@ -1356,6 +1368,32 @@ fn add_forum_content(room: &mut CreatedRoom) {
     // next write) and a paged close of the big thread. The sample board
     // (debug builds) also has a burst past the signer's bound.
     freetalk_index_core::fixtures::add_example_leftovers(&mut ex, &big, 70);
+    // Phase 7: the image records, and your AttachImages in Development.
+    freetalk_index_core::fixtures::add_example_files(
+        &mut ex,
+        &freetalk_index_core::Key(deputy_sk.verifying_key()),
+        freetalk_index_core::RecordId(crate::files::example::denied_file().0),
+    );
+    let grant = ex
+        .state
+        .sign_next(
+            &ex.owner.verifying_key(),
+            freetalk_index_core::IndexBody::Grant {
+                principal: freetalk_index_core::Principal::Key(freetalk_index_core::Key(
+                    self_sk.verifying_key(),
+                )),
+                powers: [freetalk_index_core::Power::AttachImages].into(),
+                categories: [development.clone()].into(),
+            },
+            &ex.owner,
+        )
+        .expect("the example grant signs");
+    ex.state
+        .apply_delta(
+            &ex.owner.verifying_key(),
+            &freetalk_index_core::IndexDelta { records: grant },
+        )
+        .expect("the example grant applies");
     crate::board_index::set_local(room.owner_vk, ex.state.clone());
 
     // FreeTalk's browser-local records for this board: drafts, read marks,

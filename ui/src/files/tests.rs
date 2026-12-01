@@ -248,3 +248,37 @@ fn references_leave_the_text() {
     assert_eq!(t, "Hi");
     assert_eq!(refs[0].file, f);
 }
+
+/// The sample board holds every image state its example promises.
+#[test]
+fn the_sample_board_shows_every_image_state() {
+    let (room, index, _) = crate::sample_board::build_sample_board_full();
+    let ix = crate::board_index::BoardIndex::new(
+        room.owner_vk,
+        index.state.clone(),
+        crate::board_index::Source::Local,
+    );
+    let dom = VirtualDom::new(|| rsx! {});
+    let b = dom.in_scope(ScopeId::ROOT, || {
+        crate::components::forum::board_view(&room, Some(&ix))
+    });
+    let by_title = |t: &str| b.messages.iter().find(|m| m.title == t).expect(t).clone();
+    let allowed = |t: &str| b.images.allowed.contains(&by_title(t).id);
+    assert!(allowed("Images in every format"));
+    assert!(allowed("The same sunset, uploaded again"));
+    assert!(!allowed("My holiday photo"), "Dave holds no power");
+    assert!(allowed("Static noise, half arrived"));
+    let refs = |t: &str| refs_of(&by_title(t).text).1;
+    assert_eq!(refs("Images in every format").len(), 4);
+    assert_eq!(
+        refs("Images in every format")[0].file,
+        refs("The same sunset, uploaded again")[0].file,
+        "a duplicate upload is the same file"
+    );
+    let denied = refs("An image the moderators took down")[0].file;
+    assert_eq!(denied, super::example::denied_file());
+    assert!(b.images.denied.contains_key(&denied));
+    assert!(refs("The largest image a post can carry")[0]
+        .thumb
+        .is_some());
+}
