@@ -2590,6 +2590,7 @@ dependencies = [
  "freenet-stdlib 0.12.2",
  "freetalk-archive-core",
  "freetalk-client",
+ "freetalk-file-core",
  "freetalk-index-core",
  "rand 0.8.6",
  "river-core",

@@ -9,8 +9,12 @@
 //!   board_owner, category, segment }`, phase 6), code
 //!   `ui/public/contracts/freetalk_archive_contract.wasm`, earlier
 //!   generations in `freetalk/archive_contracts.toml`.
+//! - [`file`]: a file (an image, phase 7: `FileParamsV1 { protocol, file }`,
+//!   the file's id being the hash of its genesis), code
+//!   `ui/public/contracts/freetalk_file_contract.wasm`, earlier generations
+//!   in `freetalk/file_contracts.toml`.
 //!
-//! Both WASMs are built by `scripts/freetalk-sync-wasm.sh` in the generated
+//! The WASMs are built by `scripts/freetalk-sync-wasm.sh` in the generated
 //! WASM commit (`freetalk-rebase` skill). A new WASM moves every index or
 //! archive to a new key; a client finds the old ones by the listed code
 //! hashes and copies them forward.
@@ -220,6 +224,51 @@ pub mod archive {
     }
 }
 
+/// Files (phase 7): one contract per file, keyed by the file's id.
+pub mod file {
+    use super::*;
+    use freenet_stdlib::prelude::ContractCode;
+    use freetalk_file_core::{FileId, FileParamsV1};
+
+    /// The file contract this build writes to.
+    pub const FILE_CONTRACT_WASM: &[u8] =
+        include_bytes!("../../../ui/public/contracts/freetalk_file_contract.wasm");
+
+    pub const CURRENT_PROTOCOL: u16 = freetalk_file_core::PROTOCOL;
+
+    pub fn params(file: &FileId, protocol: u16) -> FileParamsV1 {
+        FileParamsV1 {
+            protocol,
+            ..FileParamsV1::new(*file)
+        }
+    }
+
+    /// The key of file `file` under the current code.
+    pub fn file_key(file: &FileId) -> ContractKey {
+        ContractKey::from_params_and_code(
+            Parameters::from(params(file, CURRENT_PROTOCOL).encode()),
+            ContractCode::from(FILE_CONTRACT_WASM),
+        )
+    }
+
+    pub(crate) const LEGACY_TOML: &str = include_str!("../../file_contracts.toml");
+
+    /// Every earlier generation, oldest first (none yet: phase 7 is the
+    /// first).
+    pub fn legacy_generations() -> Vec<LegacyGeneration> {
+        parse_legacy(LEGACY_TOML).unwrap_or_default()
+    }
+
+    /// File `file` under every earlier generation, newest first.
+    pub fn legacy_file_keys(file: &FileId) -> Vec<ContractKey> {
+        legacy_generations()
+            .iter()
+            .rev()
+            .filter_map(|g| legacy_key(g, params(file, g.protocol).encode()))
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::archive::*;
@@ -287,6 +336,32 @@ mod tests {
         let current = *blake3::hash(ARCHIVE_CONTRACT_WASM).as_bytes();
         assert!(gens.iter().all(|g| g.code_hash != current));
         assert_eq!(legacy_archive_keys(&owner(1), &(None, 1)).len(), gens.len());
+
+        let gens =
+            parse_legacy(super::file::LEGACY_TOML).expect("freetalk/file_contracts.toml parses");
+        let current = *blake3::hash(super::file::FILE_CONTRACT_WASM).as_bytes();
+        assert!(gens.iter().all(|g| g.code_hash != current));
+        let f = freetalk_file_core::Hash32([1; 32]);
+        assert_eq!(super::file::legacy_file_keys(&f).len(), gens.len());
+    }
+
+    #[test]
+    fn every_file_has_its_own_key_from_its_id() {
+        use super::file::*;
+        let a = freetalk_file_core::Hash32([1; 32]);
+        let b = freetalk_file_core::Hash32([2; 32]);
+        assert_eq!(file_key(&a), file_key(&a));
+        assert_ne!(file_key(&a), file_key(&b));
+        params(&a, CURRENT_PROTOCOL).check_supported().unwrap();
+        let g = LegacyGeneration {
+            version: "now".into(),
+            protocol: CURRENT_PROTOCOL,
+            code_hash: *blake3::hash(FILE_CONTRACT_WASM).as_bytes(),
+        };
+        assert_eq!(
+            Some(file_key(&a)),
+            legacy_key(&g, params(&a, CURRENT_PROTOCOL).encode())
+        );
     }
 
     #[test]
