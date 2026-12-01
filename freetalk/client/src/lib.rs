@@ -6,11 +6,15 @@
 //! - [`reconcile`]: the category room sync job's plan and the River
 //!   deltas that carry it out.
 //! - [`reader`]: how the archivist reads a room ([`reader::RoomReader`]).
+//! - `fixtures` (feature `fixtures`): a board for the headless archivist's
+//!   tests, with grants, a revoked archivist and a pending invite.
 //! - [`job`]: one archivist run over a board ([`job::build_job`],
 //!   [`job::plan`]) and the owner's archivist grants.
 //! - [`protocol`]: the board index's and archives' contract keys and their
 //!   legacy generations.
 
+#[cfg(any(test, feature = "fixtures"))]
+pub mod fixtures;
 pub mod job;
 pub mod protocol;
 pub mod reader;

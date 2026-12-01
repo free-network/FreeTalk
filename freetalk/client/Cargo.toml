@@ -22,3 +22,12 @@ river-core = { path = "../../common", default-features = false, features = ["eci
 freetalk-index-core = { path = "../index-core", features = ["seal"] }
 freetalk-archive-core = { path = "../archive-core", features = ["client"] }
 freenet-stdlib.workspace = true
+
+[features]
+default = []
+# The fixture board of the headless archivist's tests (src/fixtures.rs),
+# for this crate's tests and riverctl's.
+fixtures = []
+
+[dev-dependencies]
+freetalk-client = { path = ".", features = ["fixtures"] }
