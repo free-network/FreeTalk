@@ -39,180 +39,20 @@
 //! "Hide results until you vote" is a courtesy of the UI only: votes are
 //! readable in the room by anyone who can read the board.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use river_core::room_state::member::MemberId;
-use river_core::room_state::message::{MessageId, RoomMessageBody};
-use serde::{Deserialize, Serialize};
+use river_core::room_state::message::MessageId;
 
 use super::room_records::RoomRecord;
 
-/// A poll: a thread or reply with a question and options ([`PollContentV1`]).
-pub const CONTENT_TYPE_POLL: u32 = 1003;
-/// A member's vote ([`VoteContentV1`]).
-pub const CONTENT_TYPE_VOTE: u32 = 1004;
-/// The poll author's edit or close ([`PollChangeContentV1`]).
-pub const CONTENT_TYPE_POLL_CHANGE: u32 = 1005;
-/// Options a poll has at least.
-pub const MIN_POLL_OPTIONS: usize = 2;
-/// Options a poll has at most.
-pub const MAX_POLL_OPTIONS: usize = 10;
-/// Bytes of one option's text.
-pub const MAX_OPTION_BYTES: usize = 120;
-/// Votes a close or an edit names at most; a longer frontier is ignored.
-pub const MAX_FRONTIER: usize = 4096;
-
-/// What a poll asks: everything an edit can change.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
-pub struct PollSpec {
-    /// The thread title (a reply's may be empty)
-    pub title: String,
-    /// The question, Markdown as a post's text
-    pub question: String,
-    pub options: Vec<String>,
-    /// Several options may be chosen
-    pub multi: bool,
-    /// The UI shows results only to those who voted (a courtesy only)
-    pub hide_results: bool,
-}
-
-/// Why a poll (or an edit's spec) is ignored.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SpecError {
-    Title,
-    Question,
-    TooFewOptions,
-    TooManyOptions,
-    EmptyOption,
-    LongOption,
-    DuplicateOption,
-}
-
-impl SpecError {
-    pub fn text(self) -> &'static str {
-        match self {
-            SpecError::Title => "The title is too long or has a line break.",
-            SpecError::Question => "Ask a question.",
-            SpecError::TooFewOptions => "A poll needs at least two options.",
-            SpecError::TooManyOptions => "A poll has at most ten options.",
-            SpecError::EmptyOption => "Fill in or remove the empty option.",
-            SpecError::LongOption => "An option is longer than 120 bytes.",
-            SpecError::DuplicateOption => "Two options are the same.",
-        }
-    }
-}
-
-impl PollSpec {
-    /// The rules every reader holds a poll to; a poll or edit breaking one
-    /// is ignored. `max_title`: the board's title limit.
-    pub fn check(&self, max_title: usize) -> Result<(), SpecError> {
-        if !super::title_is_valid(&self.title, max_title) {
-            return Err(SpecError::Title);
-        }
-        if self.question.trim().is_empty() {
-            return Err(SpecError::Question);
-        }
-        if self.options.len() < MIN_POLL_OPTIONS {
-            return Err(SpecError::TooFewOptions);
-        }
-        if self.options.len() > MAX_POLL_OPTIONS {
-            return Err(SpecError::TooManyOptions);
-        }
-        let mut seen = BTreeSet::new();
-        for o in &self.options {
-            if o.trim().is_empty() {
-                return Err(SpecError::EmptyOption);
-            }
-            if o.len() > MAX_OPTION_BYTES || o.contains(['\n', '\r']) {
-                return Err(SpecError::LongOption);
-            }
-            if !seen.insert(o.trim()) {
-                return Err(SpecError::DuplicateOption);
-            }
-        }
-        Ok(())
-    }
-
-    /// Whether `choices` is a valid vote here: none (withdrawn), or distinct
-    /// existing options, one only on a single-choice poll.
-    pub fn accepts(&self, choices: &[u32]) -> bool {
-        let distinct: BTreeSet<u32> = choices.iter().copied().collect();
-        distinct.len() == choices.len()
-            && choices.iter().all(|c| (*c as usize) < self.options.len())
-            && (self.multi || choices.len() <= 1)
-    }
-}
-
-/// A poll as the room holds it.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct PollContentV1 {
-    /// The category, post or reply it is filed under (`None`: the board root)
-    pub parent: Option<MessageId>,
-    pub poll: PollSpec,
-}
-
-/// A vote: `choices` index the options of the version `version` (the poll's
-/// id, or the id of the edit that made the version). Empty: withdrawn.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct VoteContentV1 {
-    pub poll: MessageId,
-    pub version: MessageId,
-    pub choices: Vec<u32>,
-}
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub enum PollChange {
-    /// A new version; `seen`: the votes on the poll its author had seen
-    Edit {
-        poll: PollSpec,
-        seen: Vec<MessageId>,
-    },
-    /// No more votes; `counted`: the votes that count (the frontier)
-    Close { counted: Vec<MessageId> },
-}
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct PollChangeContentV1 {
-    pub poll: MessageId,
-    pub change: PollChange,
-}
-
-fn encode<T: Serialize>(v: &T) -> Vec<u8> {
-    let mut out = Vec::new();
-    ciborium::ser::into_writer(v, &mut out).expect("CBOR encoding into a Vec cannot fail");
-    out
-}
-
-impl PollContentV1 {
-    pub fn encode(&self) -> Vec<u8> {
-        encode(self)
-    }
-}
-
-impl VoteContentV1 {
-    pub fn encode(&self) -> Vec<u8> {
-        encode(self)
-    }
-}
-
-impl PollChangeContentV1 {
-    pub fn encode(&self) -> Vec<u8> {
-        encode(self)
-    }
-}
-
-/// A poll message's content, opened with the room's secrets when private;
-/// `None` for any other message or one that does not decode.
-pub fn decode_poll(
-    body: &RoomMessageBody,
-    secrets: &HashMap<u32, [u8; 32]>,
-) -> Option<PollContentV1> {
-    if body.content_type() != CONTENT_TYPE_POLL {
-        return None;
-    }
-    let (_, bytes) = super::room_records::raw(body, secrets)?;
-    ciborium::de::from_reader(bytes.as_slice()).ok()
-}
+// The poll records and their wire format live in `freetalk-client`, shared
+// with riverctl's archivist.
+pub use freetalk_client::records::{
+    decode_poll, PollChange, PollChangeContentV1, PollContentV1, PollSpec, VoteContentV1,
+    CONTENT_TYPE_POLL, CONTENT_TYPE_POLL_CHANGE, CONTENT_TYPE_VOTE, MAX_FRONTIER, MAX_OPTION_BYTES,
+    MAX_POLL_OPTIONS, MIN_POLL_OPTIONS,
+};
 
 /// A poll as the board shows it now.
 #[derive(Clone, PartialEq, Debug)]
@@ -440,6 +280,7 @@ pub fn board_polls(
 mod tests {
     use super::*;
     use freenet_scaffold::util::FastHash;
+    use freetalk_client::records::SpecError;
 
     fn m(n: i64) -> MessageId {
         MessageId(FastHash(n))

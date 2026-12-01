@@ -114,6 +114,9 @@ freetalk-index-core = { path = "../freetalk/index-core", features = ["seal"] }
 # FreeTalk phase 6: archive segments and the archivist's planner,
 # freetalk/archive-core.
 freetalk-archive-core = { path = "../freetalk/archive-core", features = ["client"] }
+# FreeTalk's client logic shared with riverctl (record codecs, the archivist's
+# reader and job, the category room sync plan, contract keys).
+freetalk-client = { path = "../freetalk/client" }
 # FreeTalk: its browser-local records are JSON (forum/store.rs). Already in
 # the lockfile as a dev-dependency.
 serde_json = "1"

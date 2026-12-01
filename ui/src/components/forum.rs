@@ -1007,9 +1007,7 @@ fn open_content(
 }
 
 /// The contract's post-title rule: at most `max` bytes, no line breaks.
-pub fn title_is_valid(title: &str, max: usize) -> bool {
-    title.len() <= max && !title.contains(['\n', '\r'])
-}
+pub use freetalk_client::records::title_is_valid;
 
 /// Normalize a category icon to its first grapheme cluster; empty -> None.
 pub fn normalize_icon(icon: &str) -> Option<String> {

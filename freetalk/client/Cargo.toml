@@ -1,0 +1,22 @@
+[package]
+name = "freetalk-client"
+version = "0.1.0"
+edition.workspace = true
+description = "FreeTalk client logic shared by the UI and riverctl: room record codecs, the archivist's room reader and job, the category room sync plan, contract keys"
+license = "LGPL-3.0-only"
+publish = false
+
+# Client side only: no contract builds this crate, so nothing here reaches a
+# committed WASM. It reuses river-core's records and ECIES helpers (the
+# features the UI and riverctl already enable) and changes nothing under
+# common/.
+[dependencies]
+ciborium.workspace = true
+serde.workspace = true
+ed25519-dalek.workspace = true
+blake3.workspace = true
+bs58.workspace = true
+chrono.workspace = true
+freenet-scaffold.workspace = true
+river-core = { path = "../../common", default-features = false, features = ["ecies", "ecies-randomized"] }
+freetalk-index-core = { path = "../index-core", features = ["seal"] }
