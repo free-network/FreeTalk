@@ -1,7 +1,7 @@
 # Porting FreeTalk Plaza onto FreeTalk (River base, memvault patterns)
 
-Status: plan for discussion. Phases 0, 1, 2 and 3 are implemented; see
-their "decisions" sections.
+Status: plan for discussion. Phases 0 to 5 are implemented; see their
+"decisions" sections.
 
 FreeTalk Plaza (github.com/HostFat/FreeTalk-Plaza) is a fork of the
 pre-port FreeTalk. It has about 480 commits and 114k lines, with its own board
@@ -888,6 +888,124 @@ Still open after phase 4: anonymous or secret ballots (they need the
 key epochs or a blind scheme); polls on private boards are sealed with the
 room secret like any message but not hidden from members.
 
+## Phase 5 decisions
+
+Phase 5 (restricted categories as their own private River rooms) changed
+the board index contract (a new generation, `I4` in
+`freetalk/index_contracts.toml`); nothing under `common/`, `contracts/` or
+`delegates/` changed, and River's room contract and chat delegate WASM are
+byte-identical (checked by co-building with the WASM commit's toolchain).
+
+- **One record kind, appended last.** `IndexBody::CategoryRoom { category,
+  room_owner_vk, access, moderators }` (`moderators` left out when `None`),
+  its own `Kind::CategoryRoom`. Earlier records encode, sign and hash as
+  before (the existing golden vectors are unchanged; a new one pins it).
+  The plan named only the category and the room key; the access group and
+  the moderator group (both phase 0 groups, by their `GroupCreate` ids) are
+  fields of the same record, so one owner record says where the room is and
+  who belongs, and the groups must be groups in its causal past
+  (`UnknownTarget` otherwise). **Only the owner's records count**: anyone
+  else's is held (a named key may store at most 64, the kind's cap) and
+  ignored as `NotAuthorized`. Records on one category supersede those in
+  their causal past; concurrent ones resolve by the highest id.
+  `AuthorityView::category_rooms` holds the winners;
+  `category_room_members` is the access group's keys, the admins and the
+  moderator group's keys (the board owner is the room's owner, not a
+  member); `category_room_deputies` the admins and the moderator group.
+  A proptest checks any delivery order and partition gives the same view.
+- **The derived key.** `category_room_key(board_owner_sk, category)` =
+  ed25519 seed `blake3::derive_key("freetalk category room v1", sk (32
+  bytes) || category id (River's 64-bit hash, little-endian))`, behind the
+  index core's client-only `seal` feature (the contract never derives).
+  Test vectors pin it. It is derived only on the board owner's clients
+  (making a category restricted, and adding a room another of the owner's
+  devices created), and kept only where River keeps the owner key of a
+  room the user owns: `RoomData::self_sk`, and the delegate's signing-key
+  store, as River's room creation does.
+- **The room** is created by River's own `create_new_room_with_name`
+  (private, `Configuration::forum()`), named after the category, with a
+  sealed description `FreeTalk restricted category <board>/<category>` so a
+  client recognizes it before any index names it. Category rooms are in
+  `ROOMS` like any room (River syncs, stores and migrates them), and the
+  board lists, notifications, search and the board index sync skip them
+  (`category_rooms::is_category_room`).
+- **Identity across rooms: yes.** The open question is answered without a
+  River change: the room owner signs a member record for the invitee's
+  existing board key, and wraps the room secret to it for every version it
+  holds. River's inactivity prune keeps a member who holds the current
+  version's blob, so the invite stands before the invitee writes anything.
+  The invitee needs no invite link: a client whose board key is in a
+  category's member set adds the room with that key (`import_room`, like
+  River's identity import) and River's synchronizer fetches it.
+- **The sync job** (`category_rooms::reconcile`) is a pure plan over the
+  index's view, the category room's state and the board room's enforced
+  bans, and an apply: invite (owner), remove (ban, then the owner rotates
+  the secret), copy the board's bans, add and drop deputies (owner). It is
+  idempotent (a second plan is empty) and two owner devices running it at
+  once converge through River's merge (tested). It runs every 15 s on a
+  connected client for the boards it owns or administers, and from the
+  admin view's Sync now. **Admins can only ban** (as the room's deputies):
+  an admin's invite carries no owner-signed secret blob, so River would
+  prune the invitee at once. Invites and deputies wait for the owner's
+  client; the admin view says how many changes wait for it. The headless
+  reconciler is not done.
+- **Removal is a ban.** River has no plain removal and no unban, so a key
+  dropped from the access group is banned in the room, and adding it back
+  is shown as blocked ("River has no unban"). The plan said "removes or
+  bans".
+- **Reading.** `forum::board_view_merged` takes the board room, its index
+  and the category rooms this client holds: the posts of each category it
+  reads are filed under the category (a top-level message of the room is a
+  thread there), the derived owner posts as the board owner, and authors
+  the category room does not name are named from the board room (the same
+  key, so the same member id). Polls, reposts and edit histories come
+  along; FreeTalk's other room records (reports, thread authors' hiding)
+  inside category rooms are not read yet. Posts, replies, edits, reactions,
+  polls and votes about a restricted category or anything in it go to its
+  room (`BoardView::room_for`).
+- **Non-members see the name only** (with "Restricted: no access"), not
+  nothing: the category is in the board's room and its public index
+  anyway, and hiding it would make the board's tree differ by reader. The
+  category page says why it shows no posts, and Post is disabled there.
+  Board-room posts filed under a category before it was restricted still
+  show to every board member (they are readable by every member anyway);
+  a moderator moves them into the room.
+- **The delay is shown.** The category says "You were removed from this
+  category's access group, waiting for sync" to a removed member the room
+  still holds, "Waiting for the owner's sync to invite you" to a new one;
+  the admin view lists every pending change ("Remove Dave (removed from
+  access, waiting for sync)"), the last run on this device and what waits
+  for the owner. Nothing syncs while no owner or admin client is open.
+- **Moving posts** into or out of a restricted category is a repost: a
+  FreeTalk room record of its own type (1006, `forum::repost`) in the
+  destination room, carrying the original's title, text, author id, name
+  and time, signed by the moderator and shown as "Moved here by X:
+  originally posted by Y ... signed by X, not by Y", then a phase 2 hide of
+  the original. The Move dialog does this when the destination is in
+  another room, and refuses a restricted category the moderator is not in.
+  For posts in a category room, the moderation actions that write the
+  post's words into the public index (retitle, split, purge notice) are not
+  offered, and merges stay within one room. Moderation stays public-boards
+  only, as in phase 2.
+- **Private boards.** The index is public, so the restricted category's
+  groups are named "Restricted category: access/moderators" there rather
+  than after the category.
+- **Example data.** The sample board: Staff room (restricted, its room on
+  the owner's device with the owner's and Carol's threads, Bob's reply,
+  Alice's repost of Carol's post from General whose original is hidden,
+  the board's bans copied, Alice and Bob deputies, Dave removed from access
+  and waiting for sync), Vault (restricted, empty) and an ignored
+  `CategoryRoom` by the admin. The example forum board: Moderators' lounge,
+  whose access group you are not in, and an empty Archive vault.
+
+Still open after phase 5: the headless reconciler (with `riverctl
+archive`); reports and other FreeTalk records inside category rooms;
+unread and notifications for category rooms (River counts them per room,
+the forum does not merge them into the board); an unban in River, so a
+removed key can come back; board handover (every derived key comes from
+the board owner's secret); archives of private rooms (`freetalk-archive.md`
+phase 4).
+
 ## Open questions
 
 - **Freenet retention and size limits** for the index, segments and files.
@@ -897,7 +1015,8 @@ room secret like any message but not hidden from members.
   - Can a room invite a member's existing board key (an owner- or member-signed
     `AuthorizedMember` for a key the invitee already holds), and can the
     client join such a room without an invite link? This decides whether
-    identities stay the same across category rooms.
+    identities stay the same across category rooms. Answered in phase 5:
+    yes, with the owner's member record and secret blob, no River change.
   - How do many rooms per board fit River's delegate storage and
     subscriptions?
   - How is the board handed over, given that every derived owner key comes

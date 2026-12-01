@@ -86,3 +86,10 @@ Old pre-port FreeTalk boards cannot migrate (different signed schema); don't try
   `forum/audit.rs`. Example: `fixtures::add_example_moderation`.
 - Public `?room=` links: `forum/public_board.rs` (read-only forum; River's viewer stays mounted hidden and does the fetching).
 - Featured boards on the front page: `FEATURED_BOARDS` in `forum/front_page.rs`.
+- Restricted categories (phase 5): their own private River rooms, owner key
+  derived from the board owner's (`freetalk_index_core::category_room`),
+  located by the owner's `IndexBody::CategoryRoom`; `ui/src/category_rooms/`
+  (registry, `reconcile` sync job, `runner` timer and `make_restricted`,
+  `example`), read by `forum::board_view_merged`, routed by
+  `BoardView::room_for`; admin view `forum/restricted_admin.rs`; moves are
+  reposts (`forum/repost.rs`, content type 1006).
