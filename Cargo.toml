@@ -9,6 +9,8 @@ members = [
     "delegates/chat-delegate",
     "freetalk/index-core",
     "freetalk/index-contract",
+    "freetalk/archive-core",
+    "freetalk/archive-contract",
 ]
 resolver = "2"
 

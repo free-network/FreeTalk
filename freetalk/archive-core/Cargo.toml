@@ -1,0 +1,33 @@
+[package]
+name = "freetalk-archive-core"
+version = "0.1.0"
+edition.workspace = true
+description = "FreeTalk archive segments: archivist-signed batches of a board's pruned threads, merge and verification"
+license = "LGPL-3.0-only"
+publish = false
+
+# Shared by the archive contract (freetalk/archive-contract), the UI and the
+# tests. It reuses river-core's records (AuthorizedMessageV1, AuthorizedMember,
+# AuthorizedMemberInfo, SealedBytes) and the board index's record type (the
+# owner-signed archivist grants and revocations an archive carries), and
+# changes nothing under common/ or freetalk/index-core.
+[dependencies]
+ciborium.workspace = true
+serde.workspace = true
+ed25519-dalek.workspace = true
+blake3.workspace = true
+freenet-scaffold.workspace = true
+river-core = { path = "../../common", default-features = false }
+freetalk-index-core = { path = "../index-core" }
+
+[features]
+default = []
+# The archivist's planner and the example archives: client side only. The
+# contract never enables it, so its WASM carries neither.
+client = []
+
+[dev-dependencies]
+# The versions and features common/ already uses, so Cargo.lock gains no package.
+proptest = { version = "1.11", default-features = false, features = ["std", "bit-set"] }
+# The tests use the planner and fixtures.
+freetalk-archive-core = { path = ".", features = ["client"] }

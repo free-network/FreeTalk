@@ -1,0 +1,27 @@
+[package]
+name = "freetalk-archive-contract"
+version = "0.1.0"
+edition.workspace = true
+description = "FreeTalk archive contract (cold copies of a board's pruned threads)"
+license = "LGPL-3.0-only"
+publish = false
+
+[dependencies]
+ciborium.workspace = true
+freenet-stdlib.workspace = true
+freetalk-archive-core = { path = "../archive-core" }
+# NOTE: like contracts/room-contract, no `rand`/`getrandom`: contracts are pure
+# and wasmtime has no getrandom backend (freenet/river#241).
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["freenet-main-contract"]
+contract = ["freenet-stdlib/contract"]
+freenet-main-contract = []
+
+[dev-dependencies]
+freetalk-archive-core = { path = "../archive-core", features = ["client"] }
+river-core = { path = "../../common", default-features = false }
+freenet-scaffold.workspace = true

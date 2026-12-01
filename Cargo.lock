@@ -2552,6 +2552,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "freetalk-archive-contract"
+version = "0.1.0"
+dependencies = [
+ "ciborium",
+ "freenet-scaffold",
+ "freenet-stdlib 0.12.2",
+ "freetalk-archive-core",
+ "river-core",
+]
+
+[[package]]
+name = "freetalk-archive-core"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "ciborium",
+ "ed25519-dalek",
+ "freenet-scaffold",
+ "freetalk-archive-core",
+ "freetalk-index-core",
+ "proptest",
+ "river-core",
+ "serde",
+]
+
+[[package]]
 name = "freetalk-index-contract"
 version = "0.1.0"
 dependencies = [
