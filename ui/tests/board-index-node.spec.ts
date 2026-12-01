@@ -406,6 +406,7 @@ test.describe("Board index on a node @chromium-only", () => {
     await cap.press("Tab");
     await byId(of, "edit-room-close-button").click();
     await goTo(owner, `#/board/${board}`);
+    await category(of, "Archive Cat").click({ timeout: 60_000 });
     for (let i = 0; i < 5; i++) {
       await byId(of, "compose-post-button").click({ timeout: 30_000 });
       await byId(of, "compose-title-input").fill(`Filler ${i} ${stamp}`);
