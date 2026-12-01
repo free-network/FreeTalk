@@ -71,7 +71,10 @@ pub trait Reader {
     /// Whether `m` belongs in an archive at all (River's join events don't).
     fn archivable(&self, m: &AuthorizedMessageV1) -> bool;
     /// A thread root's title, sealed as the room seals its messages.
-    fn title(&self, root: &AuthorizedMessageV1) -> SealedBytes;
+    /// `previous`: the title the thread's header holds; return it unchanged
+    /// when it still says the same (sealing is randomized, so a fresh seal
+    /// would rewrite the header on every run).
+    fn title(&self, root: &AuthorizedMessageV1, previous: Option<&SealedBytes>) -> SealedBytes;
     /// Whether `m` counts as a reply in a header.
     fn is_reply(&self, m: &AuthorizedMessageV1) -> bool;
 }
@@ -438,7 +441,7 @@ impl Archivist<'_> {
             segments.extend(segs.iter().copied());
             let h = ThreadHeader {
                 version: old.map_or(0, |h| h.version + 1),
-                title: reader.title(root_msg),
+                title: reader.title(root_msg, old.map(|h| &h.title)),
                 author: root_msg.message.author,
                 created: root_msg.message.time.secs(),
                 last_activity: in_thread

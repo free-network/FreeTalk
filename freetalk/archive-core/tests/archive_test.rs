@@ -195,7 +195,7 @@ trait TitleText {
 impl TitleText for PublicReader {
     fn title_text(&self, m: &AuthorizedMessageV1) -> String {
         use freetalk_archive_core::archivist::Reader;
-        match self.title(m) {
+        match self.title(m, None) {
             river_core::room_state::privacy::SealedBytes::Public { value } => {
                 String::from_utf8(value).unwrap()
             }

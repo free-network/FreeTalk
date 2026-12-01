@@ -118,7 +118,7 @@ impl Reader for PublicReader {
     fn archivable(&self, m: &AuthorizedMessageV1) -> bool {
         !m.message.content.is_event()
     }
-    fn title(&self, root: &AuthorizedMessageV1) -> SealedBytes {
+    fn title(&self, root: &AuthorizedMessageV1, _previous: Option<&SealedBytes>) -> SealedBytes {
         let t = match root.message.content.decode_content() {
             Some(DecodedContent::Reply(r)) => r.title,
             Some(DecodedContent::Text(t)) => t.title,
