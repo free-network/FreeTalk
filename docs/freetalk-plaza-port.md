@@ -1135,7 +1135,8 @@ FreeTalk's content types (in `ui/src/archive/reader.rs` and the forum's
 decoders), per-archive GET/PUT/UPDATE with the legacy walk, the index read
 for grants, and the category room sync job of phase 5, none of which the
 CLI has; not done. Also open: Freenet's retention of rarely read segments
-(nothing renews them); a per-signer bound on archivists' batches (two
+(nothing renews them; answered since: storage-pressure eviction only, see
+"Open questions"); a per-signer bound on archivists' batches (two
 archivists may archive the same message twice, which costs segment space);
 the `?room=` read-only view; FreeTalk's other room records inside category
 rooms (as in phase 5).
@@ -1143,8 +1144,12 @@ rooms (as in phase 5).
 ## Open questions
 
 - **Freenet retention and size limits** for the index, segments and files.
-  This decides segment size, image size limits and whether something must
-  renew them.
+  Retention answered (2026-12-01): a node deletes contracts only when its
+  contract storage (about 1 GB) is exhausted; there is no time-based
+  expiry, so nothing needs renewing on a timer. The concern is eviction
+  under storage pressure: keep segments and files small, and have a reader
+  or archivist that holds a copy PUT it again when a GET misses. The size
+  limits (segment caps, image size) are still open.
 - **Category rooms in River:**
   - Can a room invite a member's existing board key (an owner- or member-signed
     `AuthorizedMember` for a key the invitee already holds), and can the

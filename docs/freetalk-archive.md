@@ -246,10 +246,14 @@ client can copy an old archive's state to the new key.
 
 ## Open questions
 
-- **Freenet's state size limit and retention.** Does an unsubscribed,
-  rarely read segment stay on the network? (Plaza added image "renewal",
-  which suggests it may not.) This decides segment size, and whether the
-  archivist should keep segments alive.
+- **Freenet's state size limit and retention.** Answered (2026-12-01): a
+  Freenet node deletes contracts only when its contract storage (about
+  1 GB) is full; there is no time-based expiry, so nothing needs a renewal
+  timer. The risk is eviction under storage pressure. So segments stay
+  small (the 1.5 MiB / 1500-message fill), and a reader or archivist that
+  holds a segment and gets a miss on GET PUTs its copy again (the headless
+  archivist does; `docs/freetalk-plaza-port.md`, "Headless archivist
+  decisions"). The state size limit still decides the segment caps.
 - **Upstream.** River has the same pruning for long-lived rooms. A
   forum-agnostic version (archive segments keyed by room, not by category)
   could be proposed to River, so FreeTalk carries only the category index.
