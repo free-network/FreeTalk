@@ -70,8 +70,8 @@ pub fn board_unread(
     room: &crate::room_data::RoomData,
     mode: NotificationMode,
 ) -> usize {
-    use crate::components::forum::room_records::{CONTENT_TYPE_REPORT, CONTENT_TYPE_TOPIC_MOD};
     use crate::components::forum::polls::{CONTENT_TYPE_POLL_CHANGE, CONTENT_TYPE_VOTE};
+    use crate::components::forum::room_records::{CONTENT_TYPE_REPORT, CONTENT_TYPE_TOPIC_MOD};
     let index = crate::board_index::index_for(&room.owner_vk);
     let moderator = room.self_verifying_key().is_some_and(|k| {
         index

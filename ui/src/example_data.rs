@@ -1330,8 +1330,13 @@ fn add_forum_content(room: &mut CreatedRoom) {
         &development,
     );
     // Leftovers: a thread closed with more replies than one frontier holds.
-    let big =
-        crate::forum_fixture::add_big_thread(&mut w, &owner_sk, [&deputy_sk, &self_sk], &development, 6);
+    let big = crate::forum_fixture::add_big_thread(
+        &mut w,
+        &owner_sk,
+        [&deputy_sk, &self_sk],
+        &development,
+        6,
+    );
 
     w.finish();
 

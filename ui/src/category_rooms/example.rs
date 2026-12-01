@@ -237,8 +237,8 @@ pub fn sample_rooms(
             sealed_reply(&snapshot, &rota, "", "Unrelated: anyone selling a bike?"),
         );
         use crate::components::forum::room_records::{
-            ReportBodyV1, ReportContentV1, TopicModAction, TopicModContentV1,
-            CONTENT_TYPE_REPORT, CONTENT_TYPE_TOPIC_MOD, RECORD_VERSION,
+            ReportBodyV1, ReportContentV1, TopicModAction, TopicModContentV1, CONTENT_TYPE_REPORT,
+            CONTENT_TYPE_TOPIC_MOD, RECORD_VERSION,
         };
         for action in [
             TopicModAction::OptIn { enabled: true },
@@ -252,7 +252,12 @@ pub fn sample_rooms(
             };
             w.add(
                 p.carol,
-                sealed(&snapshot, CONTENT_TYPE_TOPIC_MOD, RECORD_VERSION, content.encode()),
+                sealed(
+                    &snapshot,
+                    CONTENT_TYPE_TOPIC_MOD,
+                    RECORD_VERSION,
+                    content.encode(),
+                ),
             );
         }
         let ov = ix.owner.verifying_key();
@@ -275,7 +280,12 @@ pub fn sample_rooms(
         );
         w.add(
             p.carol,
-            sealed(&snapshot, CONTENT_TYPE_REPORT, RECORD_VERSION, report.encode()),
+            sealed(
+                &snapshot,
+                CONTENT_TYPE_REPORT,
+                RECORD_VERSION,
+                report.encode(),
+            ),
         );
         w.finish();
     }

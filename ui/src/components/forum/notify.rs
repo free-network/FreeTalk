@@ -415,7 +415,10 @@ pub fn subscribed_post_notifies(
         {
             return false;
         }
-        let Some(set) = subs.boards.get(&bs58::encode(board.as_bytes()).into_string()) else {
+        let Some(set) = subs
+            .boards
+            .get(&bs58::encode(board.as_bytes()).into_string())
+        else {
             return false;
         };
         if set.contains(&super::id_string(&category)) {

@@ -224,8 +224,7 @@ pub fn apply(messages: &mut Vec<ForumMessage>, input: QueueInputs<'_>) -> BoardQ
     let mut q = BoardQueue::default();
     let view = input.index.map(|ix| &ix.view);
     let self_key = input.self_sk.map(|sk| Key(sk.verifying_key()));
-    q.is_moderator =
-        matches!((view, &self_key), (Some(v), Some(k)) if v.is_moderator(k));
+    q.is_moderator = matches!((view, &self_key), (Some(v), Some(k)) if v.is_moderator(k));
 
     // Approval in moderated categories.
     let categories: BTreeSet<MessageId> = messages

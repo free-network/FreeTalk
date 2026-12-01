@@ -528,9 +528,13 @@ fn the_leftovers_example_shows_folds_a_capped_key_and_a_paged_close() {
     // Moderation records are judged with the posts (verdicts below), not
     // in the authority view.
     let mut posts = BoardPosts::default();
-    posts.posts.insert(big.thread.clone(), Place::Category(None));
+    posts
+        .posts
+        .insert(big.thread.clone(), Place::Category(None));
     for r in big.replies.iter().take(20) {
-        posts.posts.insert(r.clone(), Place::Reply(big.thread.clone()));
+        posts
+            .posts
+            .insert(r.clone(), Place::Reply(big.thread.clone()));
     }
     let m = ex.state.moderate(&ov, &posts);
     assert_eq!(m.closed[&big.thread], (rec.close, big.replies.clone()));
@@ -601,7 +605,11 @@ fn a_sealed_notice_and_a_sealed_title_take_effect_with_empty_text() {
             reason: ModReason::default(),
         },
     );
-    assert!(!p.state.moderate(&p.owner, &posts).notices.contains_key(&cat(77)));
+    assert!(!p
+        .state
+        .moderate(&p.owner, &posts)
+        .notices
+        .contains_key(&cat(77)));
 }
 
 #[test]
