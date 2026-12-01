@@ -1153,10 +1153,9 @@ index and the archive WASM are byte-identical: the moved code is client-only
 and no contract builds it).
 
 - **One CLI shape: `riverctl freetalk sync`.** Not `riverctl archive`: the
-  command runs two jobs, and more of a board's background work (the owner's
-  index writer, below) belongs under the same name. `--no-archive` and
-  `--no-category-rooms` run one; `--archive-now` is the admin view's Archive
-  now. A `freetalk` subcommand group keeps riverctl's River commands as they
+  command runs three jobs (archivist, category room sync, index writer);
+  `--no-archive`, `--no-category-rooms` and `--no-index` skip one;
+  `--archive-now` is the admin view's Archive now. A `freetalk` subcommand group keeps riverctl's River commands as they
   are (`main.rs` gains one enum arm).
 - **Shared code moved, not copied: `freetalk/client` (`freetalk-client`).**
   FreeTalk's room record codecs (reports, thread authors' moderation, polls,
@@ -1190,6 +1189,12 @@ and no contract builds it).
   keep subscribed. A GET miss (`NotFound`, or `freenet local`'s
   `missing contract` error) walks the legacy lists newest first and merges
   what it finds; the pass then PUTs the merged copy to the current key.
+- **The owner's index writer runs headless too** (`freetalk-client`'s
+  `writer`, moved from `ui/src/board_index/writer.rs`), before the grants:
+  on the owner's key the index's admins follow River's deputies, so a
+  deputy added in River gets its admin record and archivist grant in the
+  same pass; on the owner's or an admin's key the room's categories are
+  mirrored and the moderators' key epoch rotates (`--no-index` skips it).
 - **Re-PUT on a miss (retention).** Freenet evicts contracts only when a
   node's storage is full. In loop mode a `Syncer` keeps every archive it
   read; an archive it saw on the network and now misses is PUT again from
@@ -1217,11 +1222,7 @@ and no contract builds it).
   `Cargo.toml` (a workspace member) and `Cargo.lock` (the new crate's
   entries). The UI's FreeTalk modules re-export the moved code.
 
-Still open after this: the owner's index writer (mirroring River's deputies
-into the index's admins, and the room's categories into the index,
-`ui/src/board_index/writer.rs`) is not run headless, so a deputy added while
-only riverctl runs gets no archivist grant until the owner's app mirrors it;
-riverctl cannot create a restricted category's room (the app's
+Still open after this: riverctl cannot create a restricted category's room (the app's
 `make_restricted` does); a cached copy across `--once` runs (so a timer
 could repair evictions too).
 

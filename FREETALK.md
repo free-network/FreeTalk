@@ -74,8 +74,13 @@ IDENTITY token) and `riverctl identity import --file token.txt`.
 - **Admin's key:** archives under its grant and only bans in category rooms
   (as the room's deputy); invites and deputies wait for the owner, and the
   report says how many.
-- `--no-archive`, `--no-category-rooms` run one job only; `--archive-now`
-  archives every thread, not only those River is about to prune.
+- Both keys also run the app's **index writer** first: on the owner's key the
+  index's admins follow River's deputies (a new deputy gets its archivist
+  grant in the same pass); the room's categories are mirrored and the
+  moderators' key epoch rotates.
+- `--no-archive`, `--no-category-rooms`, `--no-index` skip a job;
+  `--archive-now` archives every thread, not only those River is about to
+  prune.
 
 It is safe beside the app and beside another riverctl: every write is a
 signed record the contracts merge, and a pass that finds nothing to do writes
