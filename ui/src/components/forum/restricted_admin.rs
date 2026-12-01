@@ -274,10 +274,18 @@ pub fn RestrictedCategories() -> Element {
                     let state = board.restricted.get(&category).cloned();
                     let status = statuses.get(&(owner_vk, category.clone())).cloned();
                     let preview = previews.get(&category).cloned();
-                    let (pending, waiting, blocked) = match (&status, &preview) {
-                        (Some(s), _) => (s.pending.clone(), s.waiting_for_owner, s.blocked.clone()),
-                        (None, Some(p)) => (p.actions.clone(), 0, p.blocked.clone()),
-                        (None, None) => (Vec::new(), 0, Vec::new()),
+                    // What the room needs now (the last run's list goes
+                    // stale with the next group change).
+                    let (pending, blocked) = match (&preview, &status) {
+                        (Some(p), _) => (p.actions.clone(), p.blocked.clone()),
+                        (None, Some(s)) => (s.pending.clone(), s.blocked.clone()),
+                        (None, None) => (Vec::new(), Vec::new()),
+                    };
+                    // An admin's client only bans (River lets deputies ban).
+                    let waiting = if board.is_owner {
+                        0
+                    } else {
+                        pending.iter().filter(|a| a.owner_only()).count()
                     };
                     let pending: Vec<String> = pending.iter().map(|a| a.describe(&name_of_id)).collect();
                     let blocked: Vec<String> = blocked

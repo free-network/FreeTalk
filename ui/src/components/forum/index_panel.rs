@@ -327,9 +327,15 @@ pub fn describe_record(
                 .as_ref()
                 .map(|m| format!(", moderators {}", group_name(m)))
                 .unwrap_or_default();
+            // The board's room names a category the index does not.
+            let name = view
+                .categories
+                .get(category)
+                .and_then(|v| v.content.as_ref())
+                .map(|c| c.name.clone())
+                .unwrap_or_else(|| post(category));
             format!(
-                "Restrict {} to {}{mods} (its own room)",
-                category_name(category),
+                "Restrict {name} to {}{mods} (its own room)",
                 group_name(access)
             )
         }
