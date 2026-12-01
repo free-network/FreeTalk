@@ -204,16 +204,7 @@ pub fn want(board: &VerifyingKey, category: Option<MessageId>) {
 
 /// The category ids a board's room holds (content type 5, sealed or not).
 pub fn room_categories(room: &RoomData) -> BTreeSet<MessageId> {
-    room.room_state
-        .recent_messages
-        .messages
-        .iter()
-        .filter(|m| {
-            m.message.content.content_type()
-                == river_core::room_state::content::CONTENT_TYPE_CATEGORY
-        })
-        .map(|m| m.id())
-        .collect()
+    freetalk_client::job::room_categories(&room.room_state)
 }
 
 /// The archives the sync job should track: each synced board's category

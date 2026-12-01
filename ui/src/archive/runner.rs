@@ -18,29 +18,20 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use dioxus::prelude::*;
-use ed25519_dalek::{SigningKey, VerifyingKey};
-use freetalk_archive_core::archivist::{Archivist, Limits, Slot};
+use ed25519_dalek::VerifyingKey;
+use freetalk_archive_core::archivist::Slot;
 use freetalk_archive_core::{ArchiveDelta, ArchiveState};
-use freetalk_index_core::{ArchiveHead, IndexBody, IndexRecord, Key, ModAction, RecordId};
-use river_core::room_state::member::MemberId;
-use river_core::room_state::message::MessageId;
+use freetalk_index_core::{ArchiveHead, IndexBody, Key};
 
 use crate::board_index::BoardIndex;
 use crate::room_data::RoomData;
 
+// The job and its planning are shared with riverctl's headless archivist
+// (`freetalk-client`); this module feeds them from the app's signals.
+pub use freetalk_client::job::{chain_heads, Job, RunStatus};
+
 /// How often a connected archivist runs.
 pub const RUN_MS: f64 = 20_000.0;
-
-/// What the last run did, per board, for the admin view.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct RunStatus {
-    pub last_run_ms: Option<f64>,
-    pub threads: usize,
-    pub messages: usize,
-    pub tombstones: usize,
-    pub sealed: usize,
-    pub error: Option<String>,
-}
 
 /// Written only from `defer`.
 pub static ARCHIVE_STATUS: GlobalSignal<HashMap<VerifyingKey, RunStatus>> =
@@ -55,28 +46,17 @@ pub fn may_archive(room: &RoomData, ix: Option<&BoardIndex>) -> bool {
     let Some(sk) = room.self_sk.as_ref() else {
         return false;
     };
-    let me = sk.verifying_key();
-    me == room.owner_vk || ix.is_some_and(|ix| ix.view.archivist_grant(&Key(me)).is_some())
+    freetalk_client::job::may_archive(&sk.verifying_key(), &room.owner_vk, ix.map(|i| &i.view))
 }
 
-/// One run's inputs, owned (read from `ROOMS` and the index, then
-/// released).
-pub struct Job {
-    pub board: VerifyingKey,
-    /// The board's room (`None`) and each restricted category's room
-    /// (`Some(category)`) this client holds.
-    pub rooms: Vec<(Option<MessageId>, RoomData)>,
-    pub signer: SigningKey,
-    pub grant: Option<RecordId>,
-    /// Owner-signed index records the archives must carry, per room.
-    pub authority: BTreeMap<Option<MessageId>, Vec<IndexRecord>>,
-    pub categories: BTreeSet<MessageId>,
-    pub purged: BTreeSet<MessageId>,
-    pub banned: BTreeSet<MemberId>,
-    pub force: bool,
-    pub limits: Limits,
-    /// The owner's client: archivist grants to write or revoke.
-    pub index: Option<BoardIndex>,
+/// A room as the shared planner reads it.
+fn input(room: &RoomData) -> freetalk_client::job::RoomInput {
+    freetalk_client::job::RoomInput {
+        owner_vk: room.owner_vk,
+        state: room.room_state.clone(),
+        secrets: room.secrets.clone(),
+        current_version: room.get_secret().map(|(_, v)| v),
+    }
 }
 
 /// Archive `board` now (the admin view's Archive now): every thread, at the
@@ -96,22 +76,6 @@ pub fn archive_now(board: VerifyingKey) {
         .remove(&board.to_bytes());
 }
 
-/// The posts a purge notice names, by the owner or an admin.
-pub fn purged_by_notices(ix: &BoardIndex) -> BTreeSet<MessageId> {
-    ix.state
-        .records()
-        .values()
-        .filter(|r| r.signer.0 == ix.owner || ix.view.admins.contains(&r.signer))
-        .filter_map(|r| match &r.body {
-            IndexBody::Moderate {
-                action: ModAction::Notice { post, text, .. },
-                ..
-            } if !text.is_empty() => Some(post.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
 /// Builds a job for `board` from the rooms and its index.
 pub fn job_for(
     rooms: &crate::room_data::Rooms,
@@ -124,51 +88,21 @@ pub fn job_for(
         return None;
     }
     let signer = room.self_sk.clone()?;
-    let me = Key(signer.verifying_key());
-    let grant = if me.0 == *board {
-        None
-    } else {
-        ix.and_then(|ix| ix.view.archivist_grant(&me))
+    let category_room = |owner: &VerifyingKey| {
+        rooms
+            .map
+            .get(owner)
+            .filter(|r| !r.is_awaiting_initial_sync())
+            .map(input)
     };
-    let grant_record = grant.and_then(|g| ix.and_then(|ix| ix.state.records().get(&g).cloned()));
-    let mut authority: BTreeMap<Option<MessageId>, Vec<IndexRecord>> = BTreeMap::new();
-    authority.insert(None, grant_record.clone().into_iter().collect());
-    let mut held = vec![(None, room.clone())];
-    let mut categories = super::room_categories(room);
-    if let Some(ix) = ix {
-        categories.extend(ix.view.categories.keys().cloned());
-        for (cat, c) in &ix.view.category_rooms {
-            if let Some(croom) = rooms.map.get(&c.room_owner.0) {
-                if croom.is_awaiting_initial_sync() {
-                    continue;
-                }
-                let mut auth: Vec<IndexRecord> = grant_record.clone().into_iter().collect();
-                auth.extend(ix.state.records().get(&c.record).cloned());
-                authority.insert(Some(cat.clone()), auth);
-                held.push((Some(cat.clone()), croom.clone()));
-            }
-        }
-    }
-    let banned = room
-        .room_state
-        .bans
-        .0
-        .iter()
-        .map(|b| b.ban.banned_user)
-        .collect();
-    Some(Job {
-        board: *board,
-        rooms: held,
+    Some(freetalk_client::job::build_job(
+        *board,
         signer,
-        grant,
-        authority,
-        categories,
-        purged: ix.map(purged_by_notices).unwrap_or_default(),
-        banned,
+        input(room),
+        &category_room,
+        ix.map(|ix| (&ix.state, &ix.view)),
         force,
-        limits: Limits::default(),
-        index: ix.filter(|_| me.0 == *board).cloned(),
-    })
+    ))
 }
 
 /// Plans `job` against `states` (the board's archives this client holds)
@@ -177,63 +111,7 @@ pub fn plan(
     job: &Job,
     states: &BTreeMap<Slot, ArchiveState>,
 ) -> (Vec<(Slot, ArchiveDelta)>, RunStatus) {
-    let mut status = RunStatus {
-        last_run_ms: Some(super::sync::now_ms()),
-        ..Default::default()
-    };
-    let mut writes = Vec::new();
-    let mut work = states.clone();
-    // Archived posts by members the room bans are purged too.
-    let mut purged = job.purged.clone();
-    for s in states.values() {
-        for (id, m) in &s.messages {
-            if job.banned.contains(&m.message.author) {
-                purged.insert(id.clone());
-            }
-        }
-    }
-    for (fixed, room) in &job.rooms {
-        let reader = super::reader::RoomReader {
-            secrets: &room.secrets,
-            private: room.is_private(),
-            current: room.get_secret(),
-        };
-        let a = Archivist {
-            board_owner: job.board,
-            room_owner: room.owner_vk,
-            fixed_category: fixed.clone(),
-            signer: &job.signer,
-            grant: job.grant,
-            authority: job.authority.get(fixed).cloned().unwrap_or_default(),
-            categories: job.categories.clone(),
-            limits: job.limits,
-        };
-        // A category room's archive is its category's alone; the board's
-        // room never writes there.
-        let mine: BTreeMap<Slot, ArchiveState> = work
-            .iter()
-            .filter(|((c, _), _)| match fixed {
-                Some(f) => c.as_ref() == Some(f),
-                None => true,
-            })
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        let p = a.plan(&room.room_state, &mine, &reader, &purged, job.force);
-        status.threads += p.threads.len();
-        status.messages += p.messages;
-        status.tombstones += p.tombstones;
-        status.sealed += p.sealed;
-        for (slot, d) in p.writes {
-            let params =
-                super::protocol::params(&job.board, &slot, super::protocol::CURRENT_PROTOCOL);
-            let _ = work
-                .entry(slot.clone())
-                .or_default()
-                .apply_delta(&params, &d);
-            writes.push((slot, d));
-        }
-    }
-    (writes, status)
+    freetalk_client::job::plan(job, states, super::sync::now_ms())
 }
 
 /// The owner's client: index records that bring the archivist grants in
@@ -243,38 +121,7 @@ pub fn grant_records(
     ix: &BoardIndex,
     heads: &BTreeMap<Key, BTreeSet<ArchiveHead>>,
 ) -> Vec<IndexBody> {
-    let mut out = Vec::new();
-    for admin in &ix.view.admins {
-        if ix.view.archivist_grant(admin).is_none() {
-            out.push(IndexBody::ArchivistGrant { key: *admin });
-        }
-    }
-    for (id, a) in &ix.view.archivists {
-        if a.revoked.is_empty() && !ix.view.admins.contains(&a.key) && a.key != ix.view.owner {
-            out.push(IndexBody::ArchivistRevoke {
-                grant: *id,
-                frontier: heads.get(&a.key).cloned().unwrap_or_default(),
-            });
-        }
-    }
-    out
-}
-
-/// Each signer's batch chain heads in `states`.
-pub fn chain_heads(states: &BTreeMap<Slot, ArchiveState>) -> BTreeMap<Key, BTreeSet<ArchiveHead>> {
-    let mut out: BTreeMap<Key, BTreeSet<ArchiveHead>> = BTreeMap::new();
-    for ((cat, seg), s) in states {
-        for (k, st) in s.view().archivists {
-            for h in st.heads {
-                out.entry(k).or_default().insert(ArchiveHead {
-                    category: cat.clone(),
-                    segment: *seg,
-                    batch: h,
-                });
-            }
-        }
-    }
-    out
+    freetalk_client::job::grant_records(&ix.view, heads)
 }
 
 fn publish_status(board: VerifyingKey, status: RunStatus) {
@@ -354,8 +201,8 @@ pub(crate) fn run(
         changed |= t.write(&d);
     }
     // The owner's grants follow the admins.
-    if let Some(ix) = &job.index {
-        let bodies = grant_records(ix, &chain_heads(&states));
+    if let Some(view) = &job.owner_view {
+        let bodies = freetalk_client::job::grant_records(view, &chain_heads(&states));
         let sk = job.signer.clone();
         let board = job.board;
         if !bodies.is_empty() {

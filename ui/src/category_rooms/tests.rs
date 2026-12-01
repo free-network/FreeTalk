@@ -392,3 +392,67 @@ fn restricted_state_tells_readers_why() {
         Restricted::WaitingForSync
     );
 }
+
+/// riverctl's headless sync job carries the same plan out through
+/// `freetalk_client::reconcile::deltas`: it ends where the app's `apply`
+/// does (members, their secret blobs, deputies).
+#[test]
+fn the_headless_deltas_end_where_the_apps_apply_does() {
+    let room = create_room(&sk(1), &cat(), "Staff", "Owner");
+    let rsk = owner_key(&room);
+    let view = index(&rsk).view();
+    let p = plan(
+        &view,
+        &cat(),
+        &room.owner_vk,
+        &room.room_state,
+        &BTreeSet::new(),
+    );
+    assert!(!p.actions.is_empty());
+    let mut app = room.clone();
+    reconcile::apply(&mut app, &rsk, &p.actions).unwrap();
+    normalize(&mut app);
+
+    let params = ChatRoomParametersV1 {
+        owner: room.owner_vk,
+    };
+    let mut secrets = room.secrets.clone();
+    let mut state = room.room_state.clone();
+    let deltas = freetalk_client::reconcile::deltas(
+        &room.room_state,
+        &room.owner_vk,
+        &mut secrets,
+        &rsk,
+        &p.actions,
+        std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000),
+    )
+    .unwrap();
+    for d in deltas {
+        let parent = state.clone();
+        freenet_scaffold::ComposableState::apply_delta(&mut state, &parent, &params, &Some(d))
+            .unwrap();
+    }
+    let state = state.normalized(&params).unwrap();
+
+    let ids = |s: &river_core::ChatRoomStateV1| -> BTreeSet<MemberId> {
+        s.members.members.iter().map(|m| m.member.id()).collect()
+    };
+    let blobs = |s: &river_core::ChatRoomStateV1| -> BTreeSet<(MemberId, u32)> {
+        s.secrets
+            .encrypted_secrets
+            .iter()
+            .map(|b| (b.secret.member_id, b.secret.secret_version))
+            .collect()
+    };
+    assert_eq!(ids(&state), ids(&app.room_state));
+    assert_eq!(
+        state.members, app.room_state.members,
+        "the same signed records"
+    );
+    assert_eq!(blobs(&state), blobs(&app.room_state));
+    let owner = MemberId::from(&room.owner_vk);
+    assert_eq!(
+        state.member_info.deputies_of(owner),
+        app.room_state.member_info.deputies_of(owner)
+    );
+}

@@ -31,187 +31,20 @@ use std::collections::BTreeSet;
 
 use ed25519_dalek::{SigningKey, VerifyingKey};
 use freenet_scaffold::ComposableState;
-use freetalk_index_core::{AuthorityView, Key};
 use river_core::room_state::ban::{AuthorizedUserBan, UserBan};
 use river_core::room_state::member::{AuthorizedMember, Member, MemberId, MembersDelta};
-use river_core::room_state::message::MessageId;
-use river_core::room_state::secret::{
-    AuthorizedEncryptedSecretForMember, EncryptedSecretForMemberV1, SecretsDelta,
-};
-use river_core::room_state::{ChatRoomParametersV1, ChatRoomStateV1, ChatRoomStateV1Delta};
+use river_core::room_state::secret::SecretsDelta;
+use river_core::room_state::{ChatRoomParametersV1, ChatRoomStateV1Delta};
 
 use crate::room_data::RoomData;
 
-/// One change the room needs.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum SyncAction {
-    /// Invite this board key (it is in the access group, or an admin, or a
-    /// category moderator).
-    Invite(Key),
-    /// Ban this member: no longer in the access group.
-    Remove(Key),
-    /// Ban this member id: the board room bans it.
-    CopyBan(MemberId),
-    /// Make this member a deputy of the room.
-    AddDeputy(MemberId),
-    /// This member is no longer an admin or a category moderator.
-    RemoveDeputy(MemberId),
-}
-
-impl SyncAction {
-    /// What it does, in words for the admin view.
-    pub fn describe(&self, name: &dyn Fn(MemberId) -> String) -> String {
-        match self {
-            SyncAction::Invite(k) => format!("Invite {}", name(MemberId::from(&k.0))),
-            SyncAction::Remove(k) => format!(
-                "Remove {} (removed from access, waiting for sync)",
-                name(MemberId::from(&k.0))
-            ),
-            SyncAction::CopyBan(id) => format!("Ban {} (banned on the board)", name(*id)),
-            SyncAction::AddDeputy(id) => format!("Make {} a moderator of the room", name(*id)),
-            SyncAction::RemoveDeputy(id) => {
-                format!("{} is no longer a moderator of the room", name(*id))
-            }
-        }
-    }
-
-    /// Whether only the room owner can do it (the others: also a deputy).
-    pub fn owner_only(&self) -> bool {
-        matches!(
-            self,
-            SyncAction::Invite(_) | SyncAction::AddDeputy(_) | SyncAction::RemoveDeputy(_)
-        )
-    }
-}
-
-/// A change the room cannot take.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Blocked {
-    pub key: Key,
-    pub why: &'static str,
-}
-
-/// What the room needs, and what cannot be done.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Plan {
-    pub actions: Vec<SyncAction>,
-    pub blocked: Vec<Blocked>,
-}
-
-impl Plan {
-    /// The actions `me` may apply: all for the room owner, the bans for a
-    /// deputy, none otherwise.
-    pub fn doable_by(
-        &self,
-        me: &VerifyingKey,
-        room_owner: &VerifyingKey,
-        deputy: bool,
-    ) -> Vec<SyncAction> {
-        let owner = me == room_owner;
-        self.actions
-            .iter()
-            .filter(|a| owner || (deputy && !a.owner_only()))
-            .cloned()
-            .collect()
-    }
-}
+// The plan is shared with riverctl's headless sync job (`freetalk-client`);
+// this module applies it to the app's `RoomData`.
+pub use freetalk_client::reconcile::{plan, Blocked, Plan, SyncAction};
 
 /// The member ids the board room's bans remove (River's enforced bans).
 pub fn board_bans(board: &RoomData) -> BTreeSet<MemberId> {
-    let s = &board.room_state;
-    s.members
-        .banned_member_ids(
-            &s.ban_evidence,
-            &s.bans,
-            &s.member_info,
-            &board.parameters(),
-        )
-        .into_iter()
-        .collect()
-}
-
-/// What `category`'s room (`state`, owned by `room_owner`) must change to
-/// follow `view`. `board_bans`: the ids the board room bans.
-pub fn plan(
-    view: &AuthorityView,
-    category: &MessageId,
-    room_owner: &VerifyingKey,
-    state: &ChatRoomStateV1,
-    board_bans: &BTreeSet<MemberId>,
-) -> Plan {
-    let mut out = Plan::default();
-    let owner_id = MemberId::from(room_owner);
-    let wanted: BTreeSet<Key> = view
-        .category_room_members(category)
-        .into_iter()
-        .filter(|k| !board_bans.contains(&MemberId::from(&k.0)) && k.0 != *room_owner)
-        .collect();
-    let members: BTreeSet<Key> = state
-        .members
-        .members
-        .iter()
-        .map(|m| Key(m.member.member_vk))
-        .filter(|k| k.0 != *room_owner)
-        .collect();
-    let banned_here: BTreeSet<MemberId> = state.bans.0.iter().map(|b| b.ban.banned_user).collect();
-    for k in &wanted {
-        let id = MemberId::from(&k.0);
-        if members.contains(k) {
-            continue;
-        }
-        if banned_here.contains(&id) {
-            out.blocked.push(Blocked {
-                key: *k,
-                why: "banned in the category's room earlier; River has no unban",
-            });
-        } else {
-            out.actions.push(SyncAction::Invite(*k));
-        }
-    }
-    for k in members.difference(&wanted) {
-        let id = MemberId::from(&k.0);
-        if banned_here.contains(&id) {
-            continue; // already banned; River drops them
-        }
-        if board_bans.contains(&id) {
-            out.actions.push(SyncAction::CopyBan(id));
-        } else {
-            out.actions.push(SyncAction::Remove(*k));
-        }
-    }
-    for id in board_bans {
-        let member = members.iter().any(|k| MemberId::from(&k.0) == *id);
-        if !member && !banned_here.contains(id) && *id != owner_id {
-            out.actions.push(SyncAction::CopyBan(*id));
-        }
-    }
-    // Deputies: the wanted ones among the members the room keeps.
-    let staying: BTreeSet<MemberId> = members
-        .intersection(&wanted)
-        .chain(wanted.iter())
-        .map(|k| MemberId::from(&k.0))
-        .collect();
-    let want_deputies: BTreeSet<MemberId> = view
-        .category_room_deputies(category)
-        .iter()
-        .map(|k| MemberId::from(&k.0))
-        .filter(|id| staying.contains(id) && !banned_here.contains(id))
-        .collect();
-    let deputies: BTreeSet<MemberId> = state
-        .member_info
-        .deputies_of(owner_id)
-        .iter()
-        .copied()
-        .collect();
-    for id in want_deputies.difference(&deputies) {
-        out.actions.push(SyncAction::AddDeputy(*id));
-    }
-    for id in deputies.difference(&want_deputies) {
-        out.actions.push(SyncAction::RemoveDeputy(*id));
-    }
-    out.actions.sort();
-    out.actions.dedup();
-    out
+    freetalk_client::reconcile::board_bans(&board.room_state, &board.owner_vk)
 }
 
 /// Applies `actions` to the category room `room` with `sk` (the room
@@ -348,42 +181,11 @@ fn wrapped_secrets(
     sk: &SigningKey,
     invitees: &[VerifyingKey],
 ) -> Option<SecretsDelta> {
-    if !room.is_private() {
-        return None;
-    }
-    let mut blobs = Vec::new();
-    let mut versions: Vec<(&u32, &[u8; 32])> = room.secrets.iter().collect();
-    versions.sort();
-    for vk in invitees {
-        let id = MemberId::from(vk);
-        for (version, secret) in &versions {
-            let held = room
-                .room_state
-                .secrets
-                .encrypted_secrets
-                .iter()
-                .any(|s| s.secret.member_id == id && s.secret.secret_version == **version);
-            if held {
-                continue;
-            }
-            let (ciphertext, nonce, ephemeral) =
-                crate::util::ecies::encrypt_secret_for_member(secret, vk);
-            blobs.push(AuthorizedEncryptedSecretForMember::new(
-                EncryptedSecretForMemberV1 {
-                    member_id: id,
-                    secret_version: **version,
-                    ciphertext,
-                    nonce,
-                    sender_ephemeral_public_key: ephemeral.to_bytes(),
-                    provider: MemberId::from(&room.owner_vk),
-                },
-                sk,
-            ));
-        }
-    }
-    (!blobs.is_empty()).then_some(SecretsDelta {
-        current_version: None,
-        new_versions: Vec::new(),
-        new_encrypted_secrets: blobs,
-    })
+    freetalk_client::reconcile::wrapped_secrets(
+        &room.room_state,
+        &room.owner_vk,
+        &room.secrets,
+        sk,
+        invitees,
+    )
 }
