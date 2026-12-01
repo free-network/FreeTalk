@@ -546,3 +546,60 @@ fn the_leftovers_example_shows_folds_a_capped_key_and_a_paged_close() {
     assert!(r.capped.is_empty());
     assert!(!r.folds.is_empty());
 }
+
+#[test]
+fn a_sealed_notice_and_a_sealed_title_take_effect_with_empty_text() {
+    let (owner, _moderator, mut p) = closer();
+    let mut posts = thread_posts(1);
+    posts.categories.insert(cat(500), None);
+    let room = Sealed::Room {
+        version: 1,
+        sealed: sealed_box(30),
+    };
+    let notice = p.write(
+        &owner,
+        IndexBody::Moderate {
+            action: ModAction::Notice {
+                post: cat(77),
+                category: Some(cat(500)),
+                text: String::new(),
+                sealed_text: Some(room.clone()),
+            },
+            reason: ModReason::default(),
+        },
+    );
+    let retitle = p.write(
+        &owner,
+        IndexBody::Moderate {
+            action: ModAction::Retitle {
+                post: cat(1),
+                title: String::new(),
+                sealed_title: Some(room),
+            },
+            reason: ModReason::sealed(
+                ReasonCode::Abuse,
+                Sealed::Epoch {
+                    epoch: RecordId([3; 32]),
+                    sealed: sealed_box(40),
+                },
+            ),
+        },
+    );
+    let v = p.state.moderate(&p.owner, &posts);
+    assert_eq!(v.notices[&cat(77)].0, notice.id());
+    assert_eq!(v.titles[&cat(1)].0, retitle.id());
+    // A plain notice with neither text withdraws it.
+    p.write(
+        &owner,
+        IndexBody::Moderate {
+            action: ModAction::Notice {
+                post: cat(77),
+                category: Some(cat(500)),
+                text: String::new(),
+                sealed_text: None,
+            },
+            reason: ModReason::default(),
+        },
+    );
+    assert!(!p.state.moderate(&p.owner, &posts).notices.contains_key(&cat(77)));
+}

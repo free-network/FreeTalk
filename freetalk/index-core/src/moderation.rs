@@ -464,7 +464,18 @@ impl<'e, 'a> Moderation<'e, 'a> {
                 | (Subject::Title, ModAction::Split { title, .. }) => {
                     v.titles.insert(post, (id, title.clone()));
                 }
-                (Subject::Notice, ModAction::Notice { category, text, .. }) if !text.is_empty() => {
+                // A sealed notice (private boards) stands with an empty
+                // `text`; the reader opens `sealed_text` with the room's
+                // secret (`notices` carries the record id).
+                (
+                    Subject::Notice,
+                    ModAction::Notice {
+                        category,
+                        text,
+                        sealed_text,
+                        ..
+                    },
+                ) if !text.is_empty() || sealed_text.is_some() => {
                     v.notices.insert(post, (id, category.clone(), text.clone()));
                 }
                 (Subject::Approval, ModAction::Approve { .. }) => {
