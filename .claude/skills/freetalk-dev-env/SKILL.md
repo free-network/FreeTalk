@@ -122,6 +122,11 @@ cd ui/tests && FREETALK_NODE_APP_URL=http://127.0.0.1:7711/v1/contract/web/$(cat
   subscribe (explicit `Subscribe` does). River's rooms use the subscribing GET, so on
   this node a second client gets no live room updates; the board index subscribes
   explicitly.
+- `ui/tests/headless-node.spec.ts` runs `riverctl freetalk sync` against the same node:
+  publish a third origin (`n=3`, `FREETALK_NODE_APP_URL_3`), build riverctl
+  (`cargo build -p riverctl --bin riverctl`) and set `FREETALK_RIVERCTL=target/debug/riverctl`,
+  `FREETALK_RIVERCTL_DIR=$S/riverctl` (a scratch config dir). riverctl warns that it cannot
+  verify its room-contract generation on a scratch node (no pointer record); that is expected.
 - Stop the node afterwards (`kill` its PID) and delete `$S`.
 
 ## Desktop app
