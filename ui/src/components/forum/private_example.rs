@@ -131,6 +131,17 @@ pub fn build(viewer: Viewer) -> (RoomData, IndexState, Keys) {
             ));
     }
 
+    // Max is the owner's River deputy: a FreeTalk admin (the owner's client
+    // mirrors deputies into the index's admins, as below).
+    let deputy = freetalk_client::reconcile::deputies_update(
+        &room.room_state,
+        &k.owner,
+        &[MemberId::from(&k.max.verifying_key())],
+        &[],
+    )
+    .expect("the owner deputizes Max");
+    room.room_state.member_info.member_info.push(deputy);
+
     // The room's posts, sealed.
     let seal = |body: RoomMessageBody| match body {
         RoomMessageBody::Public {
@@ -424,6 +435,7 @@ mod tests {
             .expect("Introductions, its sealed name opened");
         assert!(b.layouts.get(&intros.id).is_some_and(|l| l.moderated));
         assert!(b.queue.is_moderator);
+        assert!(b.is_admin, "Max is the owner's deputy: the layout editor shows");
         assert!(b
             .queue
             .reports
