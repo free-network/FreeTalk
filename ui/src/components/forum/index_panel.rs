@@ -73,6 +73,17 @@ pub struct PanelRows {
 }
 
 pub fn panel_rows(ix: &BoardIndex, names: &HashMap<[u8; 32], String>) -> PanelRows {
+    panel_rows_named(ix, names, &|_| None)
+}
+
+/// [`panel_rows`], naming categories the index holds no record of from the
+/// board (`board_category`: a category's name as the board shows it), so a
+/// restricted category is named even without an index category record.
+pub fn panel_rows_named(
+    ix: &BoardIndex,
+    names: &HashMap<[u8; 32], String>,
+    board_category: &dyn Fn(&MessageId) -> Option<String>,
+) -> PanelRows {
     let view = &ix.view;
     let who = |k: &Key| {
         names
@@ -102,12 +113,17 @@ pub fn panel_rows(ix: &BoardIndex, names: &HashMap<[u8; 32], String>) -> PanelRo
             .get(c)
             .and_then(|v| v.content.as_ref())
             .map(|c| c.name.clone())
+            .or_else(|| board_category(c))
             .unwrap_or_else(|| format!("category {}", crate::components::forum::id_string(c)))
     };
     let describe = |body: &IndexBody| {
-        describe_record(ix, names, body, &|p: &MessageId| {
-            format!("post {}", crate::components::forum::id_string(p))
-        })
+        describe_record_named(
+            ix,
+            names,
+            body,
+            &|p: &MessageId| format!("post {}", crate::components::forum::id_string(p)),
+            board_category,
+        )
     };
     let record = |id: &RecordId| ix.state.records().get(id);
     PanelRows {
@@ -212,6 +228,18 @@ pub fn describe_record(
     body: &IndexBody,
     post: &dyn Fn(&MessageId) -> String,
 ) -> String {
+    describe_record_named(ix, names, body, post, &|_| None)
+}
+
+/// [`describe_record`], naming categories without an index record from the
+/// board (`board_category`).
+pub fn describe_record_named(
+    ix: &BoardIndex,
+    names: &HashMap<[u8; 32], String>,
+    body: &IndexBody,
+    post: &dyn Fn(&MessageId) -> String,
+    board_category: &dyn Fn(&MessageId) -> Option<String>,
+) -> String {
     let view = &ix.view;
     let who = |k: &Key| {
         names
@@ -234,6 +262,8 @@ pub fn describe_record(
             .get(c)
             .and_then(|v| v.content.as_ref())
             .map(|c| c.name.clone())
+            .filter(|n| !n.is_empty())
+            .or_else(|| board_category(c))
             .unwrap_or_else(|| format!("category {}", crate::components::forum::id_string(c)))
     };
     match body {
@@ -369,12 +399,15 @@ pub fn describe_record(
                 .as_ref()
                 .map(|m| format!(", moderators {}", group_name(m)))
                 .unwrap_or_default();
-            // The board's room names a category the index does not.
+            // The board's room names a category the index does not
+            // (leftovers: through `board_category` in the panel too).
             let name = view
                 .categories
                 .get(category)
                 .and_then(|v| v.content.as_ref())
                 .map(|c| c.name.clone())
+                .filter(|n| !n.is_empty())
+                .or_else(|| board_category(category).map(|n| format!("\u{201C}{n}\u{201D}")))
                 .unwrap_or_else(|| post(category));
             format!(
                 "Restrict {name} to {}{mods} (its own room)",
@@ -438,7 +471,18 @@ pub fn IndexPanel() -> Element {
             }
         };
     };
-    let rows = panel_rows(&ix, &names);
+    // Leftovers: a restricted category the index holds no category record
+    // of (or a private board's, whose name is sealed) is named as the board
+    // shows it.
+    let board = super::current_board();
+    let board_category = |c: &MessageId| {
+        board.as_ref().and_then(|b| {
+            b.find(c)
+                .filter(|m| m.is_category())
+                .map(|m| m.title.clone())
+        })
+    };
+    let rows = panel_rows_named(&ix, &names, &board_category);
     let row = "bg-surface rounded-lg p-3 mb-2";
     rsx! {
         section { "data-testid": "index-panel", class: "space-y-4",
@@ -500,6 +544,37 @@ pub fn IndexPanel() -> Element {
 mod tests {
     use super::*;
     use freetalk_index_core::fixtures::example_index;
+
+    /// Leftovers: the sample board's restricted categories have no index
+    /// category record; the panel names them as the board shows them.
+    #[test]
+    fn restricted_categories_are_named_from_the_board() {
+        let (room, ex, _) = crate::sample_board::build_sample_board_full();
+        let ix = BoardIndex::new(room.owner_vk, ex.state.clone(), Source::Local);
+        let dom = dioxus::prelude::VirtualDom::new(|| dioxus::prelude::rsx! {});
+        let b = dom.in_scope(dioxus::prelude::ScopeId::ROOT, || {
+            crate::components::forum::board_view(&room, Some(&ix))
+        });
+        let named = |c: &MessageId| {
+            b.find(c)
+                .filter(|m| m.is_category())
+                .map(|m| m.title.clone())
+        };
+        let restricted = |rows: &PanelRows| {
+            rows.ignored
+                .iter()
+                .map(|(_, what, _)| what.clone())
+                .chain(rows.categories.iter().map(|(_, t)| t.clone()))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let without = panel_rows(&ix, &HashMap::new());
+        let with = panel_rows_named(&ix, &HashMap::new(), &named);
+        let staff = crate::category_rooms::example::STAFF_ROOM;
+        assert!(restricted(&without).contains("Restrict post "));
+        let want = format!("Restrict \u{201C}{staff}\u{201D} to");
+        assert!(restricted(&with).contains(&want), "{}", restricted(&with));
+    }
 
     #[test]
     fn the_example_index_lists_every_state_with_reasons() {

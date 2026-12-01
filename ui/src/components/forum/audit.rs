@@ -13,7 +13,7 @@ use freetalk_index_core::{IndexBody, Key, ModAction, ReasonCode};
 use river_core::room_state::member::MemberId;
 use river_core::room_state::message::MessageId;
 
-use super::index_panel::{describe_record, key_short, reason_text, short};
+use super::index_panel::{describe_record_named, key_short, reason_text, short};
 use super::BoardView;
 
 pub fn reason_code_text(c: &ReasonCode) -> &'static str {
@@ -41,9 +41,7 @@ pub fn action_text(
         ModAction::Unpin { post: p } => format!("Unpin {}", post(p)),
         ModAction::Announce { post: p } => format!("Announce {}", post(p)),
         ModAction::Unannounce { post: p } => format!("End the announcement of {}", post(p)),
-        ModAction::Close {
-            post: p, pages, ..
-        } if !pages.is_empty() => format!(
+        ModAction::Close { post: p, pages, .. } if !pages.is_empty() => format!(
             "Close {} (its frontier on {} records)",
             post(p),
             pages.len() + 1
@@ -264,7 +262,12 @@ pub fn log_rows(
             Some(LogRow {
                 id: short(id),
                 who: who(&r.signer),
-                what: describe_record(ix, names, &r.body, &post),
+                what: describe_record_named(ix, names, &r.body, &post, &|c: &MessageId| {
+                    board
+                        .find(c)
+                        .filter(|m| m.is_category())
+                        .map(|m| m.title.clone())
+                }),
                 reason,
                 frontier,
                 ignored,
@@ -299,9 +302,9 @@ pub fn collapse_runs(rows: Vec<LogRow>) -> Vec<LogRow> {
             let mut row = run[0].clone();
             row.count = run.len();
             let ignored: Vec<&String> = run.iter().filter_map(|r| r.ignored.as_ref()).collect();
-            row.ignored = ignored.first().map(|why| {
-                format!("{} of these {}: {why}", ignored.len(), run.len())
-            });
+            row.ignored = ignored
+                .first()
+                .map(|why| format!("{} of these {}: {why}", ignored.len(), run.len()));
             row.reason = None;
             row.pending = run.iter().any(|r| r.pending);
             out.push(row);
@@ -572,9 +575,7 @@ mod tests {
         // Leftovers: runs collapse, but every record is counted.
         assert_eq!(rows.iter().map(|r| r.count).sum::<usize>(), ex.state.len());
         let moderation: Vec<&LogRow> = rows.iter().filter(|r| r.moderation).collect();
-        assert!(moderation
-            .iter()
-            .all(|r| r.reason.is_some() || r.count > 1));
+        assert!(moderation.iter().all(|r| r.reason.is_some() || r.count > 1));
         let close = moderation
             .iter()
             .find(|r| r.what.starts_with("Close \u{201C}Release schedule"))
