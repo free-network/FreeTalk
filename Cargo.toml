@@ -11,6 +11,7 @@ members = [
     "freetalk/index-contract",
     "freetalk/archive-core",
     "freetalk/archive-contract",
+    "freetalk/file-core",
     "freetalk/client",
 ]
 resolver = "2"

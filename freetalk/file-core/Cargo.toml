@@ -1,0 +1,30 @@
+[package]
+name = "freetalk-file-core"
+version = "0.1.0"
+edition.workspace = true
+description = "FreeTalk file contracts (phase 7 images): a content-addressed genesis plus leaf chunks, merge and verification"
+license = "LGPL-3.0-only"
+publish = false
+
+# Shared by the file contract (freetalk/file-contract), the client crate, the
+# UI and the tests. It depends on nothing of River's or the board index's:
+# a file authorizes itself by its hash, so the contract needs no keys.
+[dependencies]
+ciborium.workspace = true
+serde.workspace = true
+blake3.workspace = true
+# Client side only (the `client` feature): sealing a private board's chunks.
+# The contract never enables it, so its WASM does not carry AES.
+aes-gcm = { workspace = true, optional = true }
+
+[features]
+default = []
+# Building a file from bytes (public or sealed to a room secret), opening and
+# assembling it, format sniffing and GIF metadata stripping, the example
+# files. Used by the UI, riverctl and the tests; never by the contract.
+client = ["dep:aes-gcm"]
+
+[dev-dependencies]
+# The versions and features common/ already uses, so Cargo.lock gains no package.
+proptest = { version = "1.11", default-features = false, features = ["std", "bit-set"] }
+freetalk-file-core = { path = ".", features = ["client"] }

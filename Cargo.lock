@@ -2597,6 +2597,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "freetalk-file-core"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "blake3",
+ "ciborium",
+ "freetalk-file-core",
+ "proptest",
+ "serde",
+]
+
+[[package]]
 name = "freetalk-index-contract"
 version = "0.1.0"
 dependencies = [
