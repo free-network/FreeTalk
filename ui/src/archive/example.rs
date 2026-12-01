@@ -369,3 +369,14 @@ pub fn title_of(m: &AuthorizedMessageV1, room: &RoomData) -> String {
         s => crate::util::ecies::unseal_text_or_placeholder(&s, &room.secrets),
     }
 }
+
+/// The example data's forum board: the same archives in its Off-topic
+/// (archived threads over sealed segments, a purged thread, Rita's counted
+/// and ignored batches), without restricted categories; the index gains
+/// Rita's grant and its revocation.
+#[cfg(feature = "example-data")]
+pub fn register_example_board(room: &RoomData, ex: &mut ExampleIndex) {
+    let slots = sample_archives(room, ex, None, None);
+    super::set_local(room.owner_vk, slots);
+    crate::board_index::set_local(room.owner_vk, ex.state.clone());
+}

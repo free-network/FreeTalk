@@ -1330,12 +1330,14 @@ fn add_forum_content(room: &mut CreatedRoom) {
     // deputy. Its categories are all index-only here, so the room's own
     // (Announcements, Development) keep their names; the sample board shows
     // index records overriding room categories.
-    crate::board_index::example::register_example_board(
+    let mut ex = crate::board_index::example::register_example_board(
         &owner_sk,
         &deputy_sk,
         freetalk_index_core::Key(self_sk.verifying_key()),
         &moderated,
     );
+    // Phase 6: Off-topic's archived history (crate::archive::example).
+    crate::archive::example::register_example_board(&room.room_data, &mut ex);
 
     // FreeTalk's browser-local records for this board: drafts, read marks,
     // a followed category and an action in each feedback state.
