@@ -29,9 +29,7 @@
 use std::collections::BTreeSet;
 
 use ed25519_dalek::{SigningKey, VerifyingKey};
-use freetalk_index_core::{
-    AuthorityView, IndexBody, IndexDelta, IndexRecord, IndexState, Key, Power,
-};
+use freetalk_index_core::{AuthorityView, IndexBody, IndexRecord, IndexState, Key, Power};
 use river_core::room_state::content::CategoryContentV1;
 use river_core::room_state::message::MessageId;
 
@@ -120,6 +118,7 @@ pub fn plan(
                 category: c.id.clone(),
                 content,
                 layout,
+                sealed: None,
             });
         }
     }
@@ -186,23 +185,16 @@ pub fn write_all(
         else {
             return (written, None);
         };
-        let record = match IndexRecord::sign(&owner, state.heads(), body, sk) {
-            Ok(r) => r,
+        // Folds first when the index holds more heads than one record
+        // lists (leftovers: folds).
+        match state.write(&owner, body, sk) {
+            Ok((records, true)) => written.extend(records),
+            Ok((records, false)) => {
+                written.extend(records);
+                return (written, Some(WriteStop::NotKept));
+            }
             Err(e) => return (written, Some(WriteStop::Sign(e.to_string()))),
-        };
-        let id = record.id();
-        if let Err(e) = state.apply_delta(
-            &owner,
-            &IndexDelta {
-                records: vec![record.clone()],
-            },
-        ) {
-            return (written, Some(WriteStop::Sign(e.to_string())));
         }
-        if !state.records().contains_key(&id) {
-            return (written, Some(WriteStop::NotKept));
-        }
-        written.push(record);
     }
     (written, None)
 }
@@ -277,6 +269,7 @@ mod tests {
     use super::*;
     use freenet_scaffold::util::FastHash;
     use freetalk_index_core::fixtures::example_category;
+    use freetalk_index_core::IndexDelta;
 
     fn sk(b: u8) -> SigningKey {
         SigningKey::from_bytes(&[b; 32])
@@ -397,6 +390,7 @@ mod tests {
                 category: c.id.clone(),
                 content: Some(example_category("Chat", None)),
                 layout: None,
+                sealed: None,
             },
             &owner,
         )
@@ -477,5 +471,41 @@ mod tests {
         assert!(hers.get(&e0).is_some() && hers.get(&e1).is_none());
         let owners = Keyring::open(&state, &view, &owner);
         assert!(owners.get(&e0).is_some() && owners.get(&e1).is_some());
+    }
+
+    #[test]
+    fn the_writer_folds_an_index_wider_than_one_records_parents() {
+        // 100 concurrent records by an admin, then the owner's mirror rule
+        // writes a category: it folds first and the index has one head.
+        let (owner, alice) = (sk(1), sk(2));
+        let mut state = IndexState::default();
+        write_all(&facts(&owner, &[&alice], vec![]), &owner, &mut state);
+        let base = state.heads();
+        let wide: Vec<IndexRecord> = (0..100)
+            .map(|i| {
+                IndexRecord::sign(
+                    &owner.verifying_key(),
+                    base.clone(),
+                    IndexBody::category(
+                        MessageId(FastHash(1000 + i)),
+                        Some(example_category("w", None)),
+                    ),
+                    &alice,
+                )
+                .unwrap()
+            })
+            .collect();
+        state
+            .apply_delta(&owner.verifying_key(), &IndexDelta { records: wide })
+            .unwrap();
+        assert_eq!(state.heads().len(), 100);
+        let (written, stop) = write_all(
+            &facts(&owner, &[&alice], vec![cat(10, "General")]),
+            &owner,
+            &mut state,
+        );
+        assert_eq!(stop, None);
+        assert!(written.iter().any(|r| matches!(r.body, IndexBody::Fold)));
+        assert_eq!(state.heads().len(), 1);
     }
 }

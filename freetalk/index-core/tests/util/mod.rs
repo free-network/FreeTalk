@@ -52,10 +52,11 @@ impl Peer {
     }
 
     /// Writes `body` on this peer's heads and applies it.
+    /// Folds first when the heads outnumber one record's parents.
     pub fn write(&mut self, signer: &SigningKey, body: IndexBody) -> IndexRecord {
-        let r = self.sign_on(signer, self.state.heads(), body);
-        self.apply(std::slice::from_ref(&r));
-        r
+        let rs = self.state.sign_next(&self.owner, body, signer).unwrap();
+        self.apply(&rs);
+        rs.last().unwrap().clone()
     }
 
     pub fn apply(&mut self, records: &[IndexRecord]) {

@@ -130,6 +130,7 @@ fn history(ops: &[(u8, u8, u8, u8)]) -> (SigningKey, Vec<IndexRecord>) {
                 category: cat((b % 3) as i64),
                 content: (!b.is_multiple_of(7)).then(|| content(&format!("c{b}"))),
                 layout: None,
+                sealed: None,
             },
         };
         let heads = if a % 11 == 10 {
@@ -141,13 +142,18 @@ fn history(ops: &[(u8, u8, u8, u8)]) -> (SigningKey, Vec<IndexRecord>) {
         } else {
             p.state.heads()
         };
-        if heads.len() > 64 {
-            continue;
-        }
-        let rec = p.sign_on(&signer(a), heads, body);
-        peers[r].apply(std::slice::from_ref(&rec));
-        if peers[r].holds(&rec) && !all.contains(&rec) {
-            all.push(rec);
+        // Leftovers: a writer holding more heads than one record lists
+        // folds them first.
+        let recs = if heads.len() > 64 {
+            p.state.sign_next(&p.owner, body, &signer(a)).unwrap()
+        } else {
+            vec![p.sign_on(&signer(a), heads, body)]
+        };
+        peers[r].apply(&recs);
+        for rec in recs {
+            if peers[r].holds(&rec) && !all.contains(&rec) {
+                all.push(rec);
+            }
         }
     }
     (owner, all)
@@ -284,6 +290,7 @@ fn a_delta_never_exceeds_the_work_bound_and_sync_completes() {
                 category: cat(i),
                 content: Some(content("x")),
                 layout: None,
+                sealed: None,
             },
         );
     }

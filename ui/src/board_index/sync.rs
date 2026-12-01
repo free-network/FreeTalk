@@ -365,6 +365,7 @@ impl Tracked {
                 category,
                 content: Some(_),
                 layout: layout @ None,
+                ..
             } = &mut body
             {
                 *layout = view.categories.get(category).and_then(|v| v.layout.clone());
@@ -381,7 +382,7 @@ impl Tracked {
                 }
                 body => may_queue(&view, &me, body),
             };
-            let effect_present = matches!(&body, IndexBody::Category { category, content, layout }
+            let effect_present = matches!(&body, IndexBody::Category { category, content, layout, .. }
                 if view.categories.get(category).map(|v| (&v.content, &v.layout)) == Some((content, layout)));
             if !allowed {
                 self.refused += 1;
@@ -390,14 +391,9 @@ impl Tracked {
             if effect_present {
                 continue;
             }
-            match IndexRecord::sign(&self.owner, self.state.heads(), body, sk) {
-                Ok(r) => {
-                    let id = r.id();
-                    let _ = self
-                        .state
-                        .apply_delta(&self.owner, &IndexDelta { records: vec![r] });
-                    changed |= self.state.records().contains_key(&id);
-                }
+            // Folds first past 64 heads, pages for a large close.
+            match self.state.write(&self.owner, body, sk) {
+                Ok((_, kept)) => changed |= kept,
                 Err(e) => warn!("board index: edit not signed: {e}"),
             }
         }
@@ -649,18 +645,19 @@ pub fn write_now(
         if me.0 != *owner && !may_queue(&view, &me, &body) {
             return Err("You may not write this to the board index.".into());
         }
-        let record =
-            IndexRecord::sign(owner, t.state.heads(), body, sk).map_err(|e| e.to_string())?;
-        let id = record.id();
-        t.state
-            .apply_delta(
-                owner,
-                &IndexDelta {
-                    records: vec![record],
-                },
-            )
+        let records = t
+            .state
+            .sign_next(owner, body, sk)
             .map_err(|e| e.to_string())?;
-        if !t.state.records().contains_key(&id) {
+        let id = records
+            .last()
+            .map(IndexRecord::id)
+            .ok_or("nothing signed")?;
+        if !t
+            .state
+            .apply_written(owner, &records)
+            .map_err(|e| e.to_string())?
+        {
             return Err("The board index did not keep the record.".into());
         }
         publish(t);
@@ -1103,6 +1100,7 @@ mod tests {
             category: category.clone(),
             content: Some(example_category("Renamed", None)),
             layout: None,
+            sealed: None,
         };
         let mut t = Tracked::new(owner.verifying_key());
         let mut net = FakeNet::default();
@@ -1135,6 +1133,7 @@ mod tests {
             category: category.clone(),
             content: Some(example_category("Renamed", None)),
             layout: Some(layout.clone()),
+            sealed: None,
         });
         t.queue(IndexBody::category(
             category.clone(),
@@ -1152,6 +1151,7 @@ mod tests {
             category: category.clone(),
             content: Some(example_category("Renamed again", None)),
             layout: Some(Default::default()),
+            sealed: None,
         });
         t.step(4.0, Some((1, &facts_fn, &owner)), &mut net);
         let view = t.state.materialize(&owner.verifying_key());

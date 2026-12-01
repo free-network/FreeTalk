@@ -21,6 +21,7 @@ fn category(n: i64, name: &str) -> IndexBody {
         category: cat(n),
         content: Some(content(name)),
         layout: None,
+        sealed: None,
     }
 }
 
@@ -406,6 +407,7 @@ fn concurrent_category_edits_resolve_by_highest_id_and_later_supersedes() {
             category: cat(1),
             content: None,
             layout: None,
+            sealed: None,
         },
     );
     assert_eq!(p.view().categories[&cat(1)].content, None);

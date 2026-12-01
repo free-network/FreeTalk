@@ -87,6 +87,7 @@ fn golden_category(layout: Option<freetalk_index_core::CategoryLayout>) -> Index
             category: cat(9),
             content: Some(c),
             layout,
+            sealed: None,
         },
         &owner,
     )
@@ -153,6 +154,7 @@ fn golden_moderation() -> IndexRecord {
             action: ModAction::Close {
                 post: cat(9),
                 frontier: [cat(10), cat(11)].into(),
+                pages: Default::default(),
             },
             reason: ModReason::new(ReasonCode::Resolved, ""),
         },

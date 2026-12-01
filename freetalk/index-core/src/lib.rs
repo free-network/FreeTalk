@@ -32,7 +32,7 @@ pub use moderation::{BoardPosts, ModerationView, Place};
 pub use record::{
     ArchiveHead, Bytes, CategoryLayout, EpochScope, Frontier, GroupRole, IndexBody, IndexRecord,
     Key, Kind, MemberAction, ModAction, ModReason, Power, Principal, ReasonCode, RecordId,
-    ReportAction, SealedBox, Subject, WrappedKey,
+    ReportAction, Sealed, SealedBox, Subject, WrappedKey,
 };
 pub use state::{IndexDelta, IndexState, IndexSummary, MAX_DELTA_RECORDS, MAX_RECORDS};
 

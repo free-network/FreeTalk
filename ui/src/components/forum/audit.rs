@@ -41,7 +41,9 @@ pub fn action_text(
         ModAction::Unpin { post: p } => format!("Unpin {}", post(p)),
         ModAction::Announce { post: p } => format!("Announce {}", post(p)),
         ModAction::Unannounce { post: p } => format!("End the announcement of {}", post(p)),
-        ModAction::Close { post: p, frontier } => format!(
+        ModAction::Close {
+            post: p, frontier, ..
+        } => format!(
             "Close {} ({} {} counted)",
             post(p),
             frontier.len(),
@@ -54,7 +56,9 @@ pub fn action_text(
         ModAction::Reopen { post: p } => format!("Reopen {}", post(p)),
         ModAction::Move { post: p, to } => format!("Move {} to {}", post(p), category(to)),
         ModAction::Merge { post: p, into } => format!("Merge {} into {}", post(p), post(into)),
-        ModAction::Split { post: p, to, title } => format!(
+        ModAction::Split {
+            post: p, to, title, ..
+        } => format!(
             "Split {} off as \u{201C}{title}\u{201D} in {}",
             post(p),
             category(to)
@@ -62,7 +66,7 @@ pub fn action_text(
         ModAction::Hide { post: p } => format!("Hide {}", post(p)),
         ModAction::Trash { post: p } => format!("Trash {}", post(p)),
         ModAction::Restore { post: p } => format!("Restore {}", post(p)),
-        ModAction::Retitle { post: p, title } => {
+        ModAction::Retitle { post: p, title, .. } => {
             format!("Retitle {} as \u{201C}{title}\u{201D}", post(p))
         }
         ModAction::Notice { post: p, text, .. } if text.is_empty() => {

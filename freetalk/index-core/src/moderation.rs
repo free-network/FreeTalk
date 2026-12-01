@@ -29,6 +29,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ed25519_dalek::VerifyingKey;
 use river_core::room_state::message::MessageId;
 
+use crate::record::{IndexRecord, MAX_FRONTIER_ENTRIES, MAX_FRONTIER_PAGES};
+
 use crate::materialize::{AuthorityView, Ctx, Eval, Reason};
 use crate::record::{IndexBody, Key, ModAction, Power, RecordId, Subject};
 use crate::state::IndexState;
@@ -91,6 +93,75 @@ impl IndexState {
     /// [`Self::materialize_board`]'s moderation half.
     pub fn moderate(&self, board_owner: &VerifyingKey, posts: &BoardPosts) -> ModerationView {
         self.materialize_board(board_owner, posts).1
+    }
+
+    /// Signs a close of thread `post` counting `replies` (leftovers: paged
+    /// close frontiers): the first [`MAX_FRONTIER_ENTRIES`] inline, the rest
+    /// on [`IndexBody::ReplyPage`] records written side by side on the
+    /// (folded) heads, which the close then lists as its only parents. At
+    /// most [`MAX_FRONTIER_PAGES`] pages. Folds, pages and the close, in
+    /// order; nothing is applied.
+    pub fn sign_close(
+        &self,
+        board_owner: &VerifyingKey,
+        post: MessageId,
+        replies: BTreeSet<MessageId>,
+        reason: crate::ModReason,
+        key: &ed25519_dalek::SigningKey,
+    ) -> Result<Vec<IndexRecord>, crate::IndexError> {
+        let mut rest: Vec<MessageId> = replies.into_iter().collect();
+        let inline: BTreeSet<MessageId> =
+            rest.drain(..rest.len().min(MAX_FRONTIER_ENTRIES)).collect();
+        if rest.is_empty() {
+            return self.sign_next(
+                board_owner,
+                IndexBody::Moderate {
+                    action: ModAction::Close {
+                        post,
+                        frontier: inline,
+                        pages: BTreeSet::new(),
+                    },
+                    reason,
+                },
+                key,
+            );
+        }
+        let chunks: Vec<BTreeSet<MessageId>> = rest
+            .chunks(MAX_FRONTIER_ENTRIES)
+            .map(|c| c.iter().cloned().collect())
+            .collect();
+        if chunks.len() > MAX_FRONTIER_PAGES {
+            return Err(crate::IndexError::Malformed(format!(
+                "a close counts at most {} replies",
+                MAX_FRONTIER_ENTRIES * (MAX_FRONTIER_PAGES + 1)
+            )));
+        }
+        let (mut out, heads) = self.folded_heads(board_owner, key)?;
+        let mut pages = BTreeSet::new();
+        for entries in chunks {
+            let page = IndexRecord::sign(
+                board_owner,
+                heads.clone(),
+                IndexBody::ReplyPage { entries },
+                key,
+            )?;
+            pages.insert(page.id());
+            out.push(page);
+        }
+        out.push(IndexRecord::sign(
+            board_owner,
+            pages.clone(),
+            IndexBody::Moderate {
+                action: ModAction::Close {
+                    post,
+                    frontier: inline,
+                    pages,
+                },
+                reason,
+            },
+            key,
+        )?);
+        Ok(out)
     }
 
     /// Every held record, ancestors first (the audit log's order): by depth,
@@ -303,6 +374,14 @@ impl<'e, 'a> Moderation<'e, 'a> {
         if !self.ev.dag.complete[i] {
             return Err(Reason::NotAuthorized);
         }
+        if self.ev.over_signer_cap.get(i) {
+            return Err(Reason::SignerCap);
+        }
+        if let Some(ModAction::Close { pages, .. }) = self.actions.get(&i) {
+            if self.close_pages(i, pages).is_none() {
+                return Err(Reason::BadFrontier);
+            }
+        }
         let k = &self.ev.dag.recs[i].signer;
         for (power, category) in self.needs(i)? {
             let chain = self.chain(&category);
@@ -316,6 +395,28 @@ impl<'e, 'a> Moderation<'e, 'a> {
             }
         }
         Ok(())
+    }
+
+    /// The reply ids on a close's pages (leftovers: paged close
+    /// frontiers): each page must be a parent of the close and a
+    /// [`IndexBody::ReplyPage`] by the close's signer, else `None`.
+    fn close_pages(&self, i: usize, pages: &BTreeSet<RecordId>) -> Option<BTreeSet<MessageId>> {
+        let dag = &self.ev.dag;
+        let r = dag.recs[i];
+        let mut out = BTreeSet::new();
+        for p in pages {
+            if !r.parents.contains(p) {
+                return None;
+            }
+            let page = dag.recs[*dag.index.get(p)?];
+            match &page.body {
+                IndexBody::ReplyPage { entries } if page.signer == r.signer => {
+                    out.extend(entries.iter().cloned());
+                }
+                _ => return None,
+            }
+        }
+        Some(out)
     }
 
     fn view(&self) -> ModerationView {
@@ -340,8 +441,15 @@ impl<'e, 'a> Moderation<'e, 'a> {
                 (Subject::Announce, ModAction::Announce { .. }) => {
                     v.announced.insert(post, id);
                 }
-                (Subject::Close, ModAction::Close { frontier, .. }) => {
-                    v.closed.insert(post, (id, frontier.clone()));
+                (
+                    Subject::Close,
+                    ModAction::Close {
+                        frontier, pages, ..
+                    },
+                ) => {
+                    let mut all = frontier.clone();
+                    all.extend(self.close_pages(w, pages).unwrap_or_default());
+                    v.closed.insert(post, (id, all));
                 }
                 (Subject::Visibility, ModAction::Hide { .. }) => {
                     v.hidden.insert(post, id);

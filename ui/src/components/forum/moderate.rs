@@ -302,6 +302,7 @@ pub fn body_for(board: &BoardView, p: &Pending, f: &Form) -> Result<IndexBody, S
         Act::Close => ModAction::Close {
             frontier: thread_replies(board, &post),
             post,
+            pages: Default::default(),
         },
         Act::Reopen => ModAction::Reopen { post },
         Act::Move => ModAction::Move {
@@ -319,6 +320,7 @@ pub fn body_for(board: &BoardView, p: &Pending, f: &Form) -> Result<IndexBody, S
             post,
             to: f.category.clone(),
             title: title()?,
+            sealed_title: None,
         },
         Act::Hide => ModAction::Hide { post },
         Act::Trash => ModAction::Trash { post },
@@ -326,6 +328,7 @@ pub fn body_for(board: &BoardView, p: &Pending, f: &Form) -> Result<IndexBody, S
         Act::Retitle => ModAction::Retitle {
             post,
             title: title()?,
+            sealed_title: None,
         },
         Act::Purge => {
             let text = f.notice.trim().to_string();
@@ -336,6 +339,7 @@ pub fn body_for(board: &BoardView, p: &Pending, f: &Form) -> Result<IndexBody, S
                 category: category_of(board, &post),
                 post,
                 text,
+                sealed_text: None,
             }
         }
     };

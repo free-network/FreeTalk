@@ -43,6 +43,8 @@ pub const MAX_RESOLUTION_LINKS: usize = 16;
 /// Bytes of an epoch key wrapped to one member: the 32-byte key and the
 /// AES-GCM tag (`river_core::ecies::encrypt_secret_for_member`).
 pub const WRAPPED_KEY_BYTES: usize = 48;
+/// AES-GCM's tag: a [`Sealed`] text's ciphertext is its plaintext plus this.
+pub const SEAL_TAG_BYTES: usize = 16;
 
 /// `blake3` of a record's canonical CBOR encoding (signature included).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -229,6 +231,45 @@ pub struct SealedBox {
     pub ciphertext: Bytes,
 }
 
+/// Text sealed on a private board (leftovers: moderation on private
+/// boards), so the public index carries no readable words. Variant names
+/// are wire format.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Sealed {
+    /// Under the key of a key epoch (`epoch`: its record id), so only the
+    /// epoch's holders open it: a moderation reason, readable by the
+    /// board's moderators.
+    Epoch { epoch: RecordId, sealed: SealedBox },
+    /// Under the board room's River secret of `version`, so every member
+    /// of the board opens it and nobody else: a title, a notice, a
+    /// category's content, a warning.
+    Room { version: u32, sealed: SealedBox },
+}
+
+impl Sealed {
+    pub fn sealed_box(&self) -> &SealedBox {
+        match self {
+            Sealed::Epoch { sealed, .. } | Sealed::Room { sealed, .. } => sealed,
+        }
+    }
+
+    /// The text's plaintext length is at most `max` bytes and the box is
+    /// well formed.
+    fn check(&self, max: usize, what: &str) -> Result<(), String> {
+        let b = self.sealed_box();
+        if b.nonce.0.len() != 12 || b.ciphertext.0.len() > max + SEAL_TAG_BYTES {
+            return Err(format!(
+                "sealed {what} malformed or longer than {max} bytes"
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn check_sealed(s: &Option<Sealed>, max: usize, what: &str) -> Result<(), String> {
+    s.as_ref().map_or(Ok(()), |s| s.check(max, what))
+}
+
 /// Who a key epoch is for. Variant names are wire format.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 pub enum EpochScope {
@@ -336,6 +377,12 @@ pub enum IndexBody {
         /// byte-identically to a phase 0 record (and keeps its id).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         layout: Option<CategoryLayout>,
+        /// Leftovers: on a private board the category's real content (its
+        /// CBOR `CategoryContentV1`) sealed to the board room's secret;
+        /// `content` then carries only the parent (authority reads it) and
+        /// empty strings. Appended last and left out when `None`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sealed: Option<Sealed>,
     },
     /// One page of a large frontier; carries no authority of its own.
     FrontierPage { entries: BTreeSet<RecordId> },
@@ -412,6 +459,19 @@ pub enum IndexBody {
         grant: RecordId,
         frontier: BTreeSet<ArchiveHead>,
     },
+    /// Leftovers: a fold. Carries nothing but its parents (2 to
+    /// [`MAX_PARENTS`] heads), so an index whose heads outgrow one record's
+    /// parents converges again: a writer that holds more than
+    /// [`MAX_PARENTS`] heads folds them first ([`IndexState::sign_next`]).
+    /// Any key with standing may write one. Appended last.
+    ///
+    /// [`IndexState::sign_next`]: crate::state::IndexState::sign_next
+    Fold,
+    /// Leftovers: one page of a large close frontier (reply ids), named by
+    /// a `ModAction::Close`'s `pages`, which must list it as a parent and be
+    /// signed by the same key. Carries no authority of its own. Appended
+    /// last.
+    ReplyPage { entries: BTreeSet<MessageId> },
 }
 
 /// Phase 6: the head of an archivist's batch chain in one archive segment
@@ -460,6 +520,12 @@ pub struct ModReason {
     pub code: ReasonCode,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// Leftovers: on a private board `text` is empty and this holds it,
+    /// sealed to the moderators' key epoch ([`Sealed::Epoch`]; a warning's
+    /// to the board room, so the warned member reads it). The code stays
+    /// readable. Appended last and left out when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sealed: Option<Sealed>,
 }
 
 impl ModReason {
@@ -467,7 +533,24 @@ impl ModReason {
         ModReason {
             code,
             text: text.into(),
+            sealed: None,
         }
+    }
+
+    /// A reason whose text is sealed (private boards).
+    pub fn sealed(code: ReasonCode, sealed: Sealed) -> Self {
+        ModReason {
+            code,
+            text: String::new(),
+            sealed: Some(sealed),
+        }
+    }
+
+    fn check(&self, max: usize) -> Result<(), String> {
+        if self.text.len() > max {
+            return Err(format!("reason longer than {max} bytes"));
+        }
+        check_sealed(&self.sealed, max, "reason")
     }
 }
 
@@ -498,6 +581,12 @@ pub enum ModAction {
     Close {
         post: MessageId,
         frontier: BTreeSet<MessageId>,
+        /// Leftovers: more of the frontier, on [`IndexBody::ReplyPage`]
+        /// records that are parents of this one by the same signer, so a
+        /// thread with more than [`MAX_FRONTIER_ENTRIES`] replies can be
+        /// closed. Left out when empty.
+        #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+        pages: BTreeSet<RecordId>,
     },
     /// Supersedes a close. `ClosePosts`.
     Reopen {
@@ -521,6 +610,10 @@ pub enum ModAction {
         post: MessageId,
         to: Option<MessageId>,
         title: String,
+        /// Leftovers: on a private board `title` is empty and this holds
+        /// it, sealed to the board room ([`Sealed::Room`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sealed_title: Option<Sealed>,
     },
     /// Hide a post from readers; it stays in the room. `HidePosts`.
     Hide {
@@ -539,6 +632,9 @@ pub enum ModAction {
     Retitle {
         post: MessageId,
         title: String,
+        /// As `Split`'s.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sealed_title: Option<Sealed>,
     },
     /// A replacement notice for a purged post (its author banned through
     /// River, so the room no longer holds it), shown under `category`.
@@ -547,6 +643,11 @@ pub enum ModAction {
         post: MessageId,
         category: Option<MessageId>,
         text: String,
+        /// Leftovers: on a private board `text` is empty and this holds
+        /// it, sealed to the board room. A notice is withdrawn when both
+        /// are empty.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sealed_text: Option<Sealed>,
     },
     /// Phase 3: let a thread in a moderated category show. `ManageTrash`.
     Approve {
@@ -619,18 +720,35 @@ impl ModAction {
 
     fn check_limits(&self) -> Result<(), String> {
         match self {
-            ModAction::Close { frontier, .. } if frontier.len() > MAX_FRONTIER_ENTRIES => {
+            ModAction::Close {
+                frontier, pages, ..
+            } if frontier.len() > MAX_FRONTIER_ENTRIES || pages.len() > MAX_FRONTIER_PAGES => {
                 Err("close frontier too large".into())
             }
-            ModAction::Split { title, .. } | ModAction::Retitle { title, .. }
-                if title.len() > MAX_TITLE_BYTES || title.contains(['\n', '\r']) =>
-            {
-                Err(format!(
-                    "title longer than {MAX_TITLE_BYTES} bytes or on several lines"
-                ))
+            ModAction::Split {
+                title,
+                sealed_title,
+                ..
             }
-            ModAction::Notice { text, .. } if text.len() > MAX_DESCRIPTION_BYTES => {
-                Err(format!("notice longer than {MAX_DESCRIPTION_BYTES} bytes"))
+            | ModAction::Retitle {
+                title,
+                sealed_title,
+                ..
+            } => {
+                if title.len() > MAX_TITLE_BYTES || title.contains(['\n', '\r']) {
+                    return Err(format!(
+                        "title longer than {MAX_TITLE_BYTES} bytes or on several lines"
+                    ));
+                }
+                check_sealed(sealed_title, MAX_TITLE_BYTES, "title")
+            }
+            ModAction::Notice {
+                text, sealed_text, ..
+            } => {
+                if text.len() > MAX_DESCRIPTION_BYTES {
+                    return Err(format!("notice longer than {MAX_DESCRIPTION_BYTES} bytes"));
+                }
+                check_sealed(sealed_text, MAX_DESCRIPTION_BYTES, "notice")
             }
             _ => Ok(()),
         }
@@ -644,6 +762,21 @@ impl IndexBody {
             category,
             content,
             layout: None,
+            sealed: None,
+        }
+    }
+
+    /// A category record with a layout (phase 1c's shape).
+    pub fn category_with_layout(
+        category: MessageId,
+        content: Option<CategoryContentV1>,
+        layout: Option<CategoryLayout>,
+    ) -> Self {
+        IndexBody::Category {
+            category,
+            content,
+            layout,
+            sealed: None,
         }
     }
 
@@ -661,6 +794,9 @@ impl IndexBody {
             IndexBody::KeyEpoch { .. } => Kind::KeyEpoch,
             IndexBody::CategoryRoom { .. } => Kind::CategoryRoom,
             IndexBody::ArchivistGrant { .. } | IndexBody::ArchivistRevoke { .. } => Kind::Archivist,
+            IndexBody::Fold => Kind::Fold,
+            // Shares the frontier pages' cap: both are pages of a frontier.
+            IndexBody::ReplyPage { .. } => Kind::FrontierPage,
         }
     }
 
@@ -721,7 +857,15 @@ impl IndexBody {
             IndexBody::AdminAdd { .. }
             | IndexBody::GroupAdd { .. }
             | IndexBody::CategoryRoom { .. }
-            | IndexBody::ArchivistGrant { .. } => Ok(()),
+            | IndexBody::ArchivistGrant { .. }
+            | IndexBody::Fold => Ok(()),
+            IndexBody::ReplyPage { entries } => {
+                if entries.is_empty() || entries.len() > MAX_FRONTIER_ENTRIES {
+                    Err("reply page empty or too large".into())
+                } else {
+                    Ok(())
+                }
+            }
             IndexBody::ArchivistRevoke { frontier, .. } => {
                 if frontier.len() > MAX_FRONTIER_ENTRIES {
                     Err("archive frontier too large".into())
@@ -754,7 +898,12 @@ impl IndexBody {
                 }
                 Ok(())
             }
-            IndexBody::Category { content, .. } => {
+            IndexBody::Category {
+                content, sealed, ..
+            } => {
+                // The sealed content is a CBOR `CategoryContentV1` within
+                // the plain one's limits; generously bounded.
+                check_sealed(sealed, 4 * MAX_DESCRIPTION_BYTES, "category")?;
                 if let Some(c) = content {
                     str_ok(&c.name, MAX_NAME_BYTES, "category name")?;
                     str_ok(&c.color, MAX_NAME_BYTES, "category color")?;
@@ -775,7 +924,7 @@ impl IndexBody {
                 }
             }
             IndexBody::Moderate { action, reason } => {
-                str_ok(&reason.text, MAX_REASON_BYTES, "reason")?;
+                reason.check(MAX_REASON_BYTES)?;
                 action.check_limits()
             }
             IndexBody::KeyEpoch {
@@ -807,14 +956,12 @@ impl IndexBody {
                 }
                 Ok(())
             }
-            IndexBody::Member { reason, .. } => {
-                str_ok(&reason.text, MAX_DESCRIPTION_BYTES, "member note")
-            }
+            IndexBody::Member { reason, .. } => reason.check(MAX_DESCRIPTION_BYTES),
             IndexBody::Resolve { links, reason, .. } => {
                 if links.len() > MAX_RESOLUTION_LINKS {
                     return Err("resolution links too many records".into());
                 }
-                str_ok(&reason.text, MAX_REASON_BYTES, "reason")
+                reason.check(MAX_REASON_BYTES)
             }
         }
     }
@@ -836,10 +983,12 @@ pub enum Kind {
     CategoryRoom,
     /// Phase 6: archivist grants and revocations.
     Archivist,
+    /// Leftovers: folds.
+    Fold,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 11] = [
         Kind::Admin,
         Kind::Group,
         Kind::GroupMembership,
@@ -850,6 +999,7 @@ impl Kind {
         Kind::KeyEpoch,
         Kind::CategoryRoom,
         Kind::Archivist,
+        Kind::Fold,
     ];
 
     /// A record not signed by the owner is dropped when its causal past
@@ -874,6 +1024,9 @@ impl Kind {
             Kind::CategoryRoom => 64,
             // Phase 6: only the owner's count, as for `CategoryRoom`.
             Kind::Archivist => 64,
+            // Leftovers: a fold joins up to 64 heads into one, so this many
+            // fold a width far past what the index can hold.
+            Kind::Fold => 256,
         }
     }
 }
@@ -907,8 +1060,8 @@ pub fn signed_bytes(
 }
 
 impl IndexRecord {
-    /// Signs a record. Refuses more than [`MAX_PARENTS`] parents (phase 0
-    /// writes no folds; see "Phase 0 decisions" in docs/freetalk-plaza-port.md).
+    /// Signs a record. Refuses more than [`MAX_PARENTS`] parents: a writer
+    /// holding more heads folds them first (`IndexState::sign_next`).
     pub fn sign(
         board_owner: &VerifyingKey,
         parents: BTreeSet<RecordId>,
@@ -919,6 +1072,7 @@ impl IndexRecord {
             return Err(IndexError::TooManyParents(parents.len()));
         }
         body.check_limits().map_err(IndexError::Malformed)?;
+        check_fold(&body, parents.len()).map_err(IndexError::Malformed)?;
         let parents: Vec<RecordId> = parents.into_iter().collect();
         let signer = Key(key.verifying_key());
         let sig: Signature = key.sign(&signed_bytes(board_owner, &parents, &signer, &body));
@@ -952,6 +1106,7 @@ impl IndexRecord {
             ));
         }
         self.body.check_limits().map_err(IndexError::Malformed)?;
+        check_fold(&self.body, self.parents.len()).map_err(IndexError::Malformed)?;
         let msg = signed_bytes(board_owner, &self.parents, &self.signer, &self.body);
         let sig = Signature::from_bytes(&self.signature.0);
         self.signer
@@ -959,4 +1114,12 @@ impl IndexRecord {
             .verify_strict(&msg, &sig)
             .map_err(|_| IndexError::BadSignature(self.id()))
     }
+}
+
+/// A fold joins at least two heads; one with fewer would only add a record.
+fn check_fold(body: &IndexBody, parents: usize) -> Result<(), String> {
+    if matches!(body, IndexBody::Fold) && parents < 2 {
+        return Err("a fold joins fewer than two heads".into());
+    }
+    Ok(())
 }

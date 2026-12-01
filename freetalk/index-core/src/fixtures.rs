@@ -212,6 +212,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
                 category: id,
                 content: Some(content),
                 layout: Some(layout),
+                sealed: None,
             },
         );
     }
@@ -233,6 +234,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
                 category: c,
                 content: Some(example_category(name, parent)),
                 layout: None,
+                sealed: None,
             },
         );
     }
@@ -288,6 +290,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
             category: off_topic.clone(),
             content: Some(example_category("Off-topic", Some(general.clone()))),
             layout: None,
+            sealed: None,
         },
     );
     let before_revocation = state.heads();
@@ -311,6 +314,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
             category: off_topic.clone(),
             content: Some(example_category("Backdated spam", None)),
             layout: None,
+            sealed: None,
         },
     );
     let edited_category_record = write(
@@ -320,6 +324,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
             category: announcements.clone(),
             content: Some(example_category("News", None)),
             layout: in_community(1),
+            sealed: None,
         },
     );
     let nested_edit_record = write(
@@ -329,6 +334,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
             category: general.clone(),
             content: Some(example_category("General chat", None)),
             layout: in_community(2),
+            sealed: None,
         },
     );
     write(
@@ -358,6 +364,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
             category: example_pending_category(),
             content: Some(example_category("Never arrived", None)),
             layout: None,
+            sealed: None,
         },
         &owner,
     )
@@ -370,6 +377,7 @@ pub fn example_index_with(keys: ExampleKeys, categories: ExampleCategories) -> E
             category: example_pending_category(),
             content: None,
             layout: None,
+            sealed: None,
         },
     );
 
@@ -604,6 +612,7 @@ pub fn add_example_moderation(
             ModAction::Close {
                 post: posts.closed.clone(),
                 frontier: posts.closed_frontier.clone(),
+                pages: Default::default(),
             },
             ReasonCode::Resolved,
             "Answered",
@@ -616,6 +625,7 @@ pub fn add_example_moderation(
             ModAction::Close {
                 post: posts.reopened.clone(),
                 frontier: BTreeSet::new(),
+                pages: Default::default(),
             },
             ReasonCode::OffTopic,
             "",
@@ -678,6 +688,7 @@ pub fn add_example_moderation(
             ModAction::Retitle {
                 post: posts.merge_target.clone(),
                 title: "Build tips (merged)".into(),
+                sealed_title: None,
             },
             ReasonCode::Housekeeping,
             "",
@@ -691,6 +702,7 @@ pub fn add_example_moderation(
                 post: posts.split_reply.clone(),
                 to: posts.split_to.clone(),
                 title: "A tangent (split off)".into(),
+                sealed_title: None,
             },
             ReasonCode::OffTopic,
             "Worth its own thread",
@@ -760,6 +772,7 @@ pub fn add_example_moderation(
                 post: posts.purged.clone(),
                 category: posts.purged_category.clone(),
                 text: "A post here was removed: its author was banned for spam.".into(),
+                sealed_text: None,
             },
             ReasonCode::Spam,
             "Purged",
@@ -1022,6 +1035,7 @@ pub fn add_example_phase3(
                 moderated: true,
                 ..Default::default()
             }),
+            sealed: None,
         },
     );
     let approve = example_write(

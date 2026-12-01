@@ -36,6 +36,10 @@ pub fn reason_text(r: &Reason) -> String {
         Reason::BadEpoch => {
             "Key epoch wrapped to someone outside its scope, or chained or numbered wrongly".into()
         }
+        Reason::SignerCap => format!(
+            "Over the signer's bound: {} records by this key come before it",
+            freetalk_index_core::state::MAX_SIGNER_RECORDS
+        ),
     }
 }
 
@@ -275,6 +279,16 @@ pub fn describe_record(
             format!("Retire {}", category_name(category))
         }
         IndexBody::FrontierPage { .. } => "Frontier page".to_string(),
+        IndexBody::Fold => "Fold (joins the index's heads)".to_string(),
+        IndexBody::ReplyPage { entries } => format!(
+            "Close frontier page ({} {})",
+            entries.len(),
+            if entries.len() == 1 {
+                "reply"
+            } else {
+                "replies"
+            }
+        ),
         IndexBody::Moderate { action, .. } => {
             super::audit::action_text(action, post, &|c: &Option<MessageId>| match c {
                 Some(c) => category_name(c),

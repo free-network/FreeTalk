@@ -168,20 +168,8 @@ pub fn edit_local(
         return false;
     };
     let mut state = ix.state.clone();
-    let Ok(record) = freetalk_index_core::IndexRecord::sign(owner, state.heads(), body, sk) else {
-        return false;
-    };
-    let id = record.id();
-    if state
-        .apply_delta(
-            owner,
-            &freetalk_index_core::IndexDelta {
-                records: vec![record],
-            },
-        )
-        .is_err()
-        || !state.records().contains_key(&id)
-    {
+    // Folds first past 64 heads, pages for a large close (leftovers).
+    if !matches!(state.write(owner, body, sk), Ok((_, true))) {
         return false;
     }
     set_local(*owner, state);
@@ -197,9 +185,12 @@ pub fn edit_local_id(
     sk: &ed25519_dalek::SigningKey,
 ) -> Option<freetalk_index_core::RecordId> {
     let ix = local_index(owner)?;
-    let record =
-        freetalk_index_core::IndexRecord::sign(owner, ix.state.heads(), body.clone(), sk).ok()?;
-    let id = record.id();
+    let id = ix
+        .state
+        .sign_next(owner, body.clone(), sk)
+        .ok()?
+        .last()?
+        .id();
     edit_local(owner, body, sk).then_some(id)
 }
 

@@ -68,6 +68,7 @@ pub fn placement_record(
             is_group: false,
             moderated,
         }),
+        sealed: None,
     }
 }
 
@@ -90,6 +91,7 @@ pub fn group_record(
                 is_group: true,
                 ..Default::default()
             }),
+            sealed: None,
         },
         None => IndexBody::category(id, None),
     }

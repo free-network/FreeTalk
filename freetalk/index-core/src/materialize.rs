@@ -54,6 +54,11 @@ pub enum Reason {
     /// scope at its position, or chained to something that is not an
     /// earlier epoch of the same scope, or numbered wrongly.
     BadEpoch,
+    /// Leftovers: the signer (not the owner) already has
+    /// `MAX_SIGNER_RECORDS` records before this one in the index's
+    /// topological order (depth, then id), so this one is not applied. A
+    /// key that writes many concurrent records gains nothing past that.
+    SignerCap,
 }
 
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -374,6 +379,9 @@ pub(crate) struct Eval<'a> {
     /// Records whose frontier and target are well formed.
     shape: Vec<Result<(), Reason>>,
     closures: RefCell<BTreeMap<usize, Bits>>,
+    /// Leftovers: non-owner records past their signer's
+    /// `MAX_SIGNER_RECORDS`-th in topological order (`Reason::SignerCap`).
+    pub(crate) over_signer_cap: Bits,
     memo: RefCell<BTreeMap<(Ctx, usize), Result<(), Reason>>>,
 }
 
@@ -397,6 +405,7 @@ impl<'a> Eval<'a> {
             archivist_revokes: BTreeMap::new(),
             shape: Vec::new(),
             closures: RefCell::new(BTreeMap::new()),
+            over_signer_cap: Bits::new(0),
             memo: RefCell::new(BTreeMap::new()),
             dag,
         };
@@ -466,10 +475,26 @@ impl<'a> Eval<'a> {
                 }
                 IndexBody::FrontierPage { .. }
                 | IndexBody::Moderate { .. }
-                | IndexBody::KeyEpoch { .. } => {}
+                | IndexBody::KeyEpoch { .. }
+                | IndexBody::Fold
+                | IndexBody::ReplyPage { .. } => {}
             }
         }
         e.shape = (0..e.dag.len()).map(|i| e.check_shape(i)).collect();
+        let mut over = Bits::new(e.dag.len());
+        let mut seen: BTreeMap<Key, usize> = BTreeMap::new();
+        for &i in &e.dag.order {
+            let k = e.dag.recs[i].signer;
+            if k == e.owner {
+                continue;
+            }
+            let n = seen.entry(k).or_default();
+            if *n >= crate::state::MAX_SIGNER_RECORDS {
+                over.set(i);
+            }
+            *n += 1;
+        }
+        e.over_signer_cap = over;
         e
     }
 
@@ -762,8 +787,12 @@ impl<'a> Eval<'a> {
         // epoch then reaches a removed key, so it needs a rotation and
         // nothing is sealed to it: `AuthorityView::sealable_epoch`).
         self.check_epoch(i, Ctx::Past(i))?;
+        if self.over_signer_cap.get(i) {
+            return Err(Reason::SignerCap);
+        }
         let ok = match &r.body {
-            IndexBody::FrontierPage { .. } => true,
+            // Pages and folds carry no authority of their own.
+            IndexBody::FrontierPage { .. } | IndexBody::ReplyPage { .. } | IndexBody::Fold => true,
             // Judged with the room's posts by `moderation.rs`, never here.
             IndexBody::Moderate { .. } => true,
             _ if *k == self.owner => true,

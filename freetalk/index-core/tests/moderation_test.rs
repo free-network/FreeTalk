@@ -193,6 +193,7 @@ fn close_carries_its_frontier_and_reopen_supersedes_it() {
         ModAction::Close {
             post: m(T1),
             frontier: [m(R1)].into(),
+            pages: Default::default(),
         },
     );
     let v = b.view();
@@ -270,6 +271,7 @@ fn a_signer_without_the_power_is_ignored_and_scope_follows_moves_at_position() {
         ModAction::Retitle {
             post: m(T2),
             title: "Better title".into(),
+            sealed_title: None,
         },
     );
     let not_his = b.act(
@@ -277,6 +279,7 @@ fn a_signer_without_the_power_is_ignored_and_scope_follows_moves_at_position() {
         ModAction::Retitle {
             post: m(T3),
             title: "Nope".into(),
+            sealed_title: None,
         },
     );
     let hide_not_his = b.act(&editor, ModAction::Hide { post: m(T2) });
@@ -297,6 +300,7 @@ fn a_signer_without_the_power_is_ignored_and_scope_follows_moves_at_position() {
         ModAction::Close {
             post: m(T2),
             frontier: BTreeSet::new(),
+            pages: Default::default(),
         },
     );
     let v = b.view();
@@ -372,6 +376,7 @@ fn merge_and_split_refile_threads_and_their_replies() {
             post: m(R1),
             to: Some(m(B)),
             title: "Split off".into(),
+            sealed_title: None,
         },
     );
     let v = b.view();
@@ -443,6 +448,7 @@ fn unknown_posts_are_ignored_but_a_purge_notice_needs_none() {
             post: gone.clone(),
             category: Some(m(A1)),
             text: "Removed: spam".into(),
+            sealed_text: None,
         },
     );
     let elsewhere = b.act(
@@ -451,6 +457,7 @@ fn unknown_posts_are_ignored_but_a_purge_notice_needs_none() {
             post: m(998),
             category: Some(m(B)),
             text: "Removed".into(),
+            sealed_text: None,
         },
     );
     let lying = b.act(
@@ -459,6 +466,7 @@ fn unknown_posts_are_ignored_but_a_purge_notice_needs_none() {
             post: m(T2),
             category: Some(m(A)),
             text: "T2 is in B".into(),
+            sealed_text: None,
         },
     );
     let v = b.view();
@@ -480,6 +488,7 @@ fn unknown_posts_are_ignored_but_a_purge_notice_needs_none() {
             post: gone.clone(),
             category: Some(m(A1)),
             text: String::new(),
+            sealed_text: None,
         },
     );
     assert!(b.view().notices.is_empty());
@@ -508,12 +517,14 @@ fn limits_a_moderation_record_decides_alone() {
     };
     assert!(sign(ModAction::Retitle {
         post: m(1),
-        title: "two\nlines".into()
+        title: "two\nlines".into(),
+        sealed_title: None,
     })
     .is_err());
     assert!(sign(ModAction::Retitle {
         post: m(1),
-        title: "x".repeat(257)
+        title: "x".repeat(257),
+        sealed_title: None,
     })
     .is_err());
     assert!(IndexRecord::sign(
@@ -529,6 +540,7 @@ fn limits_a_moderation_record_decides_alone() {
     assert!(sign(ModAction::Close {
         post: m(1),
         frontier: (0..1025).map(m).collect(),
+        pages: Default::default(),
     })
     .is_err());
     assert!(sign(ModAction::Hide { post: m(1) }).is_ok());
@@ -560,6 +572,7 @@ fn action(kind: u8, a: u8, b: u8) -> ModAction {
         4 => ModAction::Close {
             post: p,
             frontier: [post(b)].into(),
+            pages: Default::default(),
         },
         5 => ModAction::Reopen { post: p },
         6 => ModAction::Move {
@@ -574,6 +587,7 @@ fn action(kind: u8, a: u8, b: u8) -> ModAction {
             post: p,
             to: category(b),
             title: format!("split {b}"),
+            sealed_title: None,
         },
         9 => ModAction::Hide { post: p },
         10 => ModAction::Trash { post: p },
@@ -581,11 +595,13 @@ fn action(kind: u8, a: u8, b: u8) -> ModAction {
         12 => ModAction::Retitle {
             post: p,
             title: format!("title {b}"),
+            sealed_title: None,
         },
         13 => ModAction::Notice {
             post: p,
             category: category(b),
             text: format!("notice {b}"),
+            sealed_text: None,
         },
         14 => ModAction::Approve { post: p },
         _ => ModAction::Reject { post: p },

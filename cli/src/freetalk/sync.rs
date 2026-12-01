@@ -20,7 +20,7 @@ use freetalk_archive_core::ArchiveState;
 use freetalk_client::job::{self, RoomInput};
 use freetalk_client::protocol::{archive, index};
 use freetalk_client::reconcile;
-use freetalk_index_core::{AuthorityView, IndexDelta, IndexRecord, IndexState, Key};
+use freetalk_index_core::{AuthorityView, IndexState, Key};
 use river_core::room_state::member::MemberId;
 use river_core::room_state::message::MessageId;
 use river_core::room_state::{ChatRoomStateV1, ChatRoomStateV1Delta};
@@ -370,13 +370,12 @@ impl Syncer {
         let owner = self.board;
         let mut n = 0;
         for body in bodies {
-            let r = IndexRecord::sign(&owner, self.index.heads(), body, &self.me)
-                .map_err(|e| anyhow!("index record not signed: {e}"))?;
-            let id = r.id();
-            self.index
-                .apply_delta(&owner, &IndexDelta { records: vec![r] })
-                .map_err(|e| anyhow!("index record not applied: {e}"))?;
-            if self.index.records().contains_key(&id) {
+            // Folds first past 64 heads (leftovers: folds).
+            let (_, kept) = self
+                .index
+                .write(&owner, body, &self.me)
+                .map_err(|e| anyhow!("index record not written: {e}"))?;
+            if kept {
                 n += 1;
             }
         }
