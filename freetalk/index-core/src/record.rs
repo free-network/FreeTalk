@@ -398,6 +398,30 @@ pub enum IndexBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         moderators: Option<RecordId>,
     },
+    /// Phase 6: `key` may write batches into the board's archive segments
+    /// (`freetalk/archive-core`). Owner only. The archive carries a copy of
+    /// this record and checks it alone (its signer is the board owner), so
+    /// archives never read the index. Appended last.
+    ArchivistGrant { key: Key },
+    /// Phase 6: ends `grant` (an `ArchivistGrant`). Owner only. The archivist's
+    /// batches still count where they are at or below `frontier`: the heads
+    /// of its batch chains the owner held, per archive segment. Batches it
+    /// wrote that the owner had not seen are ignored in every archive that
+    /// holds this record. Appended last.
+    ArchivistRevoke {
+        grant: RecordId,
+        frontier: BTreeSet<ArchiveHead>,
+    },
+}
+
+/// Phase 6: the head of an archivist's batch chain in one archive segment
+/// (`ArchiveParamsV1 { category, segment }` of `freetalk/archive-core`).
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
+pub struct ArchiveHead {
+    pub category: Option<MessageId>,
+    pub segment: u32,
+    /// The batch id (`blake3` of the batch's encoding, as record ids are).
+    pub batch: RecordId,
 }
 
 /// Why a moderator acted. Variant names are wire format: never rename one.
@@ -636,6 +660,7 @@ impl IndexBody {
             }
             IndexBody::KeyEpoch { .. } => Kind::KeyEpoch,
             IndexBody::CategoryRoom { .. } => Kind::CategoryRoom,
+            IndexBody::ArchivistGrant { .. } | IndexBody::ArchivistRevoke { .. } => Kind::Archivist,
         }
     }
 
@@ -695,7 +720,15 @@ impl IndexBody {
         match self {
             IndexBody::AdminAdd { .. }
             | IndexBody::GroupAdd { .. }
-            | IndexBody::CategoryRoom { .. } => Ok(()),
+            | IndexBody::CategoryRoom { .. }
+            | IndexBody::ArchivistGrant { .. } => Ok(()),
+            IndexBody::ArchivistRevoke { frontier, .. } => {
+                if frontier.len() > MAX_FRONTIER_ENTRIES {
+                    Err("archive frontier too large".into())
+                } else {
+                    Ok(())
+                }
+            }
             IndexBody::AdminRemove { frontier, .. }
             | IndexBody::GroupRemove { frontier, .. }
             | IndexBody::GrantRevoke { frontier, .. } => frontier_ok(frontier),
@@ -801,10 +834,12 @@ pub enum Kind {
     KeyEpoch,
     /// Phase 5: where a restricted category's room is.
     CategoryRoom,
+    /// Phase 6: archivist grants and revocations.
+    Archivist,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 9] = [
+    pub const ALL: [Kind; 10] = [
         Kind::Admin,
         Kind::Group,
         Kind::GroupMembership,
@@ -814,6 +849,7 @@ impl Kind {
         Kind::Moderation,
         Kind::KeyEpoch,
         Kind::CategoryRoom,
+        Kind::Archivist,
     ];
 
     /// A record not signed by the owner is dropped when its causal past
@@ -836,6 +872,8 @@ impl Kind {
             // Phase 5: only the owner's count, and the owner is not capped;
             // this bounds what a named key can store to be ignored.
             Kind::CategoryRoom => 64,
+            // Phase 6: only the owner's count, as for `CategoryRoom`.
+            Kind::Archivist => 64,
         }
     }
 }

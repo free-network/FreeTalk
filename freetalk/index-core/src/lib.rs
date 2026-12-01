@@ -25,14 +25,14 @@ use river_core::room_state::message::MessageId;
 use serde::{Deserialize, Serialize};
 
 pub use materialize::{
-    AuthorityView, CategoryRoomView, CategoryView, EpochView, GrantView, GroupView, MemberNote,
-    Reason, ResolutionView,
+    ArchivistView, AuthorityView, CategoryRoomView, CategoryView, EpochView, GrantView, GroupView,
+    MemberNote, Reason, ResolutionView,
 };
 pub use moderation::{BoardPosts, ModerationView, Place};
 pub use record::{
-    Bytes, CategoryLayout, EpochScope, Frontier, GroupRole, IndexBody, IndexRecord, Key, Kind,
-    MemberAction, ModAction, ModReason, Power, Principal, ReasonCode, RecordId, ReportAction,
-    SealedBox, Subject, WrappedKey,
+    ArchiveHead, Bytes, CategoryLayout, EpochScope, Frontier, GroupRole, IndexBody, IndexRecord,
+    Key, Kind, MemberAction, ModAction, ModReason, Power, Principal, ReasonCode, RecordId,
+    ReportAction, SealedBox, Subject, WrappedKey,
 };
 pub use state::{IndexDelta, IndexState, IndexSummary, MAX_DELTA_RECORDS, MAX_RECORDS};
 

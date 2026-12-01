@@ -298,6 +298,19 @@ pub fn describe_record(
             )
         }
         IndexBody::Member { action, .. } => super::audit::member_action_text(action, &who),
+        IndexBody::ArchivistGrant { key } => format!("Archivist {}", who(key)),
+        IndexBody::ArchivistRevoke {
+            grant, frontier, ..
+        } => format!(
+            "End archivist grant {} ({} {} kept)",
+            short(grant),
+            frontier.len(),
+            if frontier.len() == 1 {
+                "chain head"
+            } else {
+                "chain heads"
+            }
+        ),
         IndexBody::Resolve {
             report,
             resolved,

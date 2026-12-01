@@ -128,6 +128,14 @@ pub struct CategoryRoomView {
     pub moderators: Option<RecordId>,
 }
 
+/// Phase 6: an archivist grant that took effect, and the owner's
+/// revocations of it (empty while it stands).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ArchivistView {
+    pub key: Key,
+    pub revoked: BTreeSet<RecordId>,
+}
+
 /// The board's authority state now: what stands after every held record.
 #[derive(Clone, PartialEq, Debug)]
 pub struct AuthorityView {
@@ -149,9 +157,20 @@ pub struct AuthorityView {
     pub resolutions: BTreeMap<MessageId, ResolutionView>,
     /// Phase 5: restricted categories by category id.
     pub category_rooms: BTreeMap<MessageId, CategoryRoomView>,
+    /// Phase 6: archivist grants by record id.
+    pub archivists: BTreeMap<RecordId, ArchivistView>,
 }
 
 impl AuthorityView {
+    /// Phase 6: the standing (unrevoked) grant of `key`, if any.
+    pub fn archivist_grant(&self, key: &Key) -> Option<RecordId> {
+        self.archivists
+            .iter()
+            .filter(|(_, a)| a.key == *key && a.revoked.is_empty())
+            .map(|(id, _)| *id)
+            .max()
+    }
+
     /// Phase 5: the keys that belong in `category`'s room now: the access
     /// group's members, the board's admins and the moderator group's
     /// members. Empty when the category is not restricted. The board owner
@@ -349,6 +368,9 @@ pub(crate) struct Eval<'a> {
     resolve_records: BTreeMap<MessageId, Vec<usize>>,
     /// Phase 5: `CategoryRoom` records by category.
     category_room_records: BTreeMap<MessageId, Vec<usize>>,
+    /// Phase 6: archivist grants, and revocations by the grant they end.
+    archivist_grants: Vec<usize>,
+    archivist_revokes: BTreeMap<RecordId, Vec<usize>>,
     /// Records whose frontier and target are well formed.
     shape: Vec<Result<(), Reason>>,
     closures: RefCell<BTreeMap<usize, Bits>>,
@@ -371,6 +393,8 @@ impl<'a> Eval<'a> {
             suspension_records: BTreeMap::new(),
             resolve_records: BTreeMap::new(),
             category_room_records: BTreeMap::new(),
+            archivist_grants: Vec::new(),
+            archivist_revokes: BTreeMap::new(),
             shape: Vec::new(),
             closures: RefCell::new(BTreeMap::new()),
             memo: RefCell::new(BTreeMap::new()),
@@ -436,6 +460,10 @@ impl<'a> Eval<'a> {
                     .entry(category.clone())
                     .or_default()
                     .push(i),
+                IndexBody::ArchivistGrant { .. } => e.archivist_grants.push(i),
+                IndexBody::ArchivistRevoke { grant, .. } => {
+                    e.archivist_revokes.entry(*grant).or_default().push(i)
+                }
                 IndexBody::FrontierPage { .. }
                 | IndexBody::Moderate { .. }
                 | IndexBody::KeyEpoch { .. } => {}
@@ -742,6 +770,8 @@ impl<'a> Eval<'a> {
             IndexBody::AdminAdd { .. } => false,
             // Phase 5: only the owner holds the derived room key.
             IndexBody::CategoryRoom { .. } => false,
+            // Phase 6: archivists are the owner's to name and to end.
+            IndexBody::ArchivistGrant { .. } | IndexBody::ArchivistRevoke { .. } => false,
             IndexBody::KeyEpoch { scope, .. } => {
                 self.is_admin(k, i, ctx)
                     || matches!(scope, EpochScope::Group(g)
@@ -818,6 +848,7 @@ impl<'a> Eval<'a> {
             suspensions: BTreeMap::new(),
             resolutions: BTreeMap::new(),
             category_rooms: BTreeMap::new(),
+            archivists: BTreeMap::new(),
         };
         let mut effective = Bits::new(n);
         for &i in &self.dag.order {
@@ -935,6 +966,25 @@ impl<'a> Eval<'a> {
                     );
                 }
             }
+        }
+        for &g in &self.archivist_grants {
+            if !effective.get(g) {
+                continue;
+            }
+            let IndexBody::ArchivistGrant { key } = &self.dag.recs[g].body else {
+                unreachable!()
+            };
+            let id = self.dag.ids[g];
+            let revoked: BTreeSet<RecordId> = self
+                .archivist_revokes
+                .get(&id)
+                .into_iter()
+                .flatten()
+                .filter(|&&r| effective.get(r))
+                .map(|&r| self.dag.ids[r])
+                .collect();
+            v.archivists
+                .insert(id, ArchivistView { key: *key, revoked });
         }
         v
     }
