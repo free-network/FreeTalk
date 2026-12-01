@@ -2113,8 +2113,9 @@ mod tests {
                 .configuration
                 .effective_max_title_size(),
         );
-        assert_eq!(polls.len(), 7);
-        assert_eq!(polls.values().filter(|p| p.closed).count(), 1);
+        assert_eq!(polls.len(), 8);
+        // The closed poll, and the one closed on pages (leftovers).
+        assert_eq!(polls.values().filter(|p| p.closed).count(), 2);
         assert!(polls.values().any(|p| p.mine.is_some()), "your vote");
         // None of its messages claims a future time (it would show as "now").
         let now = chrono::Utc::now().timestamp_millis();
