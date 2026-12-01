@@ -107,6 +107,12 @@ impl SlotTrack {
         self.refetch_at = None;
     }
 
+    /// What the views show of the sync: on the network, unconfirmed
+    /// batches, retries.
+    pub fn status(&self) -> (Option<bool>, usize, u32) {
+        (self.on_network, self.unconfirmed(), self.push_failures)
+    }
+
     /// Records this client wrote and the network has not shown back.
     pub fn unconfirmed(&self) -> usize {
         self.state
@@ -317,7 +323,8 @@ pub fn deliver(id: &ContractInstanceId, answer: Answer) -> bool {
         };
         let owner = t.owner;
         let _ = k;
-        if t.answer(id, answer) {
+        let before = t.status();
+        if t.answer(id, answer) || t.status() != before {
             publish(m, &owner);
         }
         true
@@ -337,7 +344,8 @@ pub fn deliver_error(error_text: &str) -> bool {
         };
         let id = t.names_missing(error_text).expect("found above");
         let owner = t.owner;
-        if t.answer(&id, Answer::NotFound) {
+        let before = t.status();
+        if t.answer(&id, Answer::NotFound) || t.status() != before {
             publish(m, &owner);
         }
         true
@@ -493,7 +501,11 @@ fn tick() {
             }
         }
         for t in m.values_mut() {
+            let before = t.status();
             t.step(now, &mut net);
+            if t.status() != before {
+                changed.insert(t.owner.to_bytes());
+            }
         }
         for o in changed {
             if let Ok(vk) = VerifyingKey::from_bytes(&o) {
