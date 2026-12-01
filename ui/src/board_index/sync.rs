@@ -818,15 +818,29 @@ fn tick() {
     };
     let now = now_ms();
     let mut net = LiveNet;
+    // Leftovers: a public board opened read-only by its link (not in
+    // `ROOMS`) has its index read too, never written, so the visitor's
+    // view applies its moderation and layout.
+    let viewed = crate::components::forum::public_board::viewed_public_owner()
+        .filter(|v| !rooms.map.contains_key(v));
     with_tracked(|m| {
         m.retain(|k, _| {
             VerifyingKey::from_bytes(k).is_ok_and(|vk| {
-                rooms
-                    .map
-                    .get(&vk)
-                    .is_some_and(|r| !crate::category_rooms::is_category_room(r))
+                viewed == Some(vk)
+                    || rooms
+                        .map
+                        .get(&vk)
+                        .is_some_and(|r| !crate::category_rooms::is_category_room(r))
             })
         });
+        if let Some(v) = viewed {
+            let t = m.entry(v.to_bytes()).or_insert_with(|| Tracked::new(v));
+            if t.step(now, None, &mut net) {
+                publish(t);
+            } else {
+                publish_status(t);
+            }
+        }
         for (owner, room) in rooms.map.iter() {
             if crate::local_only::is_local_only(owner)
                 || super::local_index(owner).is_some()

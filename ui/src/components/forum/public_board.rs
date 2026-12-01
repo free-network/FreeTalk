@@ -51,6 +51,17 @@ pub fn viewed_public_state() -> Option<(VerifyingKey, ChatRoomStateV1)> {
     }
 }
 
+/// The viewed board's owner when its public state has arrived, without
+/// subscribing (leftovers: the board index sync reads its index).
+pub fn viewed_public_owner() -> Option<VerifyingKey> {
+    let viewed = VIEWED_ROOM.try_peek().ok()?;
+    let viewed = viewed.as_ref()?;
+    match viewed.status {
+        ViewedRoomStatus::Public(_) => viewed.owner_vk,
+        _ => None,
+    }
+}
+
 /// The viewed board's owner, without subscribing (read once, in hooks).
 fn viewed_owner() -> Option<VerifyingKey> {
     VIEWED_ROOM.try_peek().ok()?.as_ref()?.owner_vk
@@ -266,6 +277,13 @@ fn PublicList(
         .map(|c| board.category_path(c))
         .unwrap_or_default();
     let categories = board.categories_in(id.as_ref());
+    // Leftovers: the root lists categories under the board index's home-page
+    // groups, as the forum does.
+    let groups: Vec<(Option<super::BoardGroup>, Vec<ForumMessage>)> = if id.is_none() {
+        board.grouped_top_level()
+    } else {
+        vec![(None, categories.clone())]
+    };
     let posts = board.posts_in(id.as_ref());
     rsx! {
         if !path.is_empty() {
@@ -292,23 +310,30 @@ fn PublicList(
             h2 { class: "text-lg font-semibold text-text-muted mb-4",
                 if id.is_some() { "Subcategories" } else { "Categories" }
             }
-            div { class: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8", "data-testid": "public-category-list",
-                for cat in categories {
-                    button {
-                        key: "{cat.id_string()}",
-                        "data-testid": "public-category-item-{cat.id_string()}",
-                        class: "text-left bg-panel rounded-xl border border-border shadow-sm overflow-hidden hover:border-accent/50 transition-all",
-                        onclick: {
-                            let id = cat.id.clone();
-                            move |_| place.set(Place::Category(id.clone()))
-                        },
-                        div { class: "h-2", style: "background-color: {category_color(&cat)};" }
-                        div { class: "p-4 flex items-center gap-3",
-                            span { class: "text-3xl", "{category_icon(&cat)}" }
-                            div { class: "min-w-0",
-                                h3 { class: "font-semibold text-text truncate", "{cat.title}" }
-                                if !cat.text.is_empty() {
-                                    p { class: "text-sm text-text-muted truncate", "{cat.text}" }
+            div { class: "mb-8", "data-testid": "public-category-list",
+                for (group, cats) in groups {
+                    if let Some(g) = group.clone() {
+                        h3 { class: "text-base font-semibold text-text mb-2", "data-testid": "public-category-group-{super::id_string(&g.id)}", "{g.name}" }
+                    }
+                    div { class: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6",
+                        for cat in cats {
+                            button {
+                                key: "{cat.id_string()}",
+                                "data-testid": "public-category-item-{cat.id_string()}",
+                                class: "text-left bg-panel rounded-xl border border-border shadow-sm overflow-hidden hover:border-accent/50 transition-all",
+                                onclick: {
+                                    let id = cat.id.clone();
+                                    move |_| place.set(Place::Category(id.clone()))
+                                },
+                                div { class: "h-2", style: "background-color: {category_color(&cat)};" }
+                                div { class: "p-4 flex items-center gap-3",
+                                    span { class: "text-3xl", "{category_icon(&cat)}" }
+                                    div { class: "min-w-0",
+                                        h3 { class: "font-semibold text-text truncate", "{cat.title}" }
+                                        if !cat.text.is_empty() {
+                                            p { class: "text-sm text-text-muted truncate", "{cat.text}" }
+                                        }
+                                    }
                                 }
                             }
                         }
